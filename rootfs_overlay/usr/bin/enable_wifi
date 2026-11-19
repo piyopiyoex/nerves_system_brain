@@ -7,6 +7,21 @@
 log=/root/wifi.log
 echo "enable_wifi start uptime=$(cat /proc/uptime 2>/dev/null)" > "$log"
 {
+    # Built-in drivers probe before the rootfs is mounted, so request_firmware()
+    # for /lib/firmware fails at boot (rtw88_8822bu: rtw88/rtw8822b_fw.bin -2,
+    # cfg80211: regulatory.db -2). Now that the rootfs is up: reload the
+    # regulatory db (needed for country=JP / 5 GHz) and re-probe any USB
+    # interface that is still unbound, so the driver retries its firmware.
+    /usr/sbin/iw reg reload >> "$log" 2>&1
+    for intf in /sys/bus/usb/devices/*:*; do
+        [ -e "$intf/driver" ] && continue
+        echo "${intf##*/}" > /sys/bus/usb/drivers_probe 2>/dev/null
+        # (no readlink on this busybox: find the driver dir holding the link)
+        for drv in /sys/bus/usb/drivers/*; do
+            [ -e "$drv/${intf##*/}" ] && echo "re-probed ${intf##*/} -> ${drv##*/}" >> "$log"
+        done
+    done
+
     # wait up to 30s for wlan0 (USB enumerate + ath9k_htc firmware load + bind)
     n=0
     while [ ! -e /sys/class/net/wlan0 ] && [ "$n" -lt 30 ]; do sleep 1; n=$((n+1)); done
