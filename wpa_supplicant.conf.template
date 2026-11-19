@@ -49,6 +49,18 @@ network={
     #scan_ssid=1
 }
 
+# ===== 参考: 5GHz を優先する拠点はこちら =====
+# 5GHz 対応のアダプタ(WI-U2-866DM/N = RTL8822BU など)を使う場合、同じルータの
+# 5GHz 側の SSID を priority を大きくして足すと、5GHz が届く場所では 5GHz、
+# 届かない場所では 2.4GHz につながる。UWF-1(2.4GHz 専用)では 5GHz 側は無視される。
+# 5GHz の電波規制は上の country=JP と /lib/firmware/regulatory.db で決まる。
+#network={
+#    ssid="拠点1の5GHzのSSID"
+#    psk="拠点1のパスワード"
+#    key_mgmt=WPA-PSK
+#    priority=20
+#}
+
 # ===== 参考: WPA3-Personal(SAE)対応ルータの拠点はこちら =====
 #network={
 #    ssid="SSID"
