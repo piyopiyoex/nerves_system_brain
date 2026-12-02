@@ -46,6 +46,22 @@ Kiosk の実行環境である Erlang VM が予期せず終了すると、`erlin
 
 実機では、VM の強制終了後に U-Boot の画面まで進み、Kiosk への復帰に物理リセットボタンが必要だった例がある。
 
+### 終了レポートの読み方
+
+再起動後、PW-SH6 に SSH で接続し、IEx で次を実行する。
+
+```elixir
+case File.read("/root/shutdown_report.txt") do
+  {:ok, report} -> IO.write(report)
+  {:error, reason} -> IO.inspect(reason)
+end
+```
+
+`Intentional exit` が `no` なら、`erlinit` は VM が予期せず終了したと判断した。
+`Erlang exit status` は VM の終了コードで、`Shutdown action: restart` は再起動の要求を示す。
+再起動後に Kiosk が表示され、SSH に接続できれば復帰も確認できる。
+U-Boot の画面で止まった場合は、本体のリセットボタンを押して同じ SD からの起動を試す。
+
 ### PR #49 の各変更への対応
 
 | 変更 | 現在の構成での対応 |
