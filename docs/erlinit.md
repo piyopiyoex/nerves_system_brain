@@ -1,4 +1,4 @@
-# PW-SH6 の erlinit bring-up profile
+# PW-SH6 の erlinit 立ち上げ用プロファイル
 
 ## 現在の位置づけ
 
@@ -6,9 +6,7 @@
 優先した現在の設定である。起動ログ、LCD コンソール、Erlang 終了後の調査用 shell などを
 意図的に有効にしている。
 
-この設定は将来の製品運用構成を定義するものではない。bring-up が完了した後に、診断性と
-運用上の要件を見ながら不要な項目を個別に再評価する。現時点では通常運用用の別 profile を
-追加せず、実機で使用している構成を一つに保つ。
+System はこの開発用設定を既定として提供する。Kiosk firmware ではアプリ側から終了時の動作を指定する。
 
 USB NCM も同様に、現在の主要な**開発用通信経路**としてこの profile に含まれている。
 製品運用時に USB NCM を常設することを意味しない。通信経路についての設計判断は
@@ -29,53 +27,100 @@ USB NCM も同様に、現在の主要な**開発用通信経路**としてこ�
 | `ERL_CRASH_DUMP`, `ERL_CRASH_DUMP_SECONDS` | 障害解析 | crash dump の出力先を指定し、出力時間を 5 秒に制限する |
 | `-m configfs:...` | USB NCM 開発用 | gadget setup に必要な configfs を Erlang 起動前に mount する |
 | `-r /srv/erlang` | 通常動作 | application release の検索場所を指定する |
-| `--pre-run-exec /usr/bin/enable_ethernet_gadget` | USB NCM 開発用 | Erlang 起動前に USB NCM gadget を構成する |
+| `--boot shoehorn` | Nerves 標準 / PoC | `shoehorn.boot` を優先して起動し、standard Nerves app boot path に寄せる |
+| `--pre-run-exec /usr/bin/prepare_brain_hardware` | PW-SH6 固有 | RTC restore、USB NCM gadget、Bluetooth audio の各 helper を1つの pre-run command から順に実行する |
 | `--run-on-exit /bin/sh` | bring-up | Erlang 終了後に調査用 shell を起動する |
 
-`--run-on-exit` は Erlang が終了したときに指定した command を実行する option であり、
-異常終了時だけに限定されない。現在は `/bin/sh` を指定し、終了理由や system の状態を
-実機上で確認できるようにしている。shell を終了した後は `erlinit` の通常の終了処理へ進む。
+`erlinit` v1.15.1 の `--pre-run-exec` は単一の command だけを保持する。複数回指定すると後の値で
+上書きされるため、PW-SH6 固有処理は `prepare_brain_hardware` に集約し、個別 helper はそこで順に呼び出す。
+USB NCM helper が使用する `ln` と `tr`、`brain-usb-mode` が使用する `sync` は `busybox.fragment` で明示的に有効化している。
+
+`erlinit` v1.15.1 は、Erlang VM が予期せず終了したときに `--run-on-exit` で指定した command を実行する。
+System の既定値は `/bin/sh` で、実機で終了理由と状態を調査できる。shell を抜けると `erlinit` の終了処理が続く。
+
+## Kiosk firmware の終了設定
+
+Kiosk の実行環境である Erlang VM が予期せず終了すると、`erlinit` が本体に再起動を要求する。
+通常の電源断や再起動では最大 15 秒待つ。PW-SH6 の別の Kiosk ビルドで、正常終了まで約 12 秒かかった実測をもとに設定した。
+終了レポートは `/root/shutdown_report.txt` に残る。SD のデータ領域が初期化済みであれば、再起動後に SSH から確認できる。
+
+実機では、VM の強制終了後に U-Boot の画面まで進み、Kiosk への復帰に物理リセットボタンが必要だった例がある。
+
+### 終了レポートの読み方
+
+再起動後、PW-SH6 に SSH で接続し、IEx で次を実行する。
+
+```elixir
+case File.read("/root/shutdown_report.txt") do
+  {:ok, report} -> IO.write(report)
+  {:error, reason} -> IO.inspect(reason)
+end
+```
+
+`Intentional exit` が `no` なら、`erlinit` は VM が予期せず終了したと判断した。
+`Erlang exit status` は VM の終了コードで、`Shutdown action: restart` は再起動の要求を示す。
+再起動後に Kiosk が表示され、SSH に接続できれば復帰も確認できる。
+U-Boot の画面で止まった場合は、本体のリセットボタンを押して同じ SD からの起動を試す。
+
+### PR #49 の各変更への対応
+
+| 変更 | 現在の構成での対応 |
+|---|---|
+| `4a8e59b` USB0 の役割判定 | Device Tree が役割を指定し、`enable_ethernet_gadget` が peripheral モードでガジェットを作る。 |
+| `c6e3cb0` USB ガジェットのリンク | BusyBox の `ln` を有効にしており、`enable_ethernet_gadget` が `ln -s` を呼ぶ。 |
+| `beacbd6` 終了待ちとレポート | Kiosk でレポートを有効にする。終了待ちは本機での実測に合わせて最大 15 秒とする。 |
+| `d6e6a85` VM 異常終了時の再起動 | Kiosk では `erlinit` が再起動を要求する。System の開発用設定では調査用の shell を起動する。 |
+| `c0911dd` Wi-Fi 関連プロセスの終了処理 | Wi-Fi の接続と関連プロセスは VintageNet が管理する。 |
+
+[変更の経緯は PR #49 を参照。](https://github.com/piyopiyoex/nerves_system_brain/pull/49)
 
 ## 起動の流れ
 
-現在の peripheral / USB NCM 開発構成では、概ね次の順序で起動する。
+peripheral / USB-NCM 構成では、概ね次の順序で起動する。
 
 ```text
 Linux kernel
     ↓
 erlinit (PID 1)
     ↓
-tty / environment / mount などの初期化
+tty / environment / configfs mount
     ↓
-configfs を mount
+PW-SH6 hardware preparation
+    ├─ restore_brain_rtc
+    ├─ enable_ethernet_gadget  → usb0 を作るだけ
+    └─ enable_bt_speaker       → 設定時のみ
     ↓
-/usr/bin/enable_ethernet_gadget
+/srv/erlang の Nerves release
     ↓
-USB NCM gadget を構成し usb0 に 10.42.0.2/24 を設定
+shoehorn
     ↓
-/srv/erlang の Erlang release を起動
+nerves_runtime + nerves_pack
     ↓
-application
+VintageNet
+    ├─ usb0  → VintageNetDirect
+    ├─ eth0  → VintageNetEthernet / DHCP
+    └─ wlan0 → VintageNetWiFi
+    ↓
+hello_kiosk
 ```
 
-`erlinit` の `--pre-run-exec` は Erlang を起動する前に
-`/usr/bin/enable_ethernet_gadget` を実行する。gadget script は UDC の出現を待ち、configfs で
-NCM function を構成した後に `usb0` を有効化する。
-
-Erlang が終了した場合は、現在の `--run-on-exit /bin/sh` により調査用 shell が起動する。
-この shell は bring-up のために意図的に残している。
+`erlinit` は hardware-specific な準備だけを行う。IP address、DHCP、WiFi、route、DNS の lifecycle は
+BEAM 起動後に VintageNet が管理する。これにより System の shell script に network policy を持たせない。
 
 ## Device Tree との関係
 
 USB NCM を使用する場合、この profile は USB0 が `peripheral` mode の Device Tree を前提とする。
-本リポジトリでは `sd/imx28-pwsh6-peripheral.dtb` をその用途で管理している。
+本リポジトリでは `boot/imx28-pwsh6-peripheral.dtb` をその用途で管理している。
+`enable_ethernet_gadget` は Device Tree の `dr_mode` を確認し、peripheral のときだけ configfs gadget を作る。
+address は設定せず、application 側の `VintageNetDirect` に引き渡す。2026-09-22 の実機確認では
+`usb0` が `:configured` / `:lan` になり、Linux PC から `nerves.local` と NervesSSH/IEx で接続できた。
 
-一方、USB Ethernet、USB Audio、USB 接続の WiFi / BLE などで USB0 を host として使用する場合は、
+USB Ethernet、USB Audio、USB 接続の WiFi / BLE などで USB0 を host として使用する場合は、
 brain-hackers 由来の host 構成を選択する。USB0 の host mode と USB NCM gadget は同時には使用できない。
-DTB の選択方針は [`../sd/README.md`](../sd/README.md) を参照する。
+network interface が現れた後の設定は VintageNet が担当する。HOST / NCM の切り替えは System の
+`brain-usb-mode` に集約し、application はその helper を呼ぶだけにする。DTB の選択方針は
+[PW-SH6 の Device Tree](usb-mode.md) を参照する。
 
-host 構成を選ぶ場合は、Device Tree だけでなく用途に合った userspace 側の初期化も必要になる。
-その具体的な host mode 対応は Issue #10 の対象外であり、この bring-up profile には追加しない。
 
 ## 将来の運用構成で再評価する項目
 
@@ -85,6 +130,8 @@ bring-up が完了した後は、少なくとも次の項目を必要性に応�
 - LCD と内蔵キーボードによる `tty1` console を維持するか。
 - `--run-on-exit /bin/sh` を維持するか、`erlinit` の通常の終了動作へ戻すか。
 - USB NCM をその運用構成でも使用するか。
+- `--boot shoehorn` は標準 Nerves に寄せる PoC の既定値として PW-SH6 実機で確認済み。
+  production 運用でも維持するかは、更新・復旧方式を決める段階で再評価する。
 
 これらは現在の未完了事項を意味しない。変更するときは、PW-SH6 実機で起動、console、通信経路、
 障害時の挙動を確認した上で判断する。
