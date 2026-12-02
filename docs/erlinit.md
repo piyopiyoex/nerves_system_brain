@@ -6,9 +6,7 @@
 優先した現在の設定である。起動ログ、LCD コンソール、Erlang 終了後の調査用 shell などを
 意図的に有効にしている。
 
-この設定は将来の製品運用構成を定義するものではない。bring-up が完了した後に、診断性と
-運用上の要件を見ながら不要な項目を個別に再評価する。現時点では通常運用用の別 profile を
-追加せず、実機で使用している構成を一つに保つ。
+System はこの開発用設定を既定として提供する。Kiosk firmware ではアプリ側から終了時の動作を指定する。
 
 USB NCM も同様に、現在の主要な**開発用通信経路**としてこの profile に含まれている。
 製品運用時に USB NCM を常設することを意味しない。通信経路についての設計判断は
@@ -37,9 +35,28 @@ USB NCM も同様に、現在の主要な**開発用通信経路**としてこ�
 上書きされるため、PW-SH6 固有処理は `prepare_brain_hardware` に集約し、個別 helper はそこで順に呼び出す。
 USB NCM helper が使用する `ln` と `tr`、`brain-usb-mode` が使用する `sync` は `busybox.fragment` で明示的に有効化している。
 
-`--run-on-exit` は Erlang が終了したときに指定した command を実行する option であり、
-異常終了時だけに限定されない。現在は `/bin/sh` を指定し、終了理由や system の状態を
-実機上で確認できるようにしている。shell を終了した後は `erlinit` の通常の終了処理へ進む。
+`erlinit` v1.15.1 は、Erlang VM が予期せず終了したときに `--run-on-exit` で指定した command を実行する。
+System の既定値は `/bin/sh` で、実機で終了理由と状態を調査できる。shell を抜けると `erlinit` の終了処理が続く。
+
+## Kiosk firmware の終了設定
+
+Kiosk の実行環境である Erlang VM が予期せず終了すると、`erlinit` が本体に再起動を要求する。
+通常の電源断や再起動では最大 15 秒待つ。PW-SH6 の別の Kiosk ビルドで、正常終了まで約 12 秒かかった実測をもとに設定した。
+終了レポートは `/root/shutdown_report.txt` に残る。SD のデータ領域が初期化済みであれば、再起動後に SSH から確認できる。
+
+実機では、VM の強制終了後に U-Boot の画面まで進み、Kiosk への復帰に物理リセットボタンが必要だった例がある。
+
+### PR #49 の各変更への対応
+
+| 変更 | 現在の構成での対応 |
+|---|---|
+| `4a8e59b` USB0 の役割判定 | Device Tree が役割を指定し、`enable_ethernet_gadget` が peripheral モードでガジェットを作る。 |
+| `c6e3cb0` USB ガジェットのリンク | BusyBox の `ln` を有効にしており、`enable_ethernet_gadget` が `ln -s` を呼ぶ。 |
+| `beacbd6` 終了待ちとレポート | Kiosk でレポートを有効にする。終了待ちは本機での実測に合わせて最大 15 秒とする。 |
+| `d6e6a85` VM 異常終了時の再起動 | Kiosk では `erlinit` が再起動を要求する。System の開発用設定では調査用の shell を起動する。 |
+| `c0911dd` Wi-Fi 関連プロセスの終了処理 | Wi-Fi の接続と関連プロセスは VintageNet が管理する。 |
+
+[変更の経緯は PR #49 を参照。](https://github.com/piyopiyoex/nerves_system_brain/pull/49)
 
 ## 起動の流れ
 
@@ -73,9 +90,6 @@ hello_kiosk
 
 `erlinit` は hardware-specific な準備だけを行う。IP address、DHCP、WiFi、route、DNS の lifecycle は
 BEAM 起動後に VintageNet が管理する。これにより System の shell script に network policy を持たせない。
-
-Erlang が終了した場合は、現在の `--run-on-exit /bin/sh` により調査用 shell が起動する。
-この shell は bring-up のために意図的に残している。
 
 ## Device Tree との関係
 

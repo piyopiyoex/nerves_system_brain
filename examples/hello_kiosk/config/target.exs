@@ -9,6 +9,13 @@ config :logger, backends: [RingLogger]
 # selects the fallback slot that it armed before the tentative boot.
 config :nerves_runtime, startup_guard_enabled: true
 
+# VM の予期しない終了から復旧し、終了理由を SD のデータ領域に残す。
+config :nerves, :erlinit,
+  run_on_exit: nil,
+  reboot_on_exit: true,
+  graceful_shutdown_timeout: 15_000,
+  shutdown_report: "/root/shutdown_report.txt"
+
 config :shoehorn,
   init: [:nerves_runtime, :nerves_pack]
 
