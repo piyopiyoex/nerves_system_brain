@@ -68,8 +68,9 @@ verify_archive "$UBOOT_PATH" "$UBOOT_SHA256"
 unzip -p "$UBOOT_PATH" release/edsh6exe.bin > "$WORK_DIR/edsh6exe.bin"
 unzip -p "$LINUX_PATH" release/zImage > "$WORK_DIR/zImage"
 unzip -p "$LINUX_PATH" release/imx28-pwsh6.dtb > "$WORK_DIR/imx28-pwsh6.dtb"
+cp "$REPO_ROOT/boot/imx28-pwsh6-peripheral.dtb" "$WORK_DIR/imx28-pwsh6-peripheral.dtb"
 
-for asset in edsh6exe.bin zImage imx28-pwsh6.dtb; do
+for asset in edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb; do
     [ -s "$WORK_DIR/$asset" ] || {
         printf 'error: missing or empty extracted asset: %s\n' "$asset" >&2
         exit 1

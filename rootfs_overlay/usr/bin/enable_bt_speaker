@@ -1,5 +1,5 @@
 #!/bin/sh
-# Bluetooth speaker (A2DP source) bring-up for the Brain KIOSK. Called by erlinit when configured.
+# Bluetooth speaker (A2DP source) bring-up for the Brain KIOSK.
 # Runs only when /root/bt_speaker.conf exists (per-unit setting):
 #     MAC=AA:BB:CC:DD:EE:FF      # speaker address (required)
 #     NAME=ZoeeTree S1+          # display name (optional)
@@ -12,6 +12,8 @@
 conf=/root/bt_speaker.conf
 log=/root/bt.log
 [ -f "$conf" ] || exit 0
+# Kiosk retries after Nerves.Runtime mounts p4. Launch only once per boot.
+/bin/mkdir /run/brain-bt-speaker 2>/dev/null || exit 0
 echo "enable_bt_speaker start uptime=$(cat /proc/uptime 2>/dev/null)" > "$log"
 {
     # libdbus clients look for /run/dbus/system_bus_socket (not /var/run on Nerves: no symlink)

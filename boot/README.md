@@ -24,7 +24,7 @@ one-shot boot state に利用する。
 scripts/fetch_boot_assets.sh
 ```
 
-取得時には upstream archive の SHA-256 を検証してから展開する。
+取得時には upstream archive の SHA-256 を検証してから展開し、管理している NCM 用 DTB も同じディレクトリに配置する。
 既定以外の配置先を使う場合は script の第1引数に path を渡し、`mix firmware` 実行時にも同じ path を
 `BRAIN_BOOT_DIR` に設定する。
 
@@ -36,6 +36,33 @@ USB NCM 用の Device Tree は本リポジトリで管理する。
 - `imx28-pwsh6-peripheral.dtb`: 上記 DTS から生成した DTB
 
 再生成方法と検査方法は [`../docs/usb-mode.md`](../docs/usb-mode.md) を参照する。
+
+## 実験用カーネルと DTB
+
+固定リリースの Linux は [linux-brain a9f534c7f53e7ee6bb2cb3581fd471cc964f1601](https://github.com/brain-hackers/linux-brain/tree/a9f534c7f53e7ee6bb2cb3581fd471cc964f1601)。
+上流は `brain_defconfig` と Ubuntu 24.04 の `arm-linux-gnueabi-gcc 13.3.0` でビルドしている。
+実験用ビルドでは同じ source revision と defconfig を使用し、System の Bootlin ARMv5 GCC 14.3.0 でクロスコンパイルする。
+[patches](patches) の順に音量−・戻る・記号キー、BU26154、PWM0 調光を適用する。
+BU26154 と USB Bluetooth（Classic、LE、Realtek RTL8761BU）を組み込みにする。
+RTL8761BU の firmware は System の rootfs に含まれる。
+音声 codec は I2C0 を使い、PWM0 とピンを共有する I2C1 は PW-SH6 の DTB で無効にする。
+NCM 用 DTB は同一の HOST 用 DTB から生成し、USB0 の `dr_mode` だけを変更する。
+
+System のローカルビルド後に、リポジトリのルートから次のコマンドを実行する。
+ビルドには GCC、make、bison、flex、OpenSSL の開発ヘッダ、dtc、curl、unzip が必要。
+通常と異なる System ビルド先を使う場合は `CROSS_COMPILE` に Bootlin の絶対パスとコンパイラの接頭辞を指定する。
+
+```sh
+mix brain.system.build
+scripts/build_boot_assets.sh "$PWD/o/pwsh6-port-boot"
+BRAIN_BOOT_DIR="$PWD/o/pwsh6-port-boot" scripts/check_fwup.sh
+```
+
+`BRAIN_BOOT_DIR` を生成先の絶対パスに設定して `examples/hello_kiosk` で `MIX_TARGET=brain mix firmware` を実行する。
+調光も確認する場合は同じコマンドに `BRAIN_KIOSK_PWM=1` を指定する。
+RTC への手動保存と NTP 同期も試す場合は `BRAIN_KIOSK_RTC=1` を指定する。
+焼き込み先には予備 SD を使用する。本番 SD に戻すことで kernel、DTB、ユーザーデータをまとめて復旧できる。
+A/B 更新で切り替わるのは rootfs で、両 slot が共有する kernel・DTB は別 SD から起動して確認する。
 
 ## rootfs slot selector
 

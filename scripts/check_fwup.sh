@@ -34,10 +34,12 @@ require_command printf
 require_command rm
 require_command strings
 
-require_file "$REPO_ROOT/boot/edsh6exe.bin"
-require_file "$REPO_ROOT/boot/zImage"
-require_file "$REPO_ROOT/boot/imx28-pwsh6.dtb"
-require_file "$REPO_ROOT/boot/imx28-pwsh6-peripheral.dtb"
+BRAIN_BOOT_DIR=${BRAIN_BOOT_DIR:-"$REPO_ROOT/boot"}
+
+require_file "$BRAIN_BOOT_DIR/edsh6exe.bin"
+require_file "$BRAIN_BOOT_DIR/zImage"
+require_file "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb"
+require_file "$BRAIN_BOOT_DIR/imx28-pwsh6-peripheral.dtb"
 require_file "$REPO_ROOT/boot/uEnv.a.txt"
 require_file "$REPO_ROOT/boot/uEnv.b.txt"
 require_file "$REPO_ROOT/boot/uEnv.auto-a.txt"
@@ -47,9 +49,9 @@ require_file "$REPO_ROOT/fwup_include/provisioning.conf"
 
 # The automatic selector relies only on commands present in the pinned fixed
 # U-Boot. Fail clearly if the boot bundle is changed to an incompatible build.
-strings "$REPO_ROOT/boot/edsh6exe.bin" | grep -F 'env export [-t | -b | -c]' >/dev/null
-strings "$REPO_ROOT/boot/edsh6exe.bin" | grep -F 'env import [-d] [-t [-r] | -b | -c]' >/dev/null
-strings "$REPO_ROOT/boot/edsh6exe.bin" | grep -F 'mmc write addr blk# cnt' >/dev/null
+strings "$BRAIN_BOOT_DIR/edsh6exe.bin" | grep -F 'env export [-t | -b | -c]' >/dev/null
+strings "$BRAIN_BOOT_DIR/edsh6exe.bin" | grep -F 'env import [-d] [-t [-r] | -b | -c]' >/dev/null
+strings "$BRAIN_BOOT_DIR/edsh6exe.bin" | grep -F 'mmc write addr blk# cnt' >/dev/null
 
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/nerves-brain-fwup.XXXXXX")
 trap 'rm -rf -- "$work_dir"' EXIT
@@ -69,15 +71,12 @@ mkdir -p -- "$system_dir/images/fwup_include" "$system_dir/boot"
 printf 'ci-rootfs\n' > "$system_dir/images/rootfs.squashfs"
 cp -- "$REPO_ROOT/fwup_include/provisioning.conf" \
     "$system_dir/images/fwup_include/provisioning.conf"
-cp -- "$REPO_ROOT/boot/imx28-pwsh6-peripheral.dtb" \
-    "$system_dir/boot/imx28-pwsh6-peripheral.dtb"
 cp -- "$REPO_ROOT/boot/uEnv.a.txt" "$system_dir/boot/uEnv.a.txt"
 cp -- "$REPO_ROOT/boot/uEnv.b.txt" "$system_dir/boot/uEnv.b.txt"
 cp -- "$REPO_ROOT/boot/uEnv.auto-a.txt" "$system_dir/boot/uEnv.auto-a.txt"
 cp -- "$REPO_ROOT/boot/uEnv.auto-b.txt" "$system_dir/boot/uEnv.auto-b.txt"
 
 NERVES_SYSTEM="$system_dir"
-BRAIN_BOOT_DIR="$REPO_ROOT/boot"
 NERVES_SDK_VERSION=ci
 NERVES_FW_VCS_IDENTIFIER=ci
 NERVES_FW_MISC=ci
@@ -155,7 +154,10 @@ assert_active_dtb()
 
 printf '==> complete selects slot A and HOST\n'
 NERVES_SERIAL_NUMBER=ci-serial fwup -a -d "$disk_image" -i "$firmware" -t complete
-assert_active_dtb "$REPO_ROOT/boot/imx28-pwsh6.dtb" HOST
+assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" HOST
+assert_boot_file_matches zImage "$BRAIN_BOOT_DIR/zImage" 'kernel'
+assert_boot_file_matches imx28-pwsh6-host.dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" 'HOST DTB reference'
+assert_boot_file_matches imx28-pwsh6-peripheral.dtb "$BRAIN_BOOT_DIR/imx28-pwsh6-peripheral.dtb" 'NCM DTB reference'
 assert_boot_file_matches uEnv.a.txt "$REPO_ROOT/boot/uEnv.a.txt" 'slot A selector reference'
 assert_boot_file_matches uEnv.b.txt "$REPO_ROOT/boot/uEnv.b.txt" 'slot B selector reference'
 assert_boot_file_matches uEnv.auto-a.txt "$REPO_ROOT/boot/uEnv.auto-a.txt" 'slot A automatic selector reference'
@@ -184,12 +186,12 @@ fi
 
 printf '==> usb_ncm selects peripheral DTB without changing slot selector\n'
 fwup -a -d "$disk_image" -i "$firmware" -t usb_ncm
-assert_active_dtb "$REPO_ROOT/boot/imx28-pwsh6-peripheral.dtb" NCM
+assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6-peripheral.dtb" NCM
 assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-a.txt" 'active slot selector after usb_ncm'
 
 printf '==> usb_host restores HOST DTB without changing slot selector\n'
 fwup -a -d "$disk_image" -i "$firmware" -t usb_host
-assert_active_dtb "$REPO_ROOT/boot/imx28-pwsh6.dtb" HOST
+assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" HOST
 assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-a.txt" 'active slot selector after usb_host'
 
 # The real upgrade.a/upgrade.b tasks require / to be mounted from a PW-SH6

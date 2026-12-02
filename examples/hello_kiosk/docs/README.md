@@ -36,3 +36,7 @@ example 側の ADR は、アプリケーションの設計判断だけでなく�
 ## 作業記録
 
 時系列の記録一覧は [`worklog/README.md`](worklog/README.md) を参照する。
+
+## 機能移植（WIP）
+
+[ADR 0008](adr/0008-feature-port-capabilities.md) と [作業記録](worklog/20261130-feature-port.md) を参照。

@@ -199,3 +199,7 @@ Nerves システムのビルド基盤は [nerves-project](https://github.com/ner
 `examples/hello_kiosk/` の LovyanGFX `MovingIcons` 由来アイコンデータは、
 [LovyanGFX](https://github.com/lovyan03/LovyanGFX) の BSD-2-Clause 系ライセンスに
 基づいて追跡している。詳細なクレジットは [`NOTICE`](NOTICE) を参照。
+
+## 機能移植（WIP）
+
+SHARP Brain 実験機能の移植状況・受入条件は [機能移植ロードマップ](docs/feature-port-roadmap.md) にまとめる。

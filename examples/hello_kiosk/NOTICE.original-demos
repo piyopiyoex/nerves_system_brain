@@ -1,0 +1,46 @@
+hello_kiosk_brain — NOTICE / クレジット
+
+`scripts/gen_demo_audio.py` は操作音、効果音、読み上げ、二重唱の WAV を開発ホストで生成します。
+生成物を再配布するときは、このクレジットを添えてください。
+
+■ 曲
+  W. A. モーツァルト《魔笛》K.620 より「パ・パ・パ」(パブリックドメイン)。
+  The Royal Edition, Il Flauto Magico, p. 186 の声部から抜粋して採譜し、前奏を短縮。
+  https://archive.org/details/ilflautomagicoop00moza/page/n193/mode/1up
+  https://kv.mozarteum.at/en/work/finale-pa-pa-pa-7232
+
+■ 合成二重唱と効果音
+  二重唱の伴奏・終止は本プロジェクトの編曲。旋律、伴奏、操作音、時報のビープとチャイム、花火の効果音は波形合成。
+  旧デモを手元の素材から再現する場合は、その音源・編曲・音声の提供者の利用条件とクレジットを確認してください。
+
+■ 読み上げ (Open JTalk で合成)
+  HTS Voice "NIT ATR503 M001" version 1.05
+    Copyright (c) 2003-2012 Nagoya Institute of Technology (2003-2008 Tokyo Institute of Technology)
+    Creative Commons Attribution 3.0 license — https://creativecommons.org/licenses/by/3.0/
+    https://open-jtalk.sourceforge.net/readme_hts_voice_nitech_jp_atr503_m001.php
+  Open JTalk: Modified BSD license — https://open-jtalk.sourceforge.net/
+
+■ 描画
+  LovyanGFX (BSD 系) — https://github.com/lovyan03/LovyanGFX
+  キャラクターはスタックチャン風のオリジナル(描画コマンドによる描き起こし)。
+
+■ デモ「世界時計」「プラネタリウム」のデータ
+  世界地図(陸地): Natural Earth 1:110m land(パブリックドメイン)— https://www.naturalearthdata.com/about/terms-of-use/
+  星表・星座線: d3-celestial(stars.6.json / constellations.lines.json)
+    Copyright (c) 2015, Olaf Frohn. BSD 3-Clause License — https://github.com/ofrohn/d3-celestial/blob/master/LICENSE
+  (priv/demo/*.term に変換して同梱。scripts/gen_demo_data.py)
+
+■ d3-celestial BSD 3-Clause license text (for transformed priv/demo/stars.term)
+
+Copyright (c) 2015, Olaf Frohn
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

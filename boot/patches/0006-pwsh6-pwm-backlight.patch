@@ -1,0 +1,47 @@
+From 9867eae7834359d8d2e146b51eebb2d4f3ae920e Mon Sep 17 00:00:00 2001
+From: owner <owner@localhost.localdomain>
+Date: Tue, 10 Nov 2026 10:58:38 +0900
+Subject: [PATCH] ARM: dts: imx28-pwsh6: backlight dimmer is on the PWM0 pad (1
+ kHz, brightness 0..5); disable i2c1 which shares the pads
+
+Verified on a PW-SH6: a 1 kHz PWM on the PWM0 pad (GPIO3_16) controls the backlight brightness.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ arch/arm/boot/dts/imx28-pwsh6.dts | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/arch/arm/boot/dts/imx28-pwsh6.dts b/arch/arm/boot/dts/imx28-pwsh6.dts
+index e151df723..0082fa7a8 100644
+--- a/arch/arm/boot/dts/imx28-pwsh6.dts
++++ b/arch/arm/boot/dts/imx28-pwsh6.dts
+@@ -33,6 +33,26 @@ bu26154: codec@1a {
+ 	};
+ };
+ 
++/*
++ * Backlight: the panel's backlight dimmer input is wired to the PWM0 pad (GPIO3_16, pin 112), not the
++ * AUART1_RX pad the common EVK dtsi uses. Verified on the device 2026-11-10: a 1 kHz PWM on that pad changes
++ * the brightness accurately. i2c1 shares these pads and has nothing connected on this model.
++ * sysfs brightness 0 = off, 1..5 = the five steps (duty 6/16/35/63/100 %).
++ */
++&i2c1 {
++	status = "disabled";
++};
++
++&lcd_backlight_pins {
++	fsl,pinmux-ids = <MX28_PAD_PWM0__PWM_0>;
++};
++
++&backlight_display {
++	pwms = <&pwm 0 1000000>;
++	brightness-levels = <0 15 40 90 160 255>;
++	default-brightness-level = <5>;
++};
++
+ &brainlcd {
+ 	status = "okay";
+ 
+-- 
+2.52.0
+

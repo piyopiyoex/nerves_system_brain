@@ -1,5 +1,12 @@
 import Config
 
+config :nerves_motd,
+  logo: [
+    IO.ANSI.color(74),
+    File.read!(Path.expand("logo.txt", __DIR__)),
+    IO.ANSI.reset()
+  ]
+
 # Follow the normal Nerves application composition: infrastructure starts
 # before the kiosk so SSH/network access survives application failures.
 config :logger, backends: [RingLogger]
@@ -62,6 +69,8 @@ config :mdns_lite,
 config :hello_kiosk_brain,
   target: :brain,
   boot_trace: true,
+  backlight_enabled: System.get_env("BRAIN_KIOSK_PWM") == "1",
+  rtc_writes_enabled: System.get_env("BRAIN_KIOSK_RTC") == "1",
   kiosk_start_delay_ms: 3_000,
   camera_monitor: [
     snapshot_url: nil,

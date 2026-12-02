@@ -68,6 +68,9 @@ mix deps.get
 mix firmware
 ```
 
+時刻・文字の読み上げ、花火の効果音、パパパの二重唱を使う場合は、`mix firmware` の前に
+`python3 scripts/gen_demo_audio.py` を実行する。[デモの音声素材と必要なパッケージ](../examples/hello_kiosk/README.md#デモの音声素材)
+
 `hello_kiosk` は同じ repository にある `nerves_system_brain` を local System dependency として参照する。
 System package を公開した後は、この dependency を version 指定へ置き換えるだけで、application 側の
 `MIX_TARGET=brain` / `mix firmware` の流れは変えない方針とする。
@@ -103,6 +106,7 @@ fresh `mix burn` では p4 も再初期化される。
 `mix burn` は boot partition に HOST / NCM の参照 DTB を両方配置し、active な
 `imx28-pwsh6.dtb` には HOST 用 DTB を入れる。したがって fresh burn の既定モードは **HOST** である。
 USB-NCM で Linux PC と直接接続する場合だけ、次節の `fwup` task で **NCM** を選ぶ。
+書き込みと USB モードの設定が完了したら、ホストで microSD を安全に取り外す。
 
 ## 5. 接続方法を選ぶ
 
@@ -143,9 +147,9 @@ HOST / NCM の仕組みと、PW-SH6 起動後の切り替え方法は [PW-SH6 �
 
 ## 6. PW-SH6 を起動する
 
-1. microSD を PW-SH6 に挿入する。
+1. PW-SH6 の電源を切り、書き込み済みの microSD を挿入する。
 2. 接続方法に合わせてケーブルや周辺機器を接続する。
-3. PW-SH6 を起動する。
+3. 本体のリセットボタンを押して、microSD から直接起動する。[Brainux Wiki の直接起動手順](https://wiki.brainux.org/beginners/get-started/)
 4. LCD に KIOSK 画面が表示されることを確認する。
 
 起動後に次回の USB モードを変える場合は、IEx / console から System helper を使える。

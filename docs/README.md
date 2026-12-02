@@ -80,3 +80,7 @@ standard `mix upload` で inactive slot へ更新し、p4 は保持する。ア�
 2. [`adr/README.md`](adr/README.md) で現在の設計判断を確認する。
 3. remote update は [`mix-upload.md`](mix-upload.md)、USB mode の操作は [`usb-mode.md`](usb-mode.md) を参照する。
 4. 動作例の実機知見は [`../examples/hello_kiosk/docs/`](../examples/hello_kiosk/docs/) を参照する。
+
+## 機能移植
+
+実験成果の統合・受入条件は [機能移植ロードマップ](feature-port-roadmap.md) を参照。

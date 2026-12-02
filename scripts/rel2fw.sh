@@ -116,10 +116,17 @@ if [[ ! -x "$BOOT_ASSET_FETCHER" ]]; then
     exit 1
 fi
 
-if [[ ! -f "$BRAIN_BOOT_DIR/edsh6exe.bin" || ! -f "$BRAIN_BOOT_DIR/zImage" || ! -f "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" ]]; then
+if [[ ! -f "$BRAIN_BOOT_DIR/zImage" && ! -f "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" ]]; then
     echo "Fetching pinned brain-hackers boot assets into $BRAIN_BOOT_DIR..."
     "$BOOT_ASSET_FETCHER" "$BRAIN_BOOT_DIR"
 fi
+
+for asset in edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb; do
+    if [[ ! -s "$BRAIN_BOOT_DIR/$asset" ]]; then
+        echo "$SCRIPT_NAME: ERROR: Incomplete boot bundle: missing $BRAIN_BOOT_DIR/$asset" >&2
+        exit 1
+    fi
+done
 
 mkdir -p "$(dirname "$FW_FILENAME")"
 

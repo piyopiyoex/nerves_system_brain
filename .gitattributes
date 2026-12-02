@@ -1,0 +1,2 @@
+# Unified diff context prefixes are significant inside stored patches.
+boot/patches/*.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
