@@ -41,8 +41,8 @@ System の既定値は `/bin/sh` で、実機で終了理由と状態を調査�
 ## Kiosk firmware の終了設定
 
 Kiosk の実行環境である Erlang VM が予期せず終了すると、`erlinit` が本体に再起動を要求する。
-通常の電源断や再起動では最大 15 秒待つ。PW-SH6 の別の Kiosk ビルドで、正常終了まで約 12 秒かかった実測をもとに設定した。
-終了レポートは `/root/shutdown_report.txt` に残る。SD のデータ領域が初期化済みであれば、再起動後に SSH から確認できる。
+通常の電源断や再起動では最大 15 秒待つ。PW-SH6 で Kiosk メニューから再起動した際、正常終了まで約 12 秒かかった。
+`erlinit` は終了レポートを `/root/shutdown_report.txt` に書き、次回起動時に Kiosk が `/data/hello_kiosk/shutdown.previous.txt` に移す。
 
 実機では、VM の強制終了後に U-Boot の画面まで進み、Kiosk への復帰に物理リセットボタンが必要だった例がある。
 
@@ -51,7 +51,7 @@ Kiosk の実行環境である Erlang VM が予期せず終了すると、`erlin
 再起動後、PW-SH6 に SSH で接続し、IEx で次を実行する。
 
 ```elixir
-case File.read("/root/shutdown_report.txt") do
+case File.read("/data/hello_kiosk/shutdown.previous.txt") do
   {:ok, report} -> IO.write(report)
   {:error, reason} -> IO.inspect(reason)
 end

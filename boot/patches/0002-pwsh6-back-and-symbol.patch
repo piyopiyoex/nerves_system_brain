@@ -1,0 +1,64 @@
+From c8a0c9ec44f207779fd5b2ff0c47662d5513b9f9 Mon Sep 17 00:00:00 2001
+From: owner <owner@localhost.localdomain>
+Date: Mon, 9 Nov 2026 18:08:19 +0900
+Subject: [PATCH] Input: brain-kbd-gpio: report the symbol key itself when the
+ DT maps a code; imx28-pwsh6: map Modoru (KEY_BACK) and Symbols (KEY_COMPOSE)
+
+The Symbols key only switched the symbol layer and never generated an event, and
+Modoru (0,3) had no keymap entry (commented out), so neither key was usable.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ arch/arm/boot/dts/imx28-pwsh6.dts       | 4 ++--
+ drivers/input/keyboard/brain-kbd-gpio.c | 6 ++++++
+ 2 files changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm/boot/dts/imx28-pwsh6.dts b/arch/arm/boot/dts/imx28-pwsh6.dts
+index d5a533969..e151df723 100644
+--- a/arch/arm/boot/dts/imx28-pwsh6.dts
++++ b/arch/arm/boot/dts/imx28-pwsh6.dts
+@@ -75,7 +75,7 @@ &keyboard_gpio {
+ 		<0 0 KEY_V>,          /* V */
+ 		<0 1 KEY_H>,          /* H */
+ 		<0 2 KEY_Y>,          /* Y */
+-		/*<0 3 Modoru>, */
++		<0 3 KEY_BACK>,       /* Modoru (back); was commented out, no event */
+ 		<0 4 KEY_C>,          /* C */
+ 		<0 5 KEY_D>,          /* D */
+ 		/* <0x01 6 Home>, */
+@@ -94,7 +94,7 @@ &keyboard_gpio {
+ 		<2 1 KEY_J>,          /* J */
+ 		<2 2 KEY_U>,          /* U */
+ 		<2 3 KEY_LEFT>,       /* Left */
+-		<2 4 0>,              /* Symbols (specify 0 to mark this key used) */
++		<2 4 KEY_COMPOSE>,    /* Symbols: modifier for the symbol layer; also reported as KEY_COMPOSE */
+ 		<2 5 KEY_X>,          /* X */
+ 
+ 		/* Bank 0x08 */
+diff --git a/drivers/input/keyboard/brain-kbd-gpio.c b/drivers/input/keyboard/brain-kbd-gpio.c
+index 4b050a996..29de6e4e2 100644
+--- a/drivers/input/keyboard/brain-kbd-gpio.c
++++ b/drivers/input/keyboard/brain-kbd-gpio.c
+@@ -123,6 +123,10 @@ static void bk_gpio_poll(struct input_dev *inputdev)
+ 						if (i == kbd->sym_key_bank && j == kbd->sym_key_num) {
+ 							dev_dbg(dev, "symbol\n");
+ 							kbd->symbol = true;
++							/* also report the key itself when the DT maps a code
++							 * (0 = reserved: stays a pure modifier, as before) */
++							if (kbd->km[i][j])
++								input_report_key(inputdev, kbd->km[i][j], 1);
+ 						} else {
+ 							dev_dbg(dev, "P: %04x\n", kbd->km[i][j]);
+ 							input_report_key(
+@@ -147,6 +151,8 @@ static void bk_gpio_poll(struct input_dev *inputdev)
+ 
+ 				if (i == kbd->sym_key_bank && j == kbd->sym_key_num) {
+ 					kbd->symbol = false;
++					if (kbd->km[i][j])
++						input_report_key(inputdev, kbd->km[i][j], 0);
+ 				} else {
+ 					dev_dbg(dev, "R: %04x\n", kbd->km[i][j]);
+ 					input_report_key(inputdev, kbd->km[i][j], 0);
+-- 
+2.52.0
+

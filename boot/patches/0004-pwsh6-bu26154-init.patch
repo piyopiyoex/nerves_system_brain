@@ -1,0 +1,28 @@
+From 098d8d34e028068129d08351085409fba2851d91 Mon Sep 17 00:00:00 2001
+From: owner <owner@localhost.localdomain>
+Date: Mon, 9 Nov 2026 17:09:12 +0900
+Subject: [PATCH 2/2] ASoC: brain-bu26154: late_initcall (built-in cannot
+ defer; I2C client must exist)
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ sound/soc/mxs/brain-bu26154.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/sound/soc/mxs/brain-bu26154.c b/sound/soc/mxs/brain-bu26154.c
+index 6aa1c0840..b669c3786 100644
+--- a/sound/soc/mxs/brain-bu26154.c
++++ b/sound/soc/mxs/brain-bu26154.c
+@@ -681,7 +681,8 @@ static void __exit brain_exit(void)
+ 	mxs_saif_put_mclk(0);
+ 	i2c_del_driver(&brain_i2c_driver);
+ }
+-module_init(brain_init);
++/* built-in: run after the I2C adapter and its DT client exist (initcalls cannot defer) */
++late_initcall(brain_init);
+ module_exit(brain_exit);
+ MODULE_LICENSE("GPL");
+ MODULE_DESCRIPTION("Experimental SHARP Brain BU26154 playback/capture");
+-- 
+2.52.0
+

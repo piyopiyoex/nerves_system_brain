@@ -14,23 +14,32 @@ defmodule HelloKioskBrainTest do
     refute HelloKioskBrain.SshAuth.check_password("other", "brain")
   end
 
-  test "SSH IEx dot file enables the standard Nerves helpers" do
+  test "SSH IEx dot file enables Nerves and kiosk helpers" do
     dot_iex = Path.expand("../rootfs_overlay/etc/iex.exs", __DIR__)
     {:ok, quoted} = Code.string_to_quoted(File.read!(dot_iex))
 
     {_quoted, helpers} =
-      Macro.prewalk(quoted, %{motd: false, toolshed: false}, fn
+      Macro.prewalk(quoted, %{motd: false, toolshed: false, kiosk: false}, fn
         {{:., _, [{:__aliases__, _, [:NervesMOTD]}, :print]}, _, []} = node, acc ->
           {node, %{acc | motd: true}}
 
         {:use, _, [{:__aliases__, _, [:Toolshed]}]} = node, acc ->
           {node, %{acc | toolshed: true}}
 
+        {:import, _,
+         [
+           {:__aliases__, _, [:HelloKioskBrain, :IExHelpers]},
+           [only: [status: 0, restart_kiosk: 0]]
+         ]} =
+            node,
+        acc ->
+          {node, %{acc | kiosk: true}}
+
         node, acc ->
           {node, acc}
       end)
 
-    assert helpers == %{motd: true, toolshed: true}
+    assert helpers == %{motd: true, toolshed: true, kiosk: true}
   end
 
   test "Kiosk firmware に再起動と終了レポートの設定を組み込む" do
@@ -66,6 +75,16 @@ defmodule HelloKioskBrainTest do
            ]
   end
 
+  test "Wi-Fi settings validate SSID and WPA2 passphrase without touching host networking" do
+    alias HelloKioskBrain.WifiConfig
+
+    assert :ok == WifiConfig.validate("home-network", "secret123")
+    assert {:error, :ssid} == WifiConfig.validate("", "secret123")
+    assert {:error, :pw} == WifiConfig.validate("home", "short")
+    assert {:error, :chars} == WifiConfig.validate("home\n", "secret123")
+    assert WifiConfig.max_networks() == 6
+  end
+
   test "all Draw commands are accepted by LovyanGFX" do
     commands = [
       HelloKioskBrain.Draw.clear(0),
@@ -76,10 +95,70 @@ defmodule HelloKioskBrainTest do
       HelloKioskBrain.Draw.line(1, 2, 3, 4, 0x112233),
       HelloKioskBrain.Draw.circle(1, 2, 3, 0x112233),
       HelloKioskBrain.Draw.fcircle(1, 2, 3, 0x112233),
+      HelloKioskBrain.Draw.tri(1, 2, 3, 4, 5, 6, 0x112233),
       HelloKioskBrain.Draw.text(1, 2, "tl", "jp8", 0x112233, "Brain")
     ]
 
     assert {:ok, normalized} = commands |> List.flatten() |> LovyanGFX.Command.normalize()
-    assert length(normalized) == 11
+    assert length(normalized) == 12
+  end
+
+  test "host starts without hardware workers and rejects hardware clock writes" do
+    assert Supervisor.which_children(HelloKioskBrain.Supervisor) == []
+    assert {:error, :unsupported_target} = HelloKioskBrain.BrainClock.set_time(1_800_000_000)
+    assert {:error, :kiosk_unavailable} = HelloKioskBrain.IExHelpers.restart_kiosk()
+    refute HelloKioskBrain.Backlight.available?()
+    assert :error == HelloKioskBrain.Backlight.set_level(3)
+  end
+
+  test "clock accepts only the range supported by the existing boot helper" do
+    alias HelloKioskBrain.BrainClock
+    refute BrainClock.valid_epoch?(1_704_067_199)
+    assert BrainClock.valid_epoch?(1_704_067_200)
+    assert BrainClock.valid_epoch?(2_147_483_646)
+    refute BrainClock.valid_epoch?(2_147_483_647)
+  end
+
+  @tag :tmp_dir
+  test "migrates legacy files once and keeps data from the community firmware", %{tmp_dir: root} do
+    app_dir = Path.join(root, "hello_kiosk")
+    memo = Path.join(app_dir, "memo_strokes.bin")
+    settings = Path.join(app_dir, "kiosk_settings.term")
+
+    File.mkdir_p!(app_dir)
+    File.write!(Path.join(root, "memo_strokes.bin"), "legacy memo")
+    File.write!(Path.join(root, "kiosk_settings.term"), "%{vol: 2}")
+    File.write!(settings, "%{vol: 7}")
+
+    assert :ok = HelloKioskBrain.Data.migrate(root)
+    assert File.read!(memo) == "legacy memo"
+    assert File.read!(settings) == "%{vol: 7}"
+    assert File.read!(Path.join(root, "memo_strokes.bin")) == "legacy memo"
+
+    File.rm!(memo)
+    assert :ok = HelloKioskBrain.Data.migrate(root)
+    refute File.exists?(memo)
+  end
+
+  test "restores known settings from a legacy file containing unknown keys" do
+    assert HelloKioskBrain.Mixer.parse_settings(
+             "%{vol: 7, bl: 3, route: :headphone, chg: 1, unknown_legacy_flag: 5}"
+           ) == %{vol: 7, bl: 3, route: :headphone, chg: 1}
+
+    assert HelloKioskBrain.Mixer.parse_settings("%{vol: System.system_time()}") == %{}
+  end
+
+  test "flight, world and planetarium frames normalize without hardware" do
+    alias HelloKioskBrain.{FlightDemo, WorldDemo, StarDemo}
+    now = -100_000
+
+    for commands <- [
+          FlightDemo.full(FlightDemo.step(FlightDemo.new(now), now + 100)),
+          WorldDemo.full(WorldDemo.init(now)),
+          StarDemo.full(StarDemo.init(now))
+        ] do
+      assert {:ok, normalized} = commands |> List.flatten() |> LovyanGFX.Command.normalize()
+      assert normalized != []
+    end
   end
 end

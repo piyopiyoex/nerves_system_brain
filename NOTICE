@@ -7,6 +7,13 @@ code is intended to be available under the Apache License, Version 2.0.
 Copyright holders include kurokouji, Masatoshi Nishiguchi, and
 nerves_system_brain contributors.
 
+The kiosk feature port includes code from kurokouji's hello_kiosk_brain
+at revision 4a28d18, licensed under Apache-2.0. The experimental Linux
+patches in boot/patches/ are licensed under GPL-2.0-only and include work
+by kurokouji and the Linux and brainux-audio contributors named in the
+patches. The kiosk demo data and audio have separate attribution in
+examples/hello_kiosk/NOTICE.original-demos.
+
 Device Tree source files and generated DTB files in boot/ are derived from
 brain-hackers/linux-brain and Linux kernel Device Tree sources. They are
 tracked under GNU General Public License version 2 or later. Upstream

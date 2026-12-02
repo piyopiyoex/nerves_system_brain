@@ -10,3 +10,4 @@
 | [2026-09-23](20260923-usb-mode-switch-simplification.md) | USB HOST / NCM 切り替え経路の単純化と実機回帰確認 |
 | [2026-09-24](20260924-mix-upload-real-device-verification.md) | `mix upload` A/B 更新と persistent data / SSH identity の実機検証 |
 | [2026-09-24](20260924-automatic-rollback-real-device-verification.md) | one-shot boot state と automatic rollback の実装・実機検証 |
+| [2026-11-30](20261130-feature-port.md) | upstream 実験機能の再移植・検証課題 |

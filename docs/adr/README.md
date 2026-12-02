@@ -22,6 +22,8 @@
 | [0011](0011-mix-uploadにはa-b-rootfsとuenv-selectorを使う.md) | `mix upload` をどう安全に実現するか | p2/p3 A/B rootfs、p4 persistent data、p1 `uEnv.txt` selector を使う |
 | [0012](0012-one-shot-boot-stateでautomatic-rollbackを行う.md) | 更新後の起動失敗からどう戻すか | one-shot boot state と Nerves Runtime StartupGuard で旧 slot へ戻す |
 
+| [0013](0013-feature-port-boundaries.md) | 実験成果をどう統合するか | System と example の責務を分け、段階的に検証する |
+
 これらは現在の採用判断であり、表にある標準化候補を自動的な TODO にはしない。
 各 ADR の「再評価条件」に該当したときに見直す。
 

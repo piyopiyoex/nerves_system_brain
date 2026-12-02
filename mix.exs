@@ -196,6 +196,7 @@ defmodule NervesSystemBrain.MixProject do
       "rootfs_overlay",
       "sd",
       "scripts",
+      "src/brain_rtc.c",
       "toolchain",
       "busybox.fragment",
       "Config.in",

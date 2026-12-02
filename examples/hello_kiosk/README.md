@@ -10,39 +10,23 @@ Mix アプリ名と release 名は既存環境との互換性のため `hello_ki
 - システム: [nerves_system_brain](../..)（nerves_system_br ベース、
   カーネル/U-Boot は brain-hackers 資産を流用）
 
-実機で KIOSK デモ（**LovyanGFX 日本語 UI**・タッチ・キーボード・電池表示・時計・下部バー7ボタン・電源ボタン/電源OFF確認）+ SSH（IEx / リモート評価 / SFTP）稼働中。
-調査結果: 起動時タッチ遅延（SSH crypto 初期化が主因＝**解消済**）／バックライト（LCD 電源と一体で**独立制御不可**と実機確定）／音声（オンボード codec は回路情報の壁で凍結し **USB オーディオを本命**に）／電源OFF（5V 接続中は i.MX28 シリコン仕様で電源断維持不可＝再起動になる）。
+PW-SH6 では固定 kernel での `mix burn`、デモ 8 種、USB 音声の再生・録音、メモの再起動後の保持と A/B 更新時の移行を確認した。
+試験条件と残りの実機確認項目は [作業記録](../../docs/worklog/20261130-feature-port.md) を参照。
 
-## 画面（実機の /dev/fb0 をダンプした実スクリーンショット）
+## 機能
 
-下部タブ（タッチ）またはキー 1/2/3/4 で 4 画面を切り替える。
-描画は `lovyangfx_elixir` dependency の LovyanGFX NIF（efont/IPA 日本語ゴシック）。
-ヘッダ共通: 機種名（DTB の model から自動認識、例 `PW-SH6`）/ タイトル / 日時（JST、毎秒更新）/ 電池（LRADC 実測、充電中は+緑）/
-取得 IP（有線 eth0 または NCM の usb0、WiFi wlan0 を 2 段で併記。取得済=緑）。
+- ホーム、タッチ・キー、デモ、BLE センサー、音声、設定、電源メニュー。
+- 下部バーの「カメラ」はネットワークカメラの JPEG snapshot を表示する。設定と動作は [カメラモニタの作業記録](docs/worklog/20260926_ネットワークカメラモニタ基本設計.md) を参照。
+- デモ: MovingIcons、フライト、花火、おしゃべり時計、世界時計、プラネタリウム、お絵描きメモ、パパパの二重唱。
+- Wi-Fi 設定は VintageNet を使用する。USB HOST / NCM 切替は既存 System helper に委譲する。
+- USB audio は固定 kernel で実機確認済み。Bluetooth speaker と SwitchBot BLE は実験用 kernel での実機確認が残る。Bluetooth speaker と HCI USER scan は排他的。
+- メモ・設定は `/data/hello_kiosk/` に保存する。旧版の `/data/` 直下のファイルは初回にコピーする。
+- 時計は起動時に内蔵 RTC から復元する。`BRAIN_KIOSK_RTC=1` は手動設定と NTP 同期から RTC への保存を有効にする。
+- バックライト調光は [実験用 boot bundle](../../boot/README.md#実験用カーネルと-dtb) と `BRAIN_KIOSK_PWM=1` を指定した firmware で有効になる。
+- [デモの音声素材](#デモの音声素材) を生成すると、時刻・文字の読み上げ、時報、花火、パパパの二重唱も楽しめる。
 
-| ホーム | タッチ |
-|---|---|
-| ![ホーム](docs/worklog/assets/kiosk_home_ja.png) | ![タッチ](docs/worklog/assets/kiosk_touch_ja.png) |
-
-| キー | デモ |
-|---|---|
-| ![キー](docs/worklog/assets/kiosk_keys_ja.png) | ![デモ](docs/worklog/assets/kiosk_demo_ja.png) |
-
-- **ホーム**: 稼働秒数とサブシステム状態の一覧。「メモリ」は **`使用量 / 総量 MB`**（左＝使用量 `MemTotal-MemAvailable`、右＝総 RAM `MemTotal`。128MiB 機で約 112MB 総量。例 `38 / 112 MB` は使用 38MB・空き約 74MB）。
-  「モデル」は `/proc/device-tree/model`。状態欄のオーディオ / BLE は、本体アプリの `Audio` / `BtSpeaker` / `SwitchBotScanner`
-  モジュールがある場合だけ実状態を出し、本例（未同梱）では「未実装(本例)」と表示する
-- **ホーム「USB」行**: USB0 のモード（`HOST / 機器 N台` または `NCM / usb0 IP`）を表示するボタン。タップで切替ダイアログ
-  （HOST / NCM を選んで「リブート実行」）。`HelloKioskBrain.UsbMode` は System の `/usr/bin/brain-usb-mode` を呼ぶだけで、
-  application 自身は DTB を保持・mount・書き換えしない。NCM は母艦と USB 直結（usb0 / VintageNetDirect）、HOST は
-  セルフパワーハブ経由の LAN / WiFi / BLE / 音声。System は NCM 起動時に `enable_ethernet_gadget` で usb0 を作るだけで、
-  address / DHCP は VintageNet が管理する
-
-  | 切替ダイアログ | NCM で起動したホーム |
-  |---|---|
-  | ![USB モード切替](docs/worklog/assets/kiosk_usb_dialog_ja.png) | ![NCM](docs/worklog/assets/kiosk_home_ncm_ja.png) |
-- **タッチ**: タップ位置に点を描画、座標表示（タッチは実機校正 + Y 反転）
-- **キー**: 押されたキーのコード表示
-- **デモ**: LovyanGFX MovingIcons（スプライト 50 個 11fps）。タッチ/キーでホームへ
+従来のスクリーンショットは [作業記録](docs/worklog/README.md) に残している。
+移植内容・検証順序は [機能移植ロードマップ](../../docs/feature-port-roadmap.md) を参照。
 
 ## セットアップ（クローン後）
 
@@ -60,9 +44,25 @@ Erlang / Elixir のバージョンは `.tool-versions` で固定している。m
 export MIX_TARGET=brain
 
 mix deps.get
+python3 scripts/gen_demo_audio.py  # 音声を使う場合は初回に実行
 mix firmware
 mix burn
 ```
+
+### デモの音声素材
+
+Debian 系の開発ホストでは Open JTalk、辞書、Nitech の音声モデルを用意する。Debian では音声モデルのパッケージが `contrib` にある。
+
+```sh
+sudo apt install open-jtalk open-jtalk-mecab-naist-jdic hts-voice-nitech-jp-atr503-m001
+python3 scripts/gen_demo_audio.py
+```
+
+生成先は `priv/audio/`。日本語の文字・時刻読み上げ、時報、操作音、花火、モーツァルトの抜粋をもとにした合成二重唱を生成する。
+二重唱は左右の旋律と伴奏を合成し、字幕と口の動きを合わせるタイムラインも同時に作る。
+別の場所にある音声モデルや辞書は `--voice` と `--dictionary` で指定できる。既存の音源を保持して試す場合は `--output` で別の生成先を選ぶ。
+世界地図と星表は checkout に含まれる。譜面と音声モデルの出典・利用条件は [NOTICE.original-demos](NOTICE.original-demos) を参照。生成した音源にもこのクレジットが入る。
+固定 kernel の実機で音を聴くには USB オーディオを接続する。
 
 LovyanGFX は `lovyangfx_elixir` 側で、実機検証済み構成に合わせて `1.2.29` に固定している。
 `1.2.30` では v1 実装の source layout が変更され、従来の `Panel_Device.cpp` を直接ビルドする構成とは
@@ -73,6 +73,12 @@ LovyanGFX は `lovyangfx_elixir` 側で、実機検証済み構成に合わせ�
 application の rootfs overlay は `/etc/iex.exs` を配置し、`NervesMOTD.print/0` と `use Toolshed` により
 通常の Nerves に近い IEx 環境を提供する。OTP 29 の persistent shell history は PW-SH6 で interactive IEx の
 開始を止める現象を実機確認したため、`rel/vm.args.eex` では `-kernel shell_history disabled` を明示する。
+
+IEx の `status()` は Kiosk、ネットワーク、音声、BLE、RTC、メモリの状態を表示する。
+`restart_kiosk()` は SSH 接続と他のサービスを保ったまま Kiosk の画面プロセスを起動し直す。
+IEx を閉じるには `exit` を入力する。機体を再起動するには Kiosk の電源メニューを使うか、IEx で `reboot()` を実行する。
+Erlang VM が予期せず終了したときは、Kiosk firmware が機体に再起動を要求する。
+終了レポートと System の立ち上げ用設定は [erlinit の設定](../../docs/erlinit.md#kiosk-firmware-の終了設定) を参照。
 
 PW-SH6 では OTP `:ssh` の `user_passwords` が PBKDF2 で非常に重かった実測があるため、
 移行中は `NervesSSH` の `daemon_option_overrides` で軽量な `pwdfun` を残している。
@@ -118,12 +124,12 @@ System / toolchain package の公開後は version dependency へ置き換え、
 
 ```sh
 ./scripts/screenshot.sh        # 実機 LCD をリモートで PNG 取得
-./scripts/settime.sh           # 母艦の時刻を Brain に設定(RTC 非搭載のため毎ブート後に)
+./scripts/settime.sh           # 母艦の時刻を Brain に設定（必要な場合）
 ```
 
-> 実機に電池バックアップ付き RTC は無く(`/dev/rtc0` も無し)、時計は毎ブート
-> 1970 年起点に戻る。KIOSK ヘッダの時計は未設定時「時刻未設定」表示になるので、
-> ブート後に `settime.sh` で合わせる。
+> 現行 DTB では `/dev/rtc0` を利用しない。System の `restore_brain_rtc` が既存の
+> System の `brain-rtc` で RTC の復元を試みる。時刻が未設定の場合は NTP または
+> `settime.sh` で合わせる。Kiosk の手動設定は既定で Linux 時計を変更し、`BRAIN_KIOSK_RTC=1` の firmware では RTC にも保存する。
 
 過去に使用していた release 単位の SFTP hot reload 手順は `docs/worklog/` に履歴として残している。
 現在の標準 workflow には含めない。
@@ -134,13 +140,18 @@ System / toolchain package の公開後は version dependency へ置き換え、
 |---|---|
 | `HelloKioskBrain.Native` | `LovyanGFX` / MovingIcons に委譲する薄い adapter（init_display / render / start / stop） |
 | `HelloKioskBrain.Draw` | 既存 KIOSK API を LovyanGFX command tuple に変換する純粋関数（clear/rect/line/circle/text…、日本語 jp8〜jp40） |
-| `HelloKioskBrain.Kiosk` | KIOSK デモ GUI（下部バー7ボタン=ホーム/タッチ/キー/デモ/カメラ/予備2/電源を切る、物理キー15/104/109/110/111 と対応、電池/IP/時計、電源OFF確認）。通常画面は `lovyangfx_elixir` 経由で描画し、カメラ画面では framebuffer 所有権を `CameraMonitor` / `camera_viewer` に渡す |
-| `HelloKioskBrain.Backlight` | LCD バックライト sysfs ラッパ（現状**未使用**。PW-SH6 はバックライトを独立制御できないと実機で判明。[調査結論](docs/adr/0003-バックライト制御線_調査結論.md)参照） |
+| `HelloKioskBrain.Kiosk` | Kiosk の下部バー、物理キー、デモ、設定を管理する。カメラ画面では framebuffer の描画を `CameraMonitor` に委譲する |
+| `HelloKioskBrain.Backlight` | LCD バックライト sysfs ラッパ（既定無効。[調査結論](docs/adr/0003-バックライト制御線_調査結論.md)参照） |
 | `HelloKioskBrain.Fb` | 旧・シャドウフレーム描画（フォールバックとして残置） |
 | `HelloKioskBrain.Font` | 旧・5×7 ビットマップフォント（Fb 用、残置） |
 | `HelloKioskBrain.Input` | evdev 読取り（タッチ event1 / キー event0）。タッチは実機校正 + Y 反転済み |
+| `HelloKioskBrain.Battery` | i.MX28 HW_POWER から電池電圧/5V 給電（devmem 経由） |
+| `HelloKioskBrain.Audio` / `Mixer` / `Recorder` | 音声再生・音量設定・録音 |
+| `HelloKioskBrain.SwitchBotScanner` / `BtSpeaker` | BLE scan・Bluetooth speaker |
+| `HelloKioskBrain.WifiConfig` / `WifiWatch` | VintageNet 設定と状態表示 |
+| `HelloKioskBrain.BrainClock` | Linux 時計の手動設定、明示的に有効化した場合は RTC 保存 |
+| `HelloKioskBrain.*Demo` | 各デモの描画・入力・状態 |
 | `HelloKioskBrain.CameraMonitor` | Atom Cam 2 の `/snapshot.jpg` を `:httpc` で取得し、persistent Erlang Port の `camera_viewer` へ 1 frame ずつ渡す。ACK 後に次 frame を取得して backpressure / retry / timing metrics を管理 |
-| `HelloKioskBrain.Battery` | i.MX28 HW_POWER から電池電圧/充電状態（devmem 経由） |
 | `HelloKioskBrain.Display` | 旧・最小 KIOSK 画面（Kiosk に置換、参考として残置） |
 | `HelloKioskBrain.SshAuth` | NervesSSH 用の PW-SH6 固有 lightweight password callback（公開鍵認証 / IEx / exec / SFTP 自体は NervesSSH が担当） |
 

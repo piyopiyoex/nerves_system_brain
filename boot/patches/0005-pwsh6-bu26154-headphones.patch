@@ -1,0 +1,29 @@
+From 43fe75a925855a9244b9960caedc0c1494cac6ee Mon Sep 17 00:00:00 2001
+From: owner <owner@localhost.localdomain>
+Date: Mon, 9 Nov 2026 20:16:05 +0900
+Subject: [PATCH] ASoC: brain-bu26154: allow headphone volume up to PDATT 0xff
+ (0 dB); 0xe7 (-12 dB) was too quiet for earphones
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ sound/soc/mxs/brain-bu26154.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/sound/soc/mxs/brain-bu26154.c b/sound/soc/mxs/brain-bu26154.c
+index b669c3786..c71ddd686 100644
+--- a/sound/soc/mxs/brain-bu26154.c
++++ b/sound/soc/mxs/brain-bu26154.c
+@@ -83,7 +83,9 @@ static const struct regmap_config brain_reg_config = {
+ 
+ #define BRAIN_DIGITAL_SPEAKER_VOLUME 0xe7
+ #define BRAIN_HEADPHONE_VOLUME_BASE 0x6f
+-#define BRAIN_HEADPHONE_VOLUME_MAX (0xe7 - BRAIN_HEADPHONE_VOLUME_BASE)
++/* PDATT: 0x6f = mute, 0x70 = -71.5 dB, 0.5 dB steps up to 0xff = 0 dB (datasheet p.52).
++ * The test3 driver stopped at 0xe7 (-12 dB), which is too quiet for earphones (verified on PW-SH6). */
++#define BRAIN_HEADPHONE_VOLUME_MAX (0xff - BRAIN_HEADPHONE_VOLUME_BASE)
+ #define BRAIN_HEADPHONE_VOLUME_DEFAULT (0x9f - BRAIN_HEADPHONE_VOLUME_BASE)
+ 
+ static void brain_power_off(struct brain_codec *codec);
+-- 
+2.52.0
+

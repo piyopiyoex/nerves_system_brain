@@ -10,6 +10,7 @@
 # The source and checksums are documented in boot/README.md.
 /boot/*
 !/boot/README.md
+!/boot/patches/
 !/boot/imx28-pwsh6-peripheral.dts
 !/boot/imx28-pwsh6-peripheral.dtb
 !/boot/uEnv.a.txt

@@ -6,6 +6,8 @@
 
 ## Require the firmware startup guard to register with heart within 10 minutes.
 -env HEART_INIT_TIMEOUT 600
+## Give cold startup time before applying the normal 30-second heartbeat limit.
+-env HEART_INIT_GRACE_TIME 90
 
 # Allow time warps so Erlang system time can follow Linux system time.
 +C multi_time_warp

@@ -1,0 +1,27 @@
+From 4e7d109c9af8498d61a8969e6518c1b41967b87c Mon Sep 17 00:00:00 2001
+From: owner <owner@localhost.localdomain>
+Date: Mon, 9 Nov 2026 18:05:53 +0900
+Subject: [PATCH] ARM: dts: imx28-pwsh6: add <3 4 KEY_VOLUMEDOWN> (Page Down /
+ volume - key had no keymap entry, no event was generated)
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ arch/arm/boot/dts/imx28-pwsh6.dts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm/boot/dts/imx28-pwsh6.dts b/arch/arm/boot/dts/imx28-pwsh6.dts
+index 592471621..d5a533969 100644
+--- a/arch/arm/boot/dts/imx28-pwsh6.dts
++++ b/arch/arm/boot/dts/imx28-pwsh6.dts
+@@ -102,7 +102,7 @@ &keyboard_gpio {
+ 		<3 1 KEY_I>,          /* I */
+ 		<3 2 KEY_PAGEDOWN>,   /* My Dictionary */
+ 		<3 3 KEY_UP>,         /* Up */
+-		/*<3 4 PageDown> */
++		<3 4 KEY_VOLUMEDOWN>, /* Page Down (volume - key); was commented out, no event was generated */
+ 		<3 5 KEY_Q>,          /* Q */
+ 		<3 6 KEY_ESC>,        /* Home */
+ 
+-- 
+2.52.0
+

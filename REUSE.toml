@@ -3,6 +3,7 @@ version = 1
 # Repository metadata and low-authorship configuration.
 [[annotations]]
 path = [
+  ".gitattributes",
   ".gitignore",
   "VERSION",
   "NOTICE",
@@ -29,6 +30,7 @@ SPDX-License-Identifier = "CC0-1.0"
 # Documentation and project-created screenshots.
 [[annotations]]
 path = [
+  "AGENTS.md",
   "README.md",
   "boot/README.md",
   "docs/*.md",
@@ -75,6 +77,7 @@ path = [
   "rootfs_overlay/usr/bin/*",
   "post-build.sh",
   "scripts/*.exs",
+  "scripts/build_boot_assets.sh",
   "sd/*.sh",
   "sd/lib/*.sh"
 ]
@@ -120,3 +123,29 @@ SPDX-FileCopyrightText = [
   "2026 nerves_system_brain contributors"
 ]
 SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Imported demo data. See the example's NOTICE.original-demos.
+[[annotations]]
+path = ["examples/hello_kiosk/priv/demo/world.term"]
+precedence = "override"
+SPDX-FileCopyrightText = "None"
+SPDX-License-Identifier = "LicenseRef-NaturalEarth-Public-Domain"
+
+[[annotations]]
+path = ["examples/hello_kiosk/priv/demo/stars.term"]
+precedence = "override"
+SPDX-FileCopyrightText = "2015 Olaf Frohn"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = ["examples/hello_kiosk/scripts/gen_*.py", "examples/hello_kiosk/NOTICE.original-demos"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Linux kernel patch series for the experimental PW-SH6 boot bundle.
+[[annotations]]
+path = ["boot/patches/*.patch"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["brain-hackers/linux-brain contributors", "PW-SH6 kernel patch authors (see patch headers)"]
+SPDX-License-Identifier = "GPL-2.0-only"

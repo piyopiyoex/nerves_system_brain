@@ -4,21 +4,27 @@ defmodule HelloKioskBrain.Application do
 
   @impl true
   def start(_type, _args) do
-    HelloKioskBrain.BootTrace.log("application start")
+    children =
+      if Application.get_env(:hello_kiosk_brain, :target) == :brain do
+        HelloKioskBrain.Data.migrate()
+        HelloKioskBrain.BootTrace.record_boot()
 
-    # SSH is started by shoehorn through NervesSSH before this application.
-    # Battery/Input/CameraMonitor must start before Kiosk. Kiosk subscribes to Input
-    # and hands framebuffer ownership to CameraMonitor when entering camera mode.
-    children = [
-      HelloKioskBrain.Battery,
-      HelloKioskBrain.Input,
-      HelloKioskBrain.CameraMonitor,
-      HelloKioskBrain.KioskLauncher
-    ]
+        [
+          HelloKioskBrain.Battery,
+          HelloKioskBrain.BrainClock,
+          HelloKioskBrain.Input,
+          HelloKioskBrain.SwitchBotScanner,
+          HelloKioskBrain.BtSpeaker,
+          HelloKioskBrain.Audio,
+          HelloKioskBrain.TimeSignal,
+          HelloKioskBrain.WifiConfig,
+          HelloKioskBrain.CameraMonitor,
+          HelloKioskBrain.KioskLauncher
+        ]
+      else
+        []
+      end
 
-    HelloKioskBrain.BootTrace.log("starting supervisor children")
-
-    opts = [strategy: :one_for_one, name: HelloKioskBrain.Supervisor]
-    Supervisor.start_link(children, opts)
+    Supervisor.start_link(children, strategy: :one_for_one, name: HelloKioskBrain.Supervisor)
   end
 end
