@@ -116,7 +116,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes \
             bc binutils build-essential bzip2 cpio curl diffutils file findutils flex \
-            gawk git gzip libmnl-dev libncurses-dev make patch perl python3 rsync sed tar unzip wget which
+            e2fsprogs gawk git gzip libmnl-dev libncurses-dev make patch perl python3 rsync sed tar unzip wget which
 
       - name: Install fwup
         run: |

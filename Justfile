@@ -36,11 +36,11 @@ local-shell:
 
 # Stage the local System artifact and print commands to select it in an application shell.
 local-env:
-    @test -f "$NERVES_SYSTEM_BRAIN_BUILD_DIR/nerves-env.sh" || { echo 'nerves-env.sh is missing; run just local-build first.' >&2; exit 1; }
+    @test -f "$NERVES_SYSTEM_BRAIN_BUILD_DIR/.config" && test -d "$NERVES_SYSTEM_BRAIN_BUILD_DIR/host" && test -d "$NERVES_SYSTEM_BRAIN_BUILD_DIR/staging" && test -d "$NERVES_SYSTEM_BRAIN_BUILD_DIR/images" || { echo 'Buildroot output is incomplete; run just local-build first.' >&2; exit 1; }
     @system_dir="$(git rev-parse --show-toplevel)"; \
     cd "$system_dir"; \
-    MIX_TARGET=brain mix run -e 'NervesSystemBrain.Platform.prepare_local_artifact!()' >/dev/null; \
-    printf 'export NERVES_SYSTEMS_DIR=%q\nexport NERVES_SYSTEM_BRAIN_BUILD_DIR=%q\nexport MIX_TARGET=brain\nsource %q\nexport NERVES_TOOLCHAIN=%q\nexport NERVES_SYSTEM=%q\n' "$NERVES_SYSTEMS_DIR" "$NERVES_SYSTEM_BRAIN_BUILD_DIR" "$NERVES_SYSTEM_BRAIN_BUILD_DIR/nerves-env.sh" "$NERVES_SYSTEM_BRAIN_BUILD_DIR/host" "$system_dir/.nerves/reusable-system-artifact"
+    NERVES_SYSTEM="$NERVES_SYSTEM_BRAIN_BUILD_DIR" NERVES_TOOLCHAIN="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host" NERVES_SYSTEM_BRAIN_BUILD_DIR="$NERVES_SYSTEM_BRAIN_BUILD_DIR" MIX_TARGET=brain mix eval 'NervesSystemBrain.Platform.prepare_local_artifact!()' >/dev/null; \
+    printf 'export NERVES_SYSTEMS_DIR=%q\nexport NERVES_SYSTEM_BRAIN_BUILD_DIR=%q\nexport MIX_TARGET=brain\nsource %q %q\nexport NERVES_TOOLCHAIN=%q\nexport NERVES_SYSTEM=%q\nexport BRAIN_BOOT_DIR=%q\n' "$NERVES_SYSTEMS_DIR" "$NERVES_SYSTEM_BRAIN_BUILD_DIR" "$system_dir/deps/nerves_system_br/scripts/nerves-env-helper.sh" "$NERVES_SYSTEM_BRAIN_BUILD_DIR" "$NERVES_SYSTEM_BRAIN_BUILD_DIR/host" "$system_dir/.nerves/reusable-system-artifact" "$system_dir/.nerves/reusable-system-artifact/boot"
 
 # Remove only this system's recognizable Buildroot output.
 local-clean:

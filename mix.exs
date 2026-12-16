@@ -102,7 +102,6 @@ defmodule NervesSystemBrain.MixProject do
       "fwup_include",
       "lib",
       "rootfs_overlay",
-      "sd",
       "scripts",
       "src/brain_rtc.c",
       "toolchain",

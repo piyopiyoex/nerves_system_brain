@@ -36,7 +36,6 @@ defmodule HelloKioskBrain.MixProject do
       {:elixir_make, "~> 0.9", runtime: false},
       {:lovyangfx_elixir,
        github: "piyopiyoex/lovyangfx_elixir", ref: "cc2ec000b16641284b844345327076f556da6593"},
-      {:shoehorn, "~> 0.9.0"},
       {:ring_logger, "~> 0.11"},
       {:toolshed, "~> 0.5"},
       {:nerves_runtime, "~> 0.13.9"},
@@ -65,8 +64,8 @@ defmodule HelloKioskBrain.MixProject do
       [
         overwrite: true,
         cookie: "#{@app}_cookie",
-        include_erts: &Nerves.Release.erts/0,
-        steps: [&Nerves.Release.init/1, :assemble],
+        include_erts: &Nerves.erts/0,
+        steps: [&Nerves.init_release/1, :assemble],
         strip_beams: true
       ]
     else

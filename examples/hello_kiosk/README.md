@@ -40,8 +40,7 @@ Erlang / Elixir のバージョンは `.tool-versions` で固定している。m
 バージョンマネージャーで事前にインストールし、以降は通常の Mix task として実行する。
 
 ```sh
-export MIX_TARGET=brain
-eval "$(just --justfile ../../Justfile local-env)"
+eval "$(just local-env)"
 
 mix deps.get
 python3 scripts/gen_demo_audio.py  # 音声を使う場合は初回に実行
@@ -68,7 +67,7 @@ LovyanGFX は `lovyangfx_elixir` 側で、実機検証済み構成に合わせ�
 `1.2.30` では v1 実装の source layout が変更され、従来の `Panel_Device.cpp` を直接ビルドする構成とは
 互換性がないため、firmware build 時に upstream の最新 `master` は追従しない。
 
-`NervesSSH` は shoehorn から KIOSK application より先に起動する。firmware build 時に
+`NervesSSH` は Nerves の application ordering で KIOSK application より先に起動する。firmware build 時に
 `~/.ssh/id_{rsa,ecdsa,ed25519}.pub` が見つかれば authorized key として取り込む。
 application の rootfs overlay は `/etc/iex.exs` を配置し、`NervesMOTD.print/0` と `use Toolshed` により
 通常の Nerves に近い IEx 環境を提供する。OTP 29 の persistent shell history は PW-SH6 で interactive IEx の
@@ -82,7 +81,7 @@ Erlang VM が予期せず終了したときは、Kiosk firmware が機体に再�
 
 PW-SH6 では OTP `:ssh` の `user_passwords` が PBKDF2 で非常に重かった実測があるため、
 移行中は `NervesSSH` の `daemon_option_overrides` で軽量な `pwdfun` を残している。
-公開鍵が無い場合も `user` / `brain` でログインできる。
+パスワード認証は開発用途に限り、共有ネットワークでは公開鍵認証を使用する。
 
 networking は `NervesPack` / `VintageNet` に任せる。USB peripheral では `VintageNetDirect` が `usb0` と
 peer DHCP を管理し、USB host では `VintageNetEthernet` が `eth0` を DHCP で設定する。WiFi は

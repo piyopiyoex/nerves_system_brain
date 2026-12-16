@@ -283,9 +283,7 @@ defmodule NervesSystemBrain.Platform do
   end
 
   defp nerves_system_br_path(package) do
-    case Nerves.Env.package(:nerves_system_br) do
-      %{path: path} -> path
-      _ -> Path.expand("../nerves_system_br", package.path)
-    end
+    Mix.Project.deps_paths()
+    |> Map.get(:nerves_system_br, Path.expand("deps/nerves_system_br", package.path))
   end
 end
