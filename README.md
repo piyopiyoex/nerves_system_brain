@@ -40,6 +40,7 @@ just local-build
 
 # サンプルアプリの firmware を作る
 cd examples/hello_kiosk
+eval "$(just --justfile ../../Justfile local-env)"
 export MIX_TARGET=brain
 mix deps.get
 mix firmware

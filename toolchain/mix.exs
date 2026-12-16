@@ -40,7 +40,7 @@ defmodule NervesToolchainBrain.MixProject do
 
   defp deps do
     [
-      {:nerves, "~> 1.13 or ~> 2.0 or ~> 2.0.0-dev", runtime: false}
+      {:nerves, "~> 2.0.0-pre.14", runtime: false}
     ]
   end
 

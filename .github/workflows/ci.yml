@@ -115,8 +115,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes \
-            bc binutils build-essential bzip2 cpio diffutils file findutils flex \
-            gawk git gzip libncurses-dev make patch perl python3 rsync sed tar unzip wget which
+            bc binutils build-essential bzip2 cpio curl diffutils file findutils flex \
+            gawk git gzip libmnl-dev libncurses-dev make patch perl python3 rsync sed tar unzip wget which
+
+      - name: Install fwup
+        run: |
+          fwup_deb=$(mktemp --suffix=.deb)
+          trap 'rm -f -- "$fwup_deb"' EXIT
+
+          fwup_url="https://github.com/fwup-home/fwup/releases/download/v${FWUP_VERSION}/fwup_${FWUP_VERSION}_amd64.deb"
+          curl --fail --location --retry 3 --output "$fwup_deb" "$fwup_url"
+          sudo apt-get install --yes "$fwup_deb"
+          fwup --version
 
       - name: Cache Buildroot downloads
         uses: actions/cache@v6
@@ -128,11 +138,23 @@ jobs:
       - name: Prepare System dependencies
         run: just local-setup
 
+      - name: Fetch pinned boot assets
+        run: scripts/fetch_boot_assets.sh
+
       - name: Build system from clean Buildroot output
         run: |
           just local-clean
           just local-build
+          test -s "$RUNNER_TEMP/nerves_systems/o/brain/images/rootfs.tar"
           test -s "$RUNNER_TEMP/nerves_systems/o/brain/images/rootfs.ext4"
+
+      - name: Build hello_kiosk firmware with Nerves 2
+        working-directory: examples/hello_kiosk
+        run: |
+          eval "$(just --justfile ../../Justfile local-env)"
+          mix deps.get
+          mix firmware
+          mix nerves.info
 
   hello-kiosk-host:
     runs-on: ubuntu-latest

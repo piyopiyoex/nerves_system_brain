@@ -33,15 +33,15 @@ PW-SH6 では固定 kernel での `mix burn`、デモ 8 種、USB 音声の再�
 初回の System build、microSD 作成、USB-NCM 接続は
 [初回セットアップガイド](../../docs/getting-started.md) を参照。
 
-先にリポジトリルートで `mix brain.system.build` を実行し、`nerves_system_brain` の `o/` を作成する。
-手動で `nerves_system_br/create-build.sh` や `make -C o` を実行する必要はない。
-その後、このディレクトリで通常の Nerves firmware を構築する。
+先にリポジトリルートで `just local-setup` と `just local-build` を実行し、Buildroot の出力を用意する。
+その後、このディレクトリで `just local-env` が設定するローカル System を使って firmware を構築する。
 
 Erlang / Elixir のバージョンは `.tool-versions` で固定している。mise / asdf など任意の
 バージョンマネージャーで事前にインストールし、以降は通常の Mix task として実行する。
 
 ```sh
 export MIX_TARGET=brain
+eval "$(just --justfile ../../Justfile local-env)"
 
 mix deps.get
 python3 scripts/gen_demo_audio.py  # 音声を使う場合は初回に実行

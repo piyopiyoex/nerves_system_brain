@@ -59,6 +59,7 @@ mise install
 
 ```sh
 cd examples/hello_kiosk
+eval "$(just --justfile ../../Justfile local-env)"
 export MIX_TARGET=brain
 mix deps.get
 mix firmware
@@ -134,6 +135,7 @@ SSH の対話画面が開けば接続できています。公開鍵を用意し�
 
 ```sh
 cd examples/hello_kiosk
+eval "$(just --justfile ../../Justfile local-env)"
 export MIX_TARGET=brain
 mix firmware
 mix upload nerves.local

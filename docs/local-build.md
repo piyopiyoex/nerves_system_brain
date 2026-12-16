@@ -7,6 +7,10 @@
 この checkout にある設定を使って Buildroot にビルドを頼みます。作業中の未コミット変更もそのまま対象になります。
 Buildroot の出力を保存して再利用するため、毎回 Linux 環境を最初から作る必要がありません。
 
+このプロジェクトは Nerves `2.0.0-pre.14` を使います。アプリ側で旧式の
+`nerves: [compile: true]` は指定せず、ローカル Buildroot の成果物を Nerves 2 の
+`NERVES_SYSTEM` / `NERVES_TOOLCHAIN` 設定から参照します。
+
 出力先の既定値は `$HOME/nerves_systems/o/brain` です。ここでの `$HOME/nerves_systems` はビルドファイルを置く場所の名前です。
 公式 `nerves_systems` リポジトリを clone したり、`ns.clone` / `ns.build` を実行したりする必要はありません。
 ビルドには、このプロジェクトが `mix.exs` で pin している `nerves_system_br` を使います。
@@ -107,8 +111,10 @@ mix firmware
 mix nerves.info
 ```
 
-`mix nerves.info` で `nerves_system_brain` が選ばれていることを確認する。Buildroot output の再利用は
-ローカル開発用であり、リリース検証は引き続き CI のクリーンビルドで行う。
+`just local-env` は Buildroot output から Nerves 2 用の local System artifact directory を用意し、
+`NERVES_SYSTEM` と `NERVES_TOOLCHAIN` を設定する。`mix nerves.info` で
+`nerves_system_brain` とローカルの `NERVES_SYSTEM` が選ばれていることを確認する。Buildroot output の再利用は
+ローカル開発用であり、リリース検証は CI のクリーンビルドで行う。
 
 ## 問題の切り分け
 
@@ -123,7 +129,8 @@ System build の入口は Just task とする。依存取得後の `create-build
 
 GitHub Actions の `system-build` job は `$RUNNER_TEMP/nerves_systems/o/brain` を使い、空の Buildroot output から
 `just local-build` を実行する。Buildroot の download cache は再利用するが、ビルド中間生成物は再利用しない。
-ビルド後に `images/rootfs.ext4` の生成を確認する。この job は System package の release artifact 生成や実機確認は行わない。
+ビルド後に `images/rootfs.tar` / `images/rootfs.ext4` を確認し、同じ local System と toolchain で
+`hello_kiosk` の firmware を Nerves 2 により生成する。実機確認は CI の対象外。
 
 ## System artifact を確認する（保守者向け）
 
@@ -132,11 +139,9 @@ GitHub Actions の `system-build` job は `$RUNNER_TEMP/nerves_systems/o/brain` 
 
 ```sh
 scripts/fetch_boot_assets.sh
-mix nerves.artifact nerves_toolchain_brain --path /tmp/brain-artifacts
-mix nerves.artifact --path /tmp/brain-artifacts
+MIX_TARGET=brain mix nerves.artifact.build nerves_system_brain
 ```
 
-`/tmp/brain-artifacts` に portable System artifact と、ホスト PC 用の toolchain artifact が作られます。
-ファイル名は `nerves_system_brain-portable-<version>-<checksum>.tar.gz` と
-`nerves_toolchain_brain-<host>-<version>-<checksum>.tar.xz` です。
-ローカルでの生成・取得と firmware build は確認済みです。GitHub Releases での配布は別途行う作業です。
+Nerves 2 の標準コマンドは portable System artifact を `$HOME/.nerves/dl` に生成します。
+Nerves 2 での独立 toolchain artifact の生成・GitHub Releases への配布手順は、既存の旧式 adapter に依存するため、
+この移行では扱いません。下流 firmware の Nerves 2 build は、前節のとおり local Buildroot output を使って確認します。
