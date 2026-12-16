@@ -2,7 +2,7 @@
 
 - 日付: 2026-12-16
 - 対象: `nerves_system_brain`、`nerves_toolchain_brain`、`examples/hello_kiosk`
-- 状態: Nerves 2 firmware build と PW-SH6 の起動・ネットワーク確認済み。画面の目視確認は未記録。
+- 状態: Nerves 2 firmware build、CI、PW-SH6 の起動・ネットワーク・画面表示を確認済み。
 
 ## 変更内容
 
@@ -31,7 +31,8 @@
 - `just local-env` が既存の `/home/mnishiguchi/nerves_systems/o/brain` を使ってローカル artifact と
   Nerves cross-compilation 環境を設定することを確認した。
 
-CI の clean Buildroot build は成功した。Nerves 2 firmware job の初回失敗から、Brain System が
+commit `b460726` の CI run 96 は clean Buildroot build と Nerves 2 firmware build を含め、全 job が成功した。
+Nerves 2 firmware job の初回失敗から、Brain System が
 `nerves-env.sh` を出力しないこと、Nerves 2 が package file list に存在しない `sd/` を許容しないこと、
 Nerves 1 の `Nerves.Env.package/1` が削除済みであること、Nerves 2 firmware packaging が
 `BRAIN_BOOT_DIR` を必要とすることが分かった。Local environment、package metadata、Nerves 2 の firmware
@@ -46,6 +47,6 @@ error が出た。電源再投入後、slot A への fallback と SSH 接続を�
 修正版 (`53a6298b-bd8c-5c38-82ee-9d039e0f2469`) を `mix upload` で slot B に送り、起動後と電源再投入後の両方で
 slot B が active/next であること、SSH 接続、`hello_kiosk_brain` 0.1.0 の起動を確認した。
 `/proc/cmdline` は `/dev/mmcblk1p3` を root として指定し、kernel は `6.1.70-ga9f534c7f53e`、OTP は 29、
-Elixir は 1.20.2、framebuffer は 854×480 だった。物理画面の目視結果は記録していない。
+Elixir は 1.20.2、framebuffer は 854×480 だった。ユーザーは電源再投入後に物理画面が正常に表示されることを確認した。
 
 独立 toolchain artifact の生成・公開経路は旧式 adapter に依存しており、この変更では未移行。
