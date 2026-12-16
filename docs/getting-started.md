@@ -1,71 +1,61 @@
-# 初回セットアップ: PW-SH6 で hello_kiosk を動かす
+# はじめて PW-SH6 で Nerves を動かす
 
-このガイドでは、`nerves_system_brain` をビルドし、通常の Nerves application と同じ流れで
-`examples/hello_kiosk` の firmware を作成して microSD に書き込み、SHARP Brain PW-SH6 を
-起動するまでを説明する。
+このガイドでは、PW-SH6 を microSD から起動し、付属の `hello_kiosk` アプリを表示します。
+作業は大きく4つです。
 
-接続方法は次の2通りを想定する。
+1. PW-SH6 用の OS（Nerves System）を作る。
+2. サンプルアプリを firmware にまとめる。
+3. firmware を microSD に書き込む。
+4. PW-SH6 を起動し、PC から接続する。
 
-- **USB 直接接続**: Linux PC と PW-SH6 を microUSB ケーブルで接続し、USB-NCM を使う。
-- **有線 LAN**: PW-SH6 を USB host 構成のまま使い、USB Ethernet adapter から LAN に接続する。
+「System」「アプリ」「firmware」の違いが分からなくても大丈夫です。[全体像の説明](README.md)に短い説明があります。
 
-> **注意**: microSD への書き込みでは、指定したデバイスの内容を消去する。
-> 書き込み先を必ず確認すること。本体 eMMC には書き込まない。
+> **重要:** `mix burn` は選択した microSD の内容を消して書き直します。書き込み対象を必ず確認してください。本体の eMMC には書き込まないでください。
+>
+> 本プロジェクトは開発中です。以下の手順は特定の PW-SH6 個体・周辺機器で確認したものです。改造や作業は自己責任で行ってください。
 
-## 1. 用意するもの
+## 用意するもの
 
-共通:
+- Linux PC。`sudo` が使える環境。
+- SHARP Brain PW-SH6。
+- microSD カードとカードリーダー。
+- データ通信に対応した microUSB ケーブル（USB 直結で接続する場合）。
+- USB Ethernet adapter と powered USB hub（有線 LAN で接続する場合）。
+- `git`、[`just`](https://just.systems/man/en/installation.html)、Erlang / Elixir のバージョンを管理する `mise` または `asdf`。
+- Nerves firmware の作成・書き込みに使う `fwup`。導入方法は[Nerves のインストールガイド](https://nerves.hexdocs.pm/installation.html)を参照してください。
 
-- Linux PC (`sudo` が使える環境)
-- SHARP Brain PW-SH6
-- microSD カードとカードリーダー
-- `git`
-- [`just`](https://just.systems/man/en/installation.html)（System build と Buildroot 開発コマンドの共通入口）
-- [mise](https://mise.jdx.dev/) または asdf
+System の初回ビルドは長時間かかることがあります。Linux のビルド用パッケージや空き容量が必要です。詳細は[ローカル System 開発](local-build.md)を参照してください。
 
-USB 直接接続では、**データ通信対応**の microUSB ケーブルも用意する。
+## 1. System（OS）を作る
 
-有線 LAN 接続では、USB host 用の powered USB hub、USB Ethernet adapter、LAN 環境を用意する。
-
-## 2. System をビルドする
-
-現在は System / toolchain artifact の公開前なので、最初にローカルで System をビルドする。
-Just task が pin 済みの `nerves_system_br` dependency を使って Buildroot の設定更新と System build を行う。
-Erlang / Elixir は `.tool-versions` に合わせ、mise / asdf など任意のバージョンマネージャーで
-事前にインストールする。System build は `just` コマンドで実行する。
+作業したい場所でリポジトリを clone します。
 
 ```sh
 git clone https://github.com/piyopiyoex/nerves_system_brain.git
 cd nerves_system_brain
+```
 
+続けて開発環境を準備し、PW-SH6 用の System をビルドします。
+
+```sh
 just local-setup
 just local-build
 ```
 
-初回セットアップでは Nerves bootstrap archive と pin 済み dependency を取得する。
-共有 build output の選択、Buildroot shell、downstream application への接続は
-[ローカル System 開発](local-build.md)を参照。
-
-初回は OTP 29 の ARMv5 クロスビルドを含むため時間がかかる。`nerves_defconfig` や System 側を
-変更した後も `just local-build` を実行すればよく、Buildroot 設定を更新してから build する。
-現在選択している Buildroot output を捨てた完全な rebuild が必要な場合だけ clean を行う。
+Ubuntu / Debian 系で必要な開発ツールの一覧と、Erlang / Elixir の準備方法は[ローカル開発ガイド](local-build.md)の「前提」を参照してください。
+`.tool-versions` に指定された Erlang / Elixir を mise で入れる場合は、リポジトリのルートで実行します。
 
 ```sh
-just local-clean
-just local-build
+mise install
 ```
 
-System / toolchain artifact を確認するときは、Buildroot 完了後にリポジトリルートで実行できる。
+続いて System の依存関係を取得し、Buildroot で OS を作ります。
+初回は OTP 29 など、端末用の実行環境を PC 上でクロスコンパイルするため時間がかかります。
+`just local-build` は生成した Buildroot の中間ファイルを保存するので、次のビルドでは変更のない部分を再利用します。
 
-```sh
-scripts/fetch_boot_assets.sh
-mix nerves.artifact nerves_toolchain_brain --path /tmp/brain-artifacts
-mix nerves.artifact --path /tmp/brain-artifacts
-```
+このリポジトリは Linux カーネルや U-Boot を一からコンパイルせず、PW-SH6 用に配布されている起動ファイルを利用します。必要なファイルは firmware 作成時に取得し、チェックサムで確認します。
 
-この artifact 作成は通常の application 開発には不要で、System の配布形態を確認するときに使う。
-
-## 3. hello_kiosk firmware を作る
+## 2. サンプルアプリの firmware を作る
 
 ```sh
 cd examples/hello_kiosk
@@ -74,152 +64,73 @@ mix deps.get
 mix firmware
 ```
 
-時刻・文字の読み上げ、花火の効果音、パパパの二重唱を使う場合は、`mix firmware` の前に
-`python3 scripts/gen_demo_audio.py` を実行する。[デモの音声素材と必要なパッケージ](../examples/hello_kiosk/README.md#デモの音声素材)
+`MIX_TARGET=brain` は「Brain 用の firmware を作る」という指定です。`mix firmware` はアプリと System をまとめ、microSD に書ける firmware ファイルを作ります。
 
-`hello_kiosk` は同じ repository にある `nerves_system_brain` を local System dependency として参照する。
-System package を公開した後は、この dependency を version 指定へ置き換えるだけで、application 側の
-`MIX_TARGET=brain` / `mix firmware` の流れは変えない方針とする。
+時刻の読み上げや効果音など一部のデモ素材を使う場合は、firmware 作成前に素材を生成します。最初に KIOSK を起動するだけなら不要です。手順は [`hello_kiosk` の説明](../examples/hello_kiosk/README.md#デモの音声素材)を参照してください。
 
-firmware 作成時に blank SD boot に必要な boot assets がまだなければ、pinned buildbrain release から
-自動取得して SHA-256 を検証する。詳細は [boot assets](../boot/README.md) を参照。
+## 3. firmware を microSD に書き込む
 
-SSH は `NervesSSH` を使用する。build 時に `~/.ssh/id_{rsa,ecdsa,ed25519}.pub` が見つかれば
-authorized key として取り込む。公開鍵がない場合も、PW-SH6 で実測済みの軽量 `pwdfun` fallback により
-`user` / `brain` で接続できるようにしている。
-
-## 4. microSD に firmware を書き込む
-
-カードリーダーを接続し、microSD のデバイスを確認する。
+カードリーダーに microSD を挿し、PC がどのデバイスとして認識したか確認します。
 
 ```sh
 lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS,MODEL
 ```
 
-対象が microSD であることを確認したら、通常の Nerves 開発フローと同じように firmware を書き込む。
+容量や機器名を見て、対象が microSD だと確かめてください。分からないときは `mix burn` を進めず、カードリーダーを抜き差しして表示の変化を確認してください。
+
+次に、アプリのディレクトリ（`examples/hello_kiosk`）から書き込みを開始します。
 
 ```sh
 mix burn
 ```
 
-表示された候補から microSD を選ぶ。
+表示された候補から microSD を選びます。間違ったディスクを選ぶと、その中のデータが消えます。
 
-`complete` task は blank SD に MBR、FAT boot partition、ext4 rootfs A/B partition、persistent data 用 p4 を
-作成し、boot loader、kernel、Device Tree、application release をまとめて配置する。fresh burn は p2 の
-slot A から起動する。p4 は残り容量まで拡張され、初回起動時に ext4 として `/root` へ mount される。
-fresh `mix burn` では p4 も再初期化される。
+初回書き込みでは microSD の起動領域、Linux、アプリ、データ保存領域が作られます。USB モードは **HOST** で起動します。microSD を安全に取り外してください。
 
-`mix burn` は boot partition に HOST / NCM の参照 DTB を両方配置し、active な
-`imx28-pwsh6.dtb` には HOST 用 DTB を入れる。したがって fresh burn の既定モードは **HOST** である。
-USB-NCM で Linux PC と直接接続する場合だけ、次節の `fwup` task で **NCM** を選ぶ。
-書き込みと USB モードの設定が完了したら、ホストで microSD を安全に取り外す。
+## 4. PC との接続方法を選ぶ
 
-## 5. 接続方法を選ぶ
+USB 端子は **HOST** または **NCM** のどちらか一方で使います。
 
-### USB 直接接続
+### USB ケーブルで PC に直結する（NCM）
 
-USB-NCM を使う場合は、`mix burn` の後に同じ firmware の `usb_ncm` task を microSD に適用する。
-application directory のまま実行できる。
+通常の `mix burn` の後、microSD をカードリーダーに戻して NCM モードを設定します。`/dev/sdX` は実際の microSD のデバイス名に置き換えてください。パーティションではなく、カード全体のデバイスを指定します。
 
 ```sh
 mix burn --device /dev/sdX --task usb_ncm
 ```
 
-`/dev/sdX` は実際の microSD のデバイス名に読み替える。この task は既存の Brain boot partition を
-確認し、firmware に含まれる NCM DTB を active `imx28-pwsh6.dtb` に書く。partition table、rootfs、
-firmware metadata は変更しない。
+この設定は USB の役割だけを変え、アプリやデータ領域を書き換えません。USB 直結にはデータ通信対応ケーブルが必要です。
 
-通常の USB 直接接続の流れは次のとおり。
+### USB 周辺機器から有線 LAN に接続する（HOST）
 
-```text
-mix firmware
-  -> mix burn
-  -> mix burn --device /dev/sdX --task usb_ncm
-  -> microSD を PW-SH6 に挿す
-  -> USB ケーブルを接続して起動
-  -> ssh user@nerves.local
-```
+初回書き込み直後は HOST なので、追加設定は不要です。powered USB hub に Ethernet adapter を接続し、LAN につなぎます。
 
-### 有線 LAN
+HOST / NCM の違いや、起動後に切り替える方法は[USB モードのガイド](usb-mode.md)を参照してください。
 
-有線 LAN を使う場合は **HOST** を選ぶ。fresh burn 直後は HOST なので追加操作は不要である。
-NCM から戻す場合は同じ firmware の `usb_host` task を適用する。
+## 5. PW-SH6 を起動する
 
-```sh
-mix burn --device /dev/sdX --task usb_host
-```
+1. PW-SH6 の電源を切り、書き込み済み microSD を挿します。
+2. 選んだ接続方法に合わせて USB ケーブルや周辺機器を接続します。
+3. リセットボタンを押し、microSD から起動します。必要なら[Brainux の直接起動手順](https://wiki.brainux.org/beginners/get-started/)も参照してください。
+4. LCD に `hello_kiosk` の画面が出るまで待ちます。
 
-HOST / NCM の仕組みと、PW-SH6 起動後の切り替え方法は [PW-SH6 の USB モード](usb-mode.md) を参照する。
+## 6. PC から接続する
 
-## 6. PW-SH6 を起動する
-
-1. PW-SH6 の電源を切り、書き込み済みの microSD を挿入する。
-2. 接続方法に合わせてケーブルや周辺機器を接続する。
-3. 本体のリセットボタンを押して、microSD から直接起動する。[Brainux Wiki の直接起動手順](https://wiki.brainux.org/beginners/get-started/)
-4. LCD に KIOSK 画面が表示されることを確認する。
-
-起動後に次回の USB モードを変える場合は、IEx / console から System helper を使える。
-
-```sh
-brain-usb-mode status
-brain-usb-mode host   # または: brain-usb-mode ncm
-reboot
-```
-
-KIOSK のホーム画面にある「USB」から HOST / NCM を選ぶ場合も、内部では同じ `brain-usb-mode` を使用する。
-
-## 7. Linux PC から接続する
-
-### USB 直接接続
-
-peripheral DTB では System が NCM gadget を作り、`VintageNetDirect` が `usb0` の address と
-Linux PC 側への DHCP を管理する。従来の `10.42.0.1/24` 手動設定は不要になる。
-
-PW-SH6 の起動後、Linux PC に USB ネットワークインターフェースと address が追加されたことを確認する。
-
-```sh
-ip -br addr
-ping nerves.local
-ssh user@nerves.local
-```
-
-2026-09-22 の実機確認では、PW-SH6 の `usb0` に `172.31.172.181/30`、Linux PC 側に
-`172.31.172.182/30` が割り当てられ、`nerves.local` で ping と SSH/IEx 接続を確認した。
-この /30 subnet は `VintageNetDirect` が選ぶため、上記 address を固定値として設定しない。
-
-`nerves.local` が名前解決できない環境では、KIOSK 画面または Linux PC のネットワーク状態から
-PW-SH6 側の address を確認して直接指定する。
-
-### 有線 LAN
-
-host DTB では USB Ethernet adapter を `VintageNetEthernet` が管理し、LAN の DHCP server から
-address を取得する。mDNS が利用できれば USB direct と同じ名前で接続できる。
+USB 直結（NCM）または有線 LAN（HOST）でネットワークにつながると、通常は次のコマンドで PW-SH6 に接続できます。
 
 ```sh
 ping nerves.local
 ssh user@nerves.local
 ```
 
-名前解決できない場合は KIOSK 画面や DHCP server 側で address を確認する。
+SSH の対話画面が開けば接続できています。公開鍵を用意していない場合、この開発用 firmware では `user` / `brain` のパスワードで接続できます。接続後は Elixir の IEx を使って端末の状態を調べられます。
 
-`NervesSSH` が IEx / direct exec / SFTP を提供する。公開鍵が取り込まれていない場合は、
-移行中の fallback として `user` / `brain` でも接続できる。正常なら対話 IEx が開く。
+`nerves.local` が見つからない場合は、PC と PW-SH6 が同じネットワークにつながっていることを確認し、KIOSK 画面や PC のネットワーク情報から IP アドレスを調べてください。USB 直結なら、ケーブルがデータ通信対応か、NCM を設定したかも確認します。
 
-Elixir 式を1回だけ実行することもできる。
+## 2回目以降: アプリを更新する
 
-```sh
-ssh user@nerves.local 'node()'
-```
-
-ファイル転送には SFTP を使用できる。
-
-```sh
-sftp user@nerves.local
-```
-
-## 8. 2回目以降の firmware 更新
-
-current A/B layout で一度 `mix burn` した後は、application の変更を `mix upload` で反映できる。
+最初に `mix burn` した後は、アプリの変更をネットワーク経由で送れます。
 
 ```sh
 cd examples/hello_kiosk
@@ -228,57 +139,31 @@ mix firmware
 mix upload nerves.local
 ```
 
-A で起動中なら B、B で起動中なら A の rootfs を更新し、成功後に自動で再起動する。
-USB mode は shared p1 の active DTB に残るため、NCM / HOST の選択は upload 前後で変わらない。
-p4 も upload では変更されないため、`/data` と NervesSSH host key は slot 切り替えをまたいで保持される。
-kernel / DTB / boot loader を変更した場合は `mix upload` ではなく `mix burn` を使用する。
+`mix upload` は新しいアプリを microSD のもう一方の起動領域に送り、再起動します。新しいアプリが起動できないときは、前の領域に戻る仕組みがあります。データ保存領域は通常そのまま残ります。
 
-旧 p1+p2 layout の SD は `mix upload` 対象にしない。最初に current firmware を `mix burn` して A/B + p4 layout に
-作り直す。更新後は新 slot を one-shot で起動し、application startup が完了しなければ再起動後に旧 slot へ戻る。manual recovery を含む詳細は
-[`mix upload による firmware 更新`](mix-upload.md) を参照する。
+Linux、System、カーネル、Device Tree、U-Boot など端末の土台を変更した場合は、`mix upload` ではなく System を作り直して `mix firmware`、`mix burn` を実行してください。`mix burn` はデータ保存領域も作り直すため、保存したデータが消えます。
 
-## 9. うまく接続できない場合
+更新の詳しい説明と復旧方法は[`mix upload` のガイド](mix-upload.md)を参照してください。
 
-USB 直接接続でネットワークインターフェースが現れない場合は、まず次を確認する。
+## ことばの簡単な説明
 
-- microUSB ケーブルがデータ通信対応か。
-- current firmware を `mix firmware` で生成し、対象 SD に `mix burn --device /dev/sdX --task usb_ncm` を適用したか。
-- ケーブルを一度抜き差しする。
-- `brain-usb-mode status` が `ncm` を返すか。
-- 現在の立ち上げ用 helper が出力する `/root/gadget_diag.log` を確認する。`/root` は p4 の persistent data
-  partition なので、起動できない場合でも microSD の p4 を Linux PC で mount して読める。
+- **Buildroot**: Linux の中身を選び、端末用にまとめる仕組み。
+- **クロスコンパイル**: PC 上で、Brain の CPU で動くプログラムを作ること。
+- **HOST**: Brain に USB 周辺機器をつなぐモード。
+- **NCM**: USB ケーブルをネットワーク接続として使い、Brain と PC を直結するモード。
+- **A/B**: 起動領域を2つ用意し、片方を動かしながらもう片方に更新を書き込む方法。
 
-`usb_host` / `usb_ncm` task が boot partition の参照 DTB 不在で失敗する場合は、その media が現在の
-firmware layout になっていない。先に通常の `mix burn` (`complete` task) で firmware を書き込んでから
-mode task を再実行する。
+## まだ動かないとき
 
-有線 LAN で接続できない場合は、USB Ethernet adapter が認識されていること、LAN 側の DHCP server が
-利用できることを確認する。IEx/console が使える場合は `VintageNet.info()` で interface state を確認する。
+- **System のビルドで止まる:** `just local-info` を実行し、Erlang / Elixir の版が `.tool-versions` と合っているか確認します。[ローカル開発ガイド](local-build.md)も参照してください。
+- **PC が PW-SH6 を見つけない:** USB モード、ケーブル、USB Ethernet adapter、PC のネットワークアドレスを確認します。
+- **`mix upload` が失敗する:** PW-SH6 が起動していて、`ssh user@nerves.local` で接続できるか先に確認します。
+- **USB mode task が失敗する:** その microSD に一度通常の `mix burn` をして、現在の firmware を書き込んでから再実行します。
+- **画面が出ない・起動しない:** 電源を切ってカードを差し直し、microSD の書き込み先と起動手順を確認します。
 
-USB 直接接続 / 有線 LAN のどちらでも `nerves.local` が解決できない場合は、まず IP address で疎通を確認する。
+## さらに詳しく
 
-SSH が `Connection refused` になる場合は、起動直後または NervesSSH の初回ホスト鍵生成中の
-可能性がある。少し待ってから再試行し、必要なら `VintageNet.info()` と NervesSSH の起動状態を確認する。
-
-fresh `mix burn` は p4 を再初期化するため、その直後は SSH host key が新しくなり、以前の同じ
-hostname/address に対して host key warning が出ることがある。その場合は、書き込んだ media が正しいことを
-確認した上で古い entry を削除する。
-
-```sh
-ssh-keygen -R nerves.local
-```
-
-一方、`mix upload` では p4 と `/data/nerves_ssh` を保持するため、通常は host key warning は発生しない。
-upload 後だけ host key が変わる場合は、`/dev/mmcblk1p4` が `/root` に mount されているか確認する。
-
-OTP 29 の persistent shell history を有効にすると、この PW-SH6 では SSH 認証後に interactive IEx が
-開始しない現象を確認している。`hello_kiosk` は `-kernel shell_history disabled` を明示している。
-
-## 関連ドキュメント
-
-- [nerves_system_brain](../README.md) - リポジトリ全体の概要
-- [アーキテクチャ概要](README.md) - 設計方針と全体像
-- [PW-SH6 の erlinit 立ち上げ設定](erlinit.md) - `erlinit` と起動処理
-- [PW-SH6 の USB モード](usb-mode.md) - HOST / NCM の切り替え
-- [mix upload による firmware 更新](mix-upload.md) - A/B rootfs update と recovery
-- [hello_kiosk](../examples/hello_kiosk/README.md) - example application の詳細
+- [全体像](README.md) — System、アプリ、firmware の関係。
+- [ローカル System 開発](local-build.md) — 増分ビルドや Buildroot の操作。
+- [USB モード](usb-mode.md) — HOST / NCM の詳細。
+- [`mix upload` による更新](mix-upload.md) — 更新の仕組みと手動復旧。
