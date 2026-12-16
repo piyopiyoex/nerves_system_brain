@@ -32,7 +32,7 @@ defmodule HelloKioskBrain.MixProject do
 
   defp deps do
     [
-      {:nerves, "~> 1.13", runtime: false},
+      {:nerves, "~> 1.13 or ~> 2.0 or ~> 2.0.0-dev", runtime: false},
       {:elixir_make, "~> 0.9", runtime: false},
       {:lovyangfx_elixir,
        github: "piyopiyoex/lovyangfx_elixir", ref: "cc2ec000b16641284b844345327076f556da6593"},

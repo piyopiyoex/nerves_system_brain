@@ -150,7 +150,7 @@ jobs:
           version-type: strict
 
       - name: Install Nerves bootstrap
-        run: mix archive.install hex nerves_bootstrap 1.16.0 --force
+        run: mix archive.install hex nerves_bootstrap 1.17.4 --force
 
       - name: Install host dependencies
         run: |

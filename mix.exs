@@ -33,7 +33,7 @@ defmodule NervesSystemBrain.MixProject do
 
   defp deps do
     [
-      {:nerves, "~> 1.13", runtime: false},
+      {:nerves, "~> 1.13 or ~> 2.0 or ~> 2.0.0-dev", runtime: false},
       {:nerves_system_br, "1.34.3", runtime: false},
       {:nerves_toolchain_brain, path: "toolchain", runtime: false},
       {:nerves_system_linter, "~> 0.4", only: [:dev, :test], runtime: false}
