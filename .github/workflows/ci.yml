@@ -33,27 +33,10 @@ jobs:
 
       - name: Install fwup
         run: |
-          release_json=$(mktemp)
           fwup_deb=$(mktemp --suffix=.deb)
-          trap 'rm -f -- "$release_json" "$fwup_deb"' EXIT
+          trap 'rm -f -- "$fwup_deb"' EXIT
 
-          curl --fail --location --retry 3 \
-            --output "$release_json" \
-            "https://api.github.com/repos/fwup-home/fwup/releases/tags/v${FWUP_VERSION}"
-
-          fwup_url=$(
-            jq -r '
-              .assets[]
-              | select(.name | endswith(".deb"))
-              | select((.name | contains("amd64")) or (.name | contains("x86_64")))
-              | .browser_download_url
-            ' "$release_json" | head -n 1
-          )
-          if [ -z "$fwup_url" ] || [ "$fwup_url" = null ]; then
-            printf 'error: amd64 fwup .deb asset not found for v%s\n' "$FWUP_VERSION" >&2
-            exit 1
-          fi
-
+          fwup_url="https://github.com/fwup-home/fwup/releases/download/v${FWUP_VERSION}/fwup_${FWUP_VERSION}_amd64.deb"
           curl --fail --location --retry 3 --output "$fwup_deb" "$fwup_url"
           sudo apt-get install --yes "$fwup_deb"
           fwup --version
