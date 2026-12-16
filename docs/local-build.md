@@ -1,20 +1,41 @@
 # ローカル System 開発
 
-このリポジトリでは System の開発コマンドを Just に統一する。`just local-build` は
-`mix.exs` で固定した `nerves_system_br` の `create-build.sh` と Buildroot の `make` を直接呼び出し、
-現在の作業ツリーからビルドする。変更をコミットする前でも、その作業ツリーの内容がビルド対象になる。
+このページは、PW-SH6 用の OS（Nerves System）を変更して、PC 上で作り直す人向けのガイドです。
+アプリのコードだけを変更する場合は、通常 `mix firmware` を実行すればよく、ここで説明する System build は不要です。
 
-[Nerves System Builder (`nerves_systems`)](https://github.com/nerves-project/nerves_systems) と同様に
-Buildroot の出力を永続化しつつ、このプロジェクト固有の `nerves_system_br` pin と作業ツリーを保つ。
-`nerves_systems` の clone / `ns.clone` / `ns.build` は使わない。別 checkout や別バージョンの
-Buildroot が選ばれるのを避けるためである。
+このリポジトリでは、よく使う System build の操作を `just` にまとめています。たとえば `just local-build` は、
+この checkout にある設定を使って Buildroot にビルドを頼みます。作業中の未コミット変更もそのまま対象になります。
+Buildroot の出力を保存して再利用するため、毎回 Linux 環境を最初から作る必要がありません。
+
+出力先の既定値は `$HOME/nerves_systems/o/brain` です。ここでの `$HOME/nerves_systems` はビルドファイルを置く場所の名前です。
+公式 `nerves_systems` リポジトリを clone したり、`ns.clone` / `ns.build` を実行したりする必要はありません。
+ビルドには、このプロジェクトが `mix.exs` で pin している `nerves_system_br` を使います。
 
 ## 前提
 
-- Linux `x86_64` または `aarch64` ホスト
-- Buildroot の依存パッケージ、`git`、`make`
+- Linux `x86_64` または `aarch64` の PC
 - `.tool-versions` に記載した Erlang/OTP と Elixir
-- [`just`](https://just.systems/man/en/installation.html)（System 開発コマンドの入口）
+- [`just`](https://just.systems/man/en/installation.html)（開発コマンドを実行するツール）
+- Buildroot が必要とする PC 側の開発ツール
+
+Ubuntu / Debian 系の Linux では、次のコマンドで Buildroot の開発ツールを準備できます。
+この一覧は GitHub Actions の System build でも使用しています。
+
+```sh
+sudo apt-get update
+sudo apt-get install --yes \
+  bc binutils build-essential bzip2 cpio diffutils file findutils flex \
+  gawk git gzip libmnl-dev libncurses-dev make patch perl python3 rsync sed tar unzip wget which
+```
+
+`libmnl-dev` は `hello_kiosk` の PC 側ビルドにも使います。リポジトリの `.tool-versions` と同じ Erlang / Elixir を mise で入れる場合は、clone 後にリポジトリのルートで実行します。
+
+```sh
+mise install
+```
+
+`mix firmware` と `mix burn` には、Nerves が使う `fwup` も必要です。対応 OS ごとの導入方法は
+[Nerves のインストールガイド](https://nerves.hexdocs.pm/installation.html)を参照してください。
 
 既定の共有領域は `$HOME/nerves_systems`。`NERVES_SYSTEMS_DIR` で変更できる。
 Buildroot の出力は `$NERVES_SYSTEMS_DIR/o/brain` に置き、Nerves の download cache は既定の
@@ -103,3 +124,19 @@ System build の入口は Just task とする。依存取得後の `create-build
 GitHub Actions の `system-build` job は `$RUNNER_TEMP/nerves_systems/o/brain` を使い、空の Buildroot output から
 `just local-build` を実行する。Buildroot の download cache は再利用するが、ビルド中間生成物は再利用しない。
 ビルド後に `images/rootfs.ext4` の生成を確認する。この job は System package の release artifact 生成や実機確認は行わない。
+
+## System artifact を確認する（保守者向け）
+
+通常のアプリ開発では不要です。System を他のアプリから利用する形や、配布用ファイルを調べる場合に使います。
+先に `just local-setup` と `just local-build` を完了してください。
+
+```sh
+scripts/fetch_boot_assets.sh
+mix nerves.artifact nerves_toolchain_brain --path /tmp/brain-artifacts
+mix nerves.artifact --path /tmp/brain-artifacts
+```
+
+`/tmp/brain-artifacts` に portable System artifact と、ホスト PC 用の toolchain artifact が作られます。
+ファイル名は `nerves_system_brain-portable-<version>-<checksum>.tar.gz` と
+`nerves_toolchain_brain-<host>-<version>-<checksum>.tar.xz` です。
+ローカルでの生成・取得と firmware build は確認済みです。GitHub Releases での配布は別途行う作業です。
