@@ -107,6 +107,49 @@ jobs:
         working-directory: toolchain
         run: mix format --check-formatted
 
+  system-build:
+    runs-on: ubuntu-latest
+    env:
+      NERVES_SYSTEMS_DIR: ${{ runner.temp }}/nerves_systems
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Erlang/Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: '29.0.5'
+          elixir-version: '1.20.2-otp-29'
+          version-type: strict
+
+      - name: Set up just
+        uses: extractions/setup-just@v4
+        with:
+          just-version: '1.40.0'
+
+      - name: Install Buildroot host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            bc binutils build-essential bzip2 cpio diffutils file findutils flex \
+            gawk git gzip libncurses-dev make patch perl python3 rsync sed tar unzip wget which
+
+      - name: Cache Buildroot downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.nerves/dl
+          key: ubuntu-brain-buildroot-downloads-${{ hashFiles('mix.lock') }}
+          restore-keys: ubuntu-brain-buildroot-downloads-
+
+      - name: Prepare System dependencies
+        run: just local-setup
+
+      - name: Build system from clean Buildroot output
+        run: |
+          just local-clean
+          just local-build
+          test -s "$RUNNER_TEMP/nerves_systems/o/brain/images/rootfs.ext4"
+
   hello-kiosk-host:
     runs-on: ubuntu-latest
     defaults:
