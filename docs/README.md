@@ -59,8 +59,9 @@ standard `mix upload` で inactive slot へ更新し、p4 は保持する。ア�
 - 現在の rootfs は ext4 とし、立ち上げ・診断に必要な書き込みを許容する。
 - 開発用の標準通信経路は USB-NCM とする。USB の HOST / NCM 切り替えと gadget の生成は
   System 固有処理として残し、address / DHCP は application 側の `VintageNetDirect` が管理する。
-- Buildroot output は当面 `o/` を再利用する。portable system artifact と Linux x86_64 toolchain
-  artifact のローカル生成・利用は確認済みで、両 artifact の公開は今後の課題とする。
+- 日常の Buildroot output は `$HOME/nerves_systems/o/brain` に置き、ローカル System build は Just task から行う。
+  portable system artifact と Linux x86_64 toolchain artifact の
+  ローカル生成・利用は確認済みで、両 artifact の公開は今後の課題とする。
 
 これらは「まだ Nerves らしくないから直す項目」ではなく、現在採用している設計判断である。
 背景と再評価条件は [`adr/`](adr/) を参照する。
@@ -73,6 +74,11 @@ standard `mix upload` で inactive slot へ更新し、p4 は保持する。ア�
 - read-only rootfs への移行
 
 必要性が生じた時点で、PW-SH6 の制約と得られる利点を比較して ADR として判断する。
+
+## ローカル開発
+
+System の増分ビルド、Buildroot の直接操作、下流アプリとの環境連携は
+[ローカル System 開発](local-build.md)を参照する。
 
 ## 読む順番
 

@@ -1,0 +1,55 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+nerves_systems_dir := env_var_or_default("NERVES_SYSTEMS_DIR", home_directory() / "nerves_systems")
+brain_build_dir := env_var_or_default("NERVES_SYSTEM_BRAIN_BUILD_DIR", nerves_systems_dir / "o" / "brain")
+export NERVES_SYSTEMS_DIR := nerves_systems_dir
+export NERVES_SYSTEM_BRAIN_BUILD_DIR := brain_build_dir
+
+# Prepare the shared output root, install Nerves bootstrap, and fetch pinned Mix dependencies.
+local-setup:
+    @mkdir -p "$NERVES_SYSTEM_BRAIN_BUILD_DIR"
+    @mix archive.install hex nerves_bootstrap 1.16.0 --force
+    @mix deps.get
+
+# Show the source, pinned Buildroot dependency, and selected output directory.
+local-info:
+    @printf 'System source: %s\n' "$PWD"
+    @printf 'Build output:  %s\n' "$NERVES_SYSTEM_BRAIN_BUILD_DIR"
+    @sed -n '/nerves_system_br.*runtime: false/p' mix.exs
+    @if test -d "$NERVES_SYSTEM_BRAIN_BUILD_DIR/images"; then echo 'Build output: present'; else echo 'Build output: not built'; fi
+
+# Configure and incrementally build from this working tree using the pinned nerves_system_br dependency.
+local-build:
+    @case "$NERVES_SYSTEM_BRAIN_BUILD_DIR" in */o/brain|o/brain) ;; *) echo 'Build output must be a brain-specific o/brain directory.' >&2; exit 1 ;; esac
+    @test -f deps/nerves_system_br/create-build.sh || { echo 'Pinned system dependency is missing; run just local-setup first.' >&2; exit 1; }
+    @env -u LD_LIBRARY_PATH bash deps/nerves_system_br/create-build.sh nerves_defconfig "$NERVES_SYSTEM_BRAIN_BUILD_DIR"
+    @env -u LD_LIBRARY_PATH -u ROOTDIR -u BINDIR -u EMU -u PROGNAME MIX_TARGET=brain MIX_ENV=dev make -C "$NERVES_SYSTEM_BRAIN_BUILD_DIR"
+
+# Open a shell in this system's Buildroot output directory for direct make commands.
+local-shell:
+    @test -d "$NERVES_SYSTEM_BRAIN_BUILD_DIR" || { echo 'Build output is missing; run just local-build first.' >&2; exit 1; }
+    @cd "$NERVES_SYSTEM_BRAIN_BUILD_DIR" && exec "${SHELL:-/bin/bash}" -i
+
+# Print commands to select this locally built system in a downstream Nerves application.
+local-env:
+    @test -f "$NERVES_SYSTEM_BRAIN_BUILD_DIR/nerves-env.sh" || { echo 'nerves-env.sh is missing; run just local-build first.' >&2; exit 1; }
+    @printf 'export NERVES_SYSTEMS_DIR=%q\nexport NERVES_SYSTEM_BRAIN_BUILD_DIR=%q\nexport MIX_TARGET=brain\nsource %q\n' "$NERVES_SYSTEMS_DIR" "$NERVES_SYSTEM_BRAIN_BUILD_DIR" "$NERVES_SYSTEM_BRAIN_BUILD_DIR/nerves-env.sh"
+
+# Remove only this system's recognizable Buildroot output.
+local-clean:
+    @dir="$NERVES_SYSTEM_BRAIN_BUILD_DIR"; \
+    case "$dir" in */o/brain|o/brain) ;; *) echo "Refusing cleanup outside a brain-specific o/brain path: $dir" >&2; exit 1 ;; esac; \
+    if [[ "$dir" == "/" || "$dir" == "$PWD" || "$dir" == "$HOME" ]]; then echo "Refusing unsafe cleanup path: $dir" >&2; exit 1; fi; \
+    if [[ -e "$dir" ]]; then \
+      if [[ ! -d "$dir" ]]; then echo "Refusing to remove non-directory: $dir" >&2; exit 1; fi; \
+      if [[ -z "$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then \
+        rmdir -- "$dir"; \
+      elif [[ -f "$dir/.config" && -f "$dir/Makefile" ]]; then \
+        printf 'Removing Brain Buildroot output: %s\n' "$dir"; \
+        rm -rf -- "$dir"; \
+      else \
+        echo "Refusing to remove non-Buildroot directory: $dir" >&2; exit 1; \
+      fi; \
+    else \
+      echo "No Brain Buildroot output at $dir"; \
+    fi

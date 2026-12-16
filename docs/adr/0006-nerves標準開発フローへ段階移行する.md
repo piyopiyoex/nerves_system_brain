@@ -4,6 +4,8 @@
 
 採用
 
+> 2026-12-16: ローカル System build の Mix alias は [ADR 0013](0013-justをシステムビルドの入口にする.md) で Just task に置き換えた。以下の Nerves System package / application workflow の判断は維持する。
+
 ## 背景
 
 ADR 0005 では、PW-SH6 の実機で成立している boot path を優先し、
