@@ -109,11 +109,12 @@ jobs:
 
   system-build:
     runs-on: ubuntu-latest
-    env:
-      NERVES_SYSTEMS_DIR: ${{ runner.temp }}/nerves_systems
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
+      - name: Set local System build root
+        run: echo "NERVES_SYSTEMS_DIR=$RUNNER_TEMP/nerves_systems" >> "$GITHUB_ENV"
 
       - name: Set up Erlang/Elixir
         uses: erlef/setup-beam@v1
