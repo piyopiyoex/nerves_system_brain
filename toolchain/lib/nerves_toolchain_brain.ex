@@ -18,7 +18,7 @@ defmodule NervesToolchainBrain do
     case reusable_toolchain_path(package) do
       nil ->
         {:error,
-         "Build nerves_system_brain with `mix brain.system.build`, or publish a Brain toolchain artifact before compiling without o/host"}
+         "Build nerves_system_brain with `just local-build`, or publish a Brain toolchain artifact before compiling without o/host"}
 
       path ->
         {:ok, path}
@@ -30,7 +30,7 @@ defmodule NervesToolchainBrain do
     case reusable_toolchain_path(package) do
       nil ->
         {:error,
-         "Build nerves_system_brain with `mix brain.system.build` before packaging the Brain toolchain artifact"}
+         "Build nerves_system_brain with `just local-build` before packaging the Brain toolchain artifact"}
 
       toolchain_path ->
         archive_reusable_toolchain(package, toolchain_path, options)

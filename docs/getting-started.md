@@ -20,6 +20,7 @@
 - SHARP Brain PW-SH6
 - microSD カードとカードリーダー
 - `git`
+- [`just`](https://just.systems/man/en/installation.html)（System build と Buildroot 開発コマンドの共通入口）
 - [mise](https://mise.jdx.dev/) または asdf
 
 USB 直接接続では、**データ通信対応**の microUSB ケーブルも用意する。
@@ -29,24 +30,29 @@ USB 直接接続では、**データ通信対応**の microUSB ケーブルも�
 ## 2. System をビルドする
 
 現在は System / toolchain artifact の公開前なので、最初にローカルで System をビルドする。
-`mix brain.system.build` alias が pin 済みの `nerves_system_br` dependency の取得、
-Buildroot の設定更新、System build をまとめて実行する。
+Just task が pin 済みの `nerves_system_br` dependency を使って Buildroot の設定更新と System build を行う。
 Erlang / Elixir は `.tool-versions` に合わせ、mise / asdf など任意のバージョンマネージャーで
-事前にインストールする。以下は通常の `mix` コマンドとして実行する。
+事前にインストールする。System build は `just` コマンドで実行する。
 
 ```sh
 git clone https://github.com/piyopiyoex/nerves_system_brain.git
 cd nerves_system_brain
 
-mix brain.system.build
+just local-setup
+just local-build
 ```
 
+初回セットアップでは Nerves bootstrap archive と pin 済み dependency を取得する。
+共有 build output の選択、Buildroot shell、downstream application への接続は
+[ローカル System 開発](local-build.md)を参照。
+
 初回は OTP 29 の ARMv5 クロスビルドを含むため時間がかかる。`nerves_defconfig` や System 側を
-変更した後も同じ alias を実行すればよく、build 前に Buildroot 設定を再生成する。
-`o/` を捨てた完全な rebuild が必要な場合だけ `--clean` を使用する。
+変更した後も `just local-build` を実行すればよく、Buildroot 設定を更新してから build する。
+現在選択している Buildroot output を捨てた完全な rebuild が必要な場合だけ clean を行う。
 
 ```sh
-mix brain.system.build --clean
+just local-clean
+just local-build
 ```
 
 System / toolchain artifact を確認するときは、Buildroot 完了後にリポジトリルートで実行できる。

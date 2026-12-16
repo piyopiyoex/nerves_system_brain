@@ -5,6 +5,7 @@ version = 1
 path = [
   ".gitattributes",
   ".gitignore",
+  "Justfile",
   "VERSION",
   "NOTICE",
   "REUSE.toml",

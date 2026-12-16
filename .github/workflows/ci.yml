@@ -80,14 +80,16 @@ jobs:
           elixir-version: '1.20.2-otp-29'
           version-type: strict
 
-      - name: Install Nerves bootstrap
-        run: mix archive.install hex nerves_bootstrap 1.16.0 --force
+      - name: Set up just
+        uses: extractions/setup-just@v4
+        with:
+          just-version: '1.40.0'
 
-      - name: Check System build command bootstrap
-        run: mix brain.system.build --help
+      - name: Check local System commands
+        run: just --list
 
-      - name: Fetch System dependencies
-        run: mix deps.get
+      - name: Set up local System build
+        run: just local-setup
 
       - name: Check System formatting
         run: mix format --check-formatted

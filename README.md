@@ -31,7 +31,7 @@ LCD 854×480）向けのカスタム Nerves システム。
 | パス                                            | 内容                                                                              |
 | ----------------------------------------------- | --------------------------------------------------------------------------------- |
 | `nerves_defconfig`                              | Buildroot 設定（arm926t / Bootlin armv5 / ext4 / カーネル非ビルド）               |
-| `mix.exs`                                       | System package metadata とローカル System build 用 `brain.system.build` alias      |
+| `mix.exs`                                       | Nerves System package metadata                                                      |
 | `toolchain/`                                    | `o/host` を再利用・artifact 化する `nerves_toolchain_brain`                       |
 | `fwup.conf`                                     | FAT p1 + ext4 p2/p3(A/B) + p4(data) の firmware 定義、`mix upload`、HOST / NCM task |
 | `fwup-ops.conf`                                 | `Nerves.Runtime.FwupOps` 用の status / revert / validate / factory-reset task       |
@@ -47,25 +47,26 @@ LCD 854×480）向けのカスタム Nerves システム。
 
 ## ビルド
 
-ローカル System build は project-local な Mix alias から行う。alias は `mix.exs` で pin した
-`nerves_system_br` dependency を使い、`create-build.sh` による Buildroot 設定更新と `make` を順に実行する。
+ローカル System build は Just task から行う。task は `mix.exs` で pin した
+`nerves_system_br` dependency を使い、現在の作業ツリーから Buildroot 設定を更新して `make` を実行する。
+共用 Buildroot output (`$HOME/nerves_systems/o/brain`) を再利用する。
+詳しくは[ローカル System 開発](docs/local-build.md)を参照。
 
 Erlang / Elixir のバージョンは `.tool-versions` に合わせ、mise / asdf など任意の
-バージョンマネージャーで準備する。System build alias は必要な Mix dependency も取得するため、
-fresh clone からそのまま実行できる。
+バージョンマネージャーで準備する。fresh clone では `just local-setup` が CI と同じ Nerves bootstrap
+archive を用意し、Mix dependency を取得する。System build は Just task を入口とし、共有出力を使う。
 
 ```sh
-mix brain.system.build
+just local-setup
+just local-info
+just local-build
 ```
 
-既存の `o/` を捨てて完全に作り直す場合は `--clean` を付ける。
-
-```sh
-mix brain.system.build --clean
-```
+選択中の build output を完全に作り直すときは `just local-clean` の後に `just local-build` を実行する。
 
 初回や clean build は OTP 29 の ARMv5 クロスビルドを含むため時間がかかる。
-通常は `create-build.sh` や `make -C o` を直接実行する必要はない。
+通常は `create-build.sh` や Buildroot `make` を直接実行する必要はない。詳細な操作は
+[ローカル System 開発](docs/local-build.md)を参照。
 
 USB NCM の configfs setup に必要な `ln` と `tr`、USB mode 切り替えに必要な `sync` は `busybox.fragment` で BusyBox に追加する。
 `enable_ethernet_gadget` は標準の `ln -s` を使用し、独自 helper は必要としない。

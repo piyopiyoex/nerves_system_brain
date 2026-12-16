@@ -21,6 +21,7 @@
 | [0010](0010-legacy-deployment-pathを廃止する.md) | application の provisioning path をどうするか | `mix firmware` / `mix burn` に統一し、legacy SD/release path を廃止する |
 | [0011](0011-mix-uploadにはa-b-rootfsとuenv-selectorを使う.md) | `mix upload` をどう安全に実現するか | p2/p3 A/B rootfs、p4 persistent data、p1 `uEnv.txt` selector を使う |
 | [0012](0012-one-shot-boot-stateでautomatic-rollbackを行う.md) | 更新後の起動失敗からどう戻すか | one-shot boot state と Nerves Runtime StartupGuard で旧 slot へ戻す |
+| [0013](0013-justをシステムビルドの入口にする.md) | System build の操作入口をどうするか | Just task が pinned Buildroot dependency を直接使う |
 
 | [0013](0013-feature-port-boundaries.md) | 実験成果をどう統合するか | System と example の責務を分け、段階的に検証する |
 

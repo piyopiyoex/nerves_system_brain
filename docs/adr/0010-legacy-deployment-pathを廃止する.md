@@ -4,6 +4,8 @@
 
 採用
 
+> 2026-12-16: 以下の System build command は [ADR 0013](0013-justをシステムビルドの入口にする.md) により `just local-build` に置き換えた。application provisioning の決定は維持する。
+
 ## 背景
 
 PR #44 では application 開発を標準 Nerves workflow に寄せ、`mix firmware` で `.fw` を生成し、
