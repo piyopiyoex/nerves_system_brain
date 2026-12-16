@@ -12,7 +12,7 @@ check-license:
 # Prepare the shared output root, install Nerves bootstrap, and fetch pinned Mix dependencies.
 local-setup:
     @mkdir -p "$NERVES_SYSTEM_BRAIN_BUILD_DIR"
-    @mix archive.install hex nerves_bootstrap 1.16.0 --force
+    @mix archive.install hex nerves_bootstrap 1.17.4 --force
     @mix deps.get
 
 # Show the source, pinned Buildroot dependency, and selected output directory.

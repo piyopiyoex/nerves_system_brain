@@ -37,7 +37,7 @@ just local-info
 just local-build
 ```
 
-`local-setup` は出力ディレクトリを作り、CI と同じ `nerves_bootstrap` archive 1.16.0 を用意してから、
+`local-setup` は出力ディレクトリを作り、CI と同じ `nerves_bootstrap` archive 1.17.4 を用意してから、
 リポジトリに pin された Mix dependency を取得する。セットアップは再実行できる。
 `local-build` は `deps/nerves_system_br/create-build.sh` で defconfig を同期したあと、出力ディレクトリで
 `make` を実行する。同じ出力先を
