@@ -33,27 +33,10 @@ jobs:
 
       - name: Install fwup
         run: |
-          release_json=$(mktemp)
           fwup_deb=$(mktemp --suffix=.deb)
-          trap 'rm -f -- "$release_json" "$fwup_deb"' EXIT
+          trap 'rm -f -- "$fwup_deb"' EXIT
 
-          curl --fail --location --retry 3 \
-            --output "$release_json" \
-            "https://api.github.com/repos/fwup-home/fwup/releases/tags/v${FWUP_VERSION}"
-
-          fwup_url=$(
-            jq -r '
-              .assets[]
-              | select(.name | endswith(".deb"))
-              | select((.name | contains("amd64")) or (.name | contains("x86_64")))
-              | .browser_download_url
-            ' "$release_json" | head -n 1
-          )
-          if [ -z "$fwup_url" ] || [ "$fwup_url" = null ]; then
-            printf 'error: amd64 fwup .deb asset not found for v%s\n' "$FWUP_VERSION" >&2
-            exit 1
-          fi
-
+          fwup_url="https://github.com/fwup-home/fwup/releases/download/v${FWUP_VERSION}/fwup_${FWUP_VERSION}_amd64.deb"
           curl --fail --location --retry 3 --output "$fwup_deb" "$fwup_url"
           sudo apt-get install --yes "$fwup_deb"
           fwup --version
@@ -106,6 +89,49 @@ jobs:
       - name: Check toolchain project formatting
         working-directory: toolchain
         run: mix format --check-formatted
+
+  system-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set local System build root
+        run: echo "NERVES_SYSTEMS_DIR=$RUNNER_TEMP/nerves_systems" >> "$GITHUB_ENV"
+
+      - name: Set up Erlang/Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - name: Set up just
+        uses: extractions/setup-just@v4
+        with:
+          just-version: '1.40.0'
+
+      - name: Install Buildroot host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            bc binutils build-essential bzip2 cpio diffutils file findutils flex \
+            gawk git gzip libncurses-dev make patch perl python3 rsync sed tar unzip wget which
+
+      - name: Cache Buildroot downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.nerves/dl
+          key: ubuntu-brain-buildroot-downloads-${{ hashFiles('mix.lock') }}
+          restore-keys: ubuntu-brain-buildroot-downloads-
+
+      - name: Prepare System dependencies
+        run: just local-setup
+
+      - name: Build system from clean Buildroot output
+        run: |
+          just local-clean
+          just local-build
+          test -s "$RUNNER_TEMP/nerves_systems/o/brain/images/rootfs.ext4"
 
   hello-kiosk-host:
     runs-on: ubuntu-latest

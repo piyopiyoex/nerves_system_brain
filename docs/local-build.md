@@ -97,3 +97,9 @@ mix nerves.info
 - **出力を作り直す:** `just local-clean` は選択された Brain の出力だけを削除する。`$HOME/.nerves/dl` や他システムの出力は保持する。
 
 System build の入口は Just task とする。依存取得後の `create-build.sh` / `make` は Buildroot output 内で直接調査できる。
+
+## CI
+
+GitHub Actions の `system-build` job は `$RUNNER_TEMP/nerves_systems/o/brain` を使い、空の Buildroot output から
+`just local-build` を実行する。Buildroot の download cache は再利用するが、ビルド中間生成物は再利用しない。
+ビルド後に `images/rootfs.ext4` の生成を確認する。この job は System package の release artifact 生成や実機確認は行わない。
