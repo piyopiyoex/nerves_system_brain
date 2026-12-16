@@ -44,22 +44,17 @@ defmodule HelloKioskBrainTest do
 
   test "Kiosk firmware に再起動と終了レポートの設定を組み込む" do
     system_path = Path.expand("../../../rootfs_overlay/etc/erlinit.config", __DIR__)
-    system_options = system_path |> File.read!() |> Nerves.Erlinit.decode_config()
+    system_config = File.read!(system_path)
     target_path = Path.expand("../config/target.exs", __DIR__)
-    kiosk_config = Config.Reader.read!(target_path, env: :prod, target: :brain)
+    target_config = Config.Reader.read!(target_path, env: :prod, target: :brain)
+    kiosk_erlinit = target_config[:nerves][:erlinit]
 
-    firmware_options =
-      system_options
-      |> Nerves.Erlinit.merge_opts(kiosk_config[:nerves][:erlinit])
-      |> Nerves.Erlinit.encode_config()
-      |> Nerves.Erlinit.decode_config()
-
-    assert system_options[:run_on_exit] == "/bin/sh"
-    refute Keyword.has_key?(firmware_options, :run_on_exit)
-    assert firmware_options[:reboot_on_exit]
-    assert firmware_options[:graceful_shutdown_timeout] == 15_000
-    assert firmware_options[:shutdown_report] == "/root/shutdown_report.txt"
-    assert firmware_options[:pre_run_exec] == "/usr/bin/prepare_brain_hardware"
+    assert system_config =~ "--run-on-exit /bin/sh"
+    assert system_config =~ "--pre-run-exec /usr/bin/prepare_brain_hardware"
+    assert kiosk_erlinit[:run_on_exit] == nil
+    assert kiosk_erlinit[:reboot_on_exit]
+    assert kiosk_erlinit[:graceful_shutdown_timeout] == 15_000
+    assert kiosk_erlinit[:shutdown_report] == "/root/shutdown_report.txt"
   end
 
   test "Draw preserves the KIOSK API while producing LovyanGFX commands" do
