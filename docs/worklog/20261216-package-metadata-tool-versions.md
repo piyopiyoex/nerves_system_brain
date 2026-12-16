@@ -2,7 +2,7 @@
 
 - 日付: 2026-12-16
 - 対象: `nerves_system_brain`
-- 状態: package metadata、REUSE metadata、CI の version source を更新。PR CI は未実行。
+- 状態: package metadata、REUSE metadata、CI の version source を更新。PR #57 の GitHub Actions（run 80）は全 job 成功。Hex package build / publish は未実施。
 
 ## 変更内容
 
