@@ -6,6 +6,22 @@ defmodule NervesSystemBrain.Platform do
 
   alias Nerves.Artifact
 
+  @doc false
+  def prepare_local_artifact! do
+    package = %{
+      path: File.cwd!(),
+      version: File.read!("VERSION") |> String.trim()
+    }
+
+    reusable_build = reusable_build_path(package)
+
+    unless reusable_system?(reusable_build) do
+      Mix.raise("Build the Brain System first with `just local-build`.")
+    end
+
+    materialize_reusable_artifact(package, reusable_build)
+  end
+
   @impl Nerves.Package.Platform
   def bootstrap(package) do
     Nerves.System.BR.bootstrap(package)
@@ -267,9 +283,7 @@ defmodule NervesSystemBrain.Platform do
   end
 
   defp nerves_system_br_path(package) do
-    case Nerves.Env.package(:nerves_system_br) do
-      %{path: path} -> path
-      _ -> Path.expand("../nerves_system_br", package.path)
-    end
+    Mix.Project.deps_paths()
+    |> Map.get(:nerves_system_br, Path.expand("deps/nerves_system_br", package.path))
   end
 end

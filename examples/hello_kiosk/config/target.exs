@@ -7,6 +7,9 @@ config :nerves_motd,
     IO.ANSI.reset()
   ]
 
+# PW-SH6 boot arguments mount the A/B rootfs partitions as ext4.
+config :nerves, :firmware, rootfs_type: :ext4
+
 # Follow the normal Nerves application composition: infrastructure starts
 # before the kiosk so SSH/network access survives application failures.
 config :logger, backends: [RingLogger]
@@ -23,8 +26,7 @@ config :nerves, :erlinit,
   graceful_shutdown_timeout: 15_000,
   shutdown_report: "/root/shutdown_report.txt"
 
-config :shoehorn,
-  init: [:nerves_runtime, :nerves_pack]
+config :nerves, application_sort: [init: [:nerves_runtime, :nerves_pack]]
 
 # Use the developer's public keys when available. Keep the lightweight password
 # callback as a PW-SH6-specific fallback until NervesSSH startup cost is measured

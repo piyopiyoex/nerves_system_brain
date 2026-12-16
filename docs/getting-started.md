@@ -59,7 +59,7 @@ mise install
 
 ```sh
 cd examples/hello_kiosk
-export MIX_TARGET=brain
+eval "$(just local-env)"
 mix deps.get
 mix firmware
 ```
@@ -121,10 +121,10 @@ USB 直結（NCM）または有線 LAN（HOST）でネットワークにつな�
 
 ```sh
 ping nerves.local
-ssh user@nerves.local
+ssh "$NERVES_DEVICE_USER@nerves.local"
 ```
 
-SSH の対話画面が開けば接続できています。公開鍵を用意していない場合、この開発用 firmware では `user` / `brain` のパスワードで接続できます。接続後は Elixir の IEx を使って端末の状態を調べられます。
+接続前に `NERVES_DEVICE_USER` を firmware に設定した SSH ユーザー名に置き換えてください。認証方法は firmware の設定に従います。共有ネットワークでは公開鍵認証を使用し、認証情報はリポジトリに保存しないでください。SSH の対話画面が開けば接続できています。接続後は Elixir の IEx を使って端末の状態を調べられます。
 
 `nerves.local` が見つからない場合は、PC と PW-SH6 が同じネットワークにつながっていることを確認し、KIOSK 画面や PC のネットワーク情報から IP アドレスを調べてください。USB 直結なら、ケーブルがデータ通信対応か、NCM を設定したかも確認します。
 
@@ -134,7 +134,7 @@ SSH の対話画面が開けば接続できています。公開鍵を用意し�
 
 ```sh
 cd examples/hello_kiosk
-export MIX_TARGET=brain
+eval "$(just local-env)"
 mix firmware
 mix upload nerves.local
 ```
@@ -157,7 +157,7 @@ Linux、System、カーネル、Device Tree、U-Boot など端末の土台を変
 
 - **System のビルドで止まる:** `just local-info` を実行し、Erlang / Elixir の版が `.tool-versions` と合っているか確認します。[ローカル開発ガイド](local-build.md)も参照してください。
 - **PC が PW-SH6 を見つけない:** USB モード、ケーブル、USB Ethernet adapter、PC のネットワークアドレスを確認します。
-- **`mix upload` が失敗する:** PW-SH6 が起動していて、`ssh user@nerves.local` で接続できるか先に確認します。
+- **`mix upload` が失敗する:** PW-SH6 が起動していて、設定したユーザー名で `ssh "$NERVES_DEVICE_USER@nerves.local"` に接続できるか先に確認します。
 - **USB mode task が失敗する:** その microSD に一度通常の `mix burn` をして、現在の firmware を書き込んでから再実行します。
 - **画面が出ない・起動しない:** 電源を切ってカードを差し直し、microSD の書き込み先と起動手順を確認します。
 
