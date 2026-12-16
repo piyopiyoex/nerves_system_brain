@@ -23,6 +23,12 @@ The kiosk example includes icon data extracted from the LovyanGFX
 MovingIcons example. LovyanGFX is credited to lovyan03 and contributors,
 and the extracted icon data is tracked under BSD-2-Clause.
 
+The root filesystem includes Atheros AR9271 and Realtek RTL8761BU firmware
+from linux-firmware. Their redistribution terms are provided in
+LICENSES/LicenseRef-Atheros-Firmware.txt,
+LICENSES/LicenseRef-Atheros-Open-HTC-Firmware.txt, and
+LICENSES/LicenseRef-Realtek-WiFi-Firmware.txt.
+
 Buildroot external-tree glue follows Buildroot's GPL-2.0-or-later terms.
 The Nerves system build foundation comes from the Nerves Project.
 

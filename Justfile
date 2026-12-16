@@ -5,6 +5,10 @@ brain_build_dir := env_var_or_default("NERVES_SYSTEM_BRAIN_BUILD_DIR", nerves_sy
 export NERVES_SYSTEMS_DIR := nerves_systems_dir
 export NERVES_SYSTEM_BRAIN_BUILD_DIR := brain_build_dir
 
+# Check file-level licensing and copyright metadata.
+check-license:
+    @reuse lint
+
 # Prepare the shared output root, install Nerves bootstrap, and fetch pinned Mix dependencies.
 local-setup:
     @mkdir -p "$NERVES_SYSTEM_BRAIN_BUILD_DIR"
