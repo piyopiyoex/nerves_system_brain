@@ -78,13 +78,25 @@ defmodule NervesSystemBrain.MixProject do
   defp package do
     [
       files: package_files(),
-      licenses: ["Apache-2.0"],
+      licenses: [
+        "Apache-2.0",
+        "CC-BY-4.0",
+        "CC0-1.0",
+        "GPL-2.0-only",
+        "GPL-2.0-or-later",
+        "LicenseRef-Atheros-Firmware",
+        "LicenseRef-Atheros-Open-HTC-Firmware",
+        "LicenseRef-Realtek-WiFi-Firmware"
+      ],
       links: %{"GitHub" => @source_url}
     ]
   end
 
   defp package_files do
     [
+      ".tool-versions",
+      "LICENSES/*",
+      "NOTICE",
       "docs",
       "boot",
       "fwup_include",

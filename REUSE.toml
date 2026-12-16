@@ -5,23 +5,38 @@ version = 1
 path = [
   ".gitattributes",
   ".gitignore",
+  ".formatter.exs",
+  ".github/workflows/ci.yml",
+  ".github/workflows/reuse.yaml",
   "Justfile",
+  ".tool-versions",
   "VERSION",
   "NOTICE",
   "REUSE.toml",
+  "mix.exs",
+  "mix.lock",
   "busybox.fragment",
+  "fwup.conf",
   "boot/uEnv.*.txt",
   "examples/hello_kiosk/.formatter.exs",
   "examples/hello_kiosk/.gitignore",
   "examples/hello_kiosk/.tool-versions",
-  "examples/hello_kiosk/mise.toml",
+  "examples/hello_kiosk/config/*.exs",
   "examples/hello_kiosk/config/logo.txt",
+  "examples/hello_kiosk/mix.lock",
+  "examples/hello_kiosk/rel/vm.args.eex",
   "examples/hello_kiosk/rootfs_overlay/etc/iex.exs",
   "fwup_include/provisioning.conf",
   "fwup-ops.conf",
   "nerves_defconfig",
+  "rootfs_overlay/etc/bluetooth/main.conf",
+  "rootfs_overlay/etc/dbus-1/brain-system.conf",
   "rootfs_overlay/etc/erlinit.config",
   "rootfs_overlay/etc/fw_env.config",
+  "toolchain/UPSTREAM",
+  "toolchain/VERSION",
+  "toolchain/defconfig",
+  "toolchain/mix.exs",
   "toolchain/.formatter.exs"
 ]
 precedence = "aggregate"
@@ -37,6 +52,7 @@ path = [
   "docs/*.md",
   "docs/adr/*.md",
   "docs/worklog/*.md",
+  "examples/hello_kiosk/docs/images/*.png",
   "examples/hello_kiosk/README.md",
   "examples/hello_kiosk/brain_screen.png",
   "examples/hello_kiosk/docs/*.md",
@@ -75,12 +91,15 @@ path = [
   "examples/hello_kiosk/src/*.c",
   "examples/hello_kiosk/test/*.c",
   "examples/hello_kiosk/test/*.exs",
+  "lib/nerves_system_brain/platform.ex",
   "rootfs_overlay/usr/bin/*",
   "post-build.sh",
   "scripts/*.exs",
+  "scripts/*.sh",
   "scripts/build_boot_assets.sh",
   "sd/*.sh",
-  "sd/lib/*.sh"
+  "sd/lib/*.sh",
+  "toolchain/lib/*.ex"
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
@@ -150,3 +169,25 @@ path = ["boot/patches/*.patch"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["brain-hackers/linux-brain contributors", "PW-SH6 kernel patch authors (see patch headers)"]
 SPDX-License-Identifier = "GPL-2.0-only"
+
+# Firmware files copied from linux-firmware for the supported USB adapters.
+[[annotations]]
+path = ["rootfs_overlay/lib/firmware/htc_9271.fw"]
+precedence = "override"
+SPDX-FileCopyrightText = "2008-2010 Atheros Communications, Inc."
+SPDX-License-Identifier = "LicenseRef-Atheros-Firmware"
+
+[[annotations]]
+path = ["rootfs_overlay/lib/firmware/ath9k_htc/htc_9271-1.4.0.fw"]
+precedence = "override"
+SPDX-FileCopyrightText = "2013 Qualcomm Atheros, Inc."
+SPDX-License-Identifier = "LicenseRef-Atheros-Open-HTC-Firmware"
+
+[[annotations]]
+path = [
+  "rootfs_overlay/lib/firmware/rtl_bt/rtl8761bu_config.bin",
+  "rootfs_overlay/lib/firmware/rtl_bt/rtl8761bu_fw.bin"
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2010 Realtek Semiconductor Corporation"
+SPDX-License-Identifier = "LicenseRef-Realtek-WiFi-Firmware"

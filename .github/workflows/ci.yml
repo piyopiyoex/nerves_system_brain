@@ -13,6 +13,9 @@ env:
   FWUP_VERSION: '1.16.0'
 
 jobs:
+  license:
+    uses: ./.github/workflows/reuse.yaml
+
   check:
     runs-on: ubuntu-latest
     steps:
@@ -22,8 +25,7 @@ jobs:
       - name: Set up Erlang/Elixir
         uses: erlef/setup-beam@v1
         with:
-          otp-version: '29.0.5'
-          elixir-version: '1.20.2-otp-29'
+          version-file: .tool-versions
           version-type: strict
 
       - name: Install check dependencies
@@ -59,8 +61,7 @@ jobs:
       - name: Set up Erlang/Elixir
         uses: erlef/setup-beam@v1
         with:
-          otp-version: '29.0.5'
-          elixir-version: '1.20.2-otp-29'
+          version-file: .tool-versions
           version-type: strict
 
       - name: Set up just
@@ -145,8 +146,7 @@ jobs:
       - name: Set up Erlang/Elixir
         uses: erlef/setup-beam@v1
         with:
-          otp-version: '29.0.5'
-          elixir-version: '1.20.2-otp-29'
+          version-file: examples/hello_kiosk/.tool-versions
           version-type: strict
 
       - name: Install Nerves bootstrap
