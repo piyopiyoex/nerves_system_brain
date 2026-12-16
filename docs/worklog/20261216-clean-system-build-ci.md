@@ -8,6 +8,7 @@
 
 - GitHub Actions に独立した `system-build` job を追加。
 - Buildroot が要求する Linux host dependencies を導入する。
+- Erlang/Elixir はルートの `.tool-versions` から strict mode で設定する。
 - Buildroot の source download cache のみを復元し、Buildroot output は `$RUNNER_TEMP/nerves_systems/o/brain` に毎回新規作成する。
 - `just local-setup`、`just local-clean`、`just local-build` を実行し、`images/rootfs.ext4` の生成を確認する。
 
