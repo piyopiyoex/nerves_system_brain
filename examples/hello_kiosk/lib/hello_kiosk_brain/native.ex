@@ -11,8 +11,8 @@ defmodule HelloKioskBrain.Native do
     swap_bytes: true
   ]
 
-  @doc "パネルとオフスクリーンキャンバスを初期化する。:ok | :error"
-  def init_display, do: LovyanGFX.start(@display_options)
+  @doc "パネルとオフスクリーンキャンバスを初期化する。:ok | {:error, reason}"
+  def init_display, do: LovyanGFX.init(@display_options)
 
   @doc "nested list を含む描画コマンド列を 1 フレームとして描画する。"
   def render(commands) when is_list(commands),
