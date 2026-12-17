@@ -60,7 +60,7 @@ defmodule HelloKioskBrain.BootTrace do
           :ok
       end
 
-      File.write(@path, line <> "\n", [:append])
+      HelloKioskBrain.DurableFile.append_sync(@path, line <> "\n")
     end
 
     :ok

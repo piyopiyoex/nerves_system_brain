@@ -44,13 +44,13 @@ jobs:
           fwup --version
 
       - name: Fetch pinned boot assets
-        run: scripts/fetch_boot_assets.sh
+        run: tools/fetch_boot_assets.sh
 
       - name: Run checks
-        run: scripts/check.sh
+        run: tools/check.sh
 
       - name: Check fwup tasks
-        run: scripts/check_fwup.sh
+        run: tools/check_fwup.sh
 
   system-project:
     runs-on: ubuntu-latest
@@ -139,7 +139,7 @@ jobs:
         run: just local-setup
 
       - name: Fetch pinned boot assets
-        run: scripts/fetch_boot_assets.sh
+        run: tools/fetch_boot_assets.sh
 
       - name: Build system from clean Buildroot output
         run: |

@@ -9,6 +9,7 @@ defmodule HelloKioskBrain.Mixer do
     * BT スピーカー: ミキサなし(スピーカー本体の音量で調整)→ `controls/1` が nil
   """
   alias HelloKioskBrain.Audio
+  require Logger
 
   @tinymix "/usr/bin/tinymix"
   @settings_path "/data/hello_kiosk/kiosk_settings.term"
@@ -299,9 +300,10 @@ defmodule HelloKioskBrain.Mixer do
     map = :persistent_term.get(@cache_key, %{})
 
     try do
-      File.mkdir_p!(Path.dirname(@settings_path))
-      tmp = @settings_path <> ".tmp"
-      with :ok <- File.write(tmp, inspect(map) <> "\n"), do: File.rename(tmp, @settings_path)
+      case HelloKioskBrain.DurableFile.atomic_write(@settings_path, inspect(map) <> "\n") do
+        :ok -> :ok
+        {:error, reason} -> Logger.warning("Settings save failed: #{inspect(reason)}")
+      end
     rescue
       _ -> :ok
     end

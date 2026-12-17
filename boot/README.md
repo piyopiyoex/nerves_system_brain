@@ -114,6 +114,19 @@ one-shot 候補として予約し、候補を起動する前に U-Boot が旧 sl
 候補を validate すると、その slot の automatic selector が確定済み `uEnv.txt` になる。automatic fallback でも
 起動不能な場合は、Linux PC で forced selector を `uEnv.txt` にコピーして manual recovery できる。
 
+4つの selector は kernel に `ro` を渡し、A/B の ext4 rootfs を読み取り専用で mount する。永続データは p4 (`/root`)
+に書く。初回 `mix burn` は p4 を未初期化状態にし、firmware metadata の `brain_app_partition_state=fresh` を記録する。
+`hello_kiosk` の storage initializer はこの印があるときだけ p4 を format し、format 後は `ready` を先に記録してから
+書き込み可能で mount する。既存 p4 の mount failure では自動 format せず、rootfs を読み取り専用の degraded boot とする。
+この fail-closed policy を使うアプリは、[永続ストレージの設計](../docs/storage.md)のとおり Nerves.Runtime の
+`init_module` を安全な initializer に置き換える必要がある。
+
+fresh `mix burn` は `ro` selector を配置する。既存カードの p1 selector は `mix upload` では変わらないため、
+read-only 対応 firmware を A/B 両方で確認した後、カードを unmount して
+`mix burn --device /dev/sdX --task set-rootfs-ro.a` または `set-rootfs-ro.b` を実行する。
+この migration task は p1 と one-shot state だけを書き、rootfs と p4 は保持する。詳細は
+[移行手順](../docs/storage.md)を参照。
+
 ## firmware の boot partition
 
 `mix burn` の `complete` task は p1 に slot selector と次の3つの DTB を配置する。

@@ -11,7 +11,7 @@
 |---|---|---|
 | [0001](0001-brain-hackersの起動基盤を流用する.md) | Nerves より下の起動基盤をどうするか | brain-hackers の実績ある U-Boot / kernel / DT を流用する |
 | [0002](0002-bootlin-armv5ツールチェーンを採用する.md) | ARMv5 用ソフトウェアを何でビルドするか | Bootlin ARMv5 glibc toolchain を使う |
-| [0003](0003-rootfsにext4を採用する.md) | rootfs をどう構成するか | ext4 を使い、現段階では書き込み可能とする |
+| [0003](0003-rootfsにext4を採用する.md) | rootfs をどう構成するか | ext4 を採用。旧 read-write 判断は置換済み |
 | [0004](0004-usb-ncmを開発用通信経路とする.md) | 開発時にどう通信するか | USB-NCM を標準の開発経路とする |
 | [0005](0005-nerves-system-brをstandaloneで利用する.md) | Nerves System をどう組み立てるか | `nerves_system_br` を standalone で利用する |
 | [0006](0006-nerves標準開発フローへ段階移行する.md) | application 開発体験を標準 Nerves に寄せるか | boot/storage は維持し、System dependency 化から段階移行する |
@@ -24,6 +24,7 @@
 | [0013](0013-justをシステムビルドの入口にする.md) | System build の操作入口をどうするか | Just task が pinned Buildroot dependency を直接使う |
 
 | [0013](0013-feature-port-boundaries.md) | 実験成果をどう統合するか | System と example の責務を分け、段階的に検証する |
+| [0014](0014-rootfsを読み取り専用にしてp4初期化を保護する.md) | rootfs と p4 の電源断リスクをどう抑えるか | rootfs を `ro` にし、明示的 provisioning state がある場合だけ p4 を format する |
 
 これらは現在の採用判断であり、表にある標準化候補を自動的な TODO にはしない。
 各 ADR の「再評価条件」に該当したときに見直す。

@@ -14,6 +14,7 @@ defmodule HelloKioskBrain.Application do
 
         HelloKioskBrain.BootTrace.record_boot()
         HelloKioskBrain.Data.migrate()
+        HelloKioskBrain.StoragePowerCutTest.maybe_resume()
 
         [
           HelloKioskBrain.Battery,

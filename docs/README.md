@@ -78,6 +78,7 @@ PW-SH6 の USB 端子は、次のどちらか一方の役割で使います。
 
 - [初回セットアップガイド](getting-started.md) — 必要なもの、System とアプリのビルド、microSD 起動、接続。
 - [ローカル System 開発](local-build.md) — Buildroot 出力を再利用した System 開発。
+- [rootfs と永続データ](storage.md) — 読み取り専用 rootfs、p4 の初期化、電源断に備えた保存。
 - [USB モード](usb-mode.md) — HOST / NCM の切り替え。
 - [`mix upload` による更新](mix-upload.md) — アプリ更新と復旧の手順。
 - [erlinit の設定](erlinit.md) — Linux 起動後の Erlang/Elixir 起動設定。

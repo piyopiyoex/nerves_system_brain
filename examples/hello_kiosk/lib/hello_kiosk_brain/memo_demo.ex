@@ -193,15 +193,25 @@ defmodule HelloKioskBrain.MemoDemo do
       {:error, :full}
     else
       with {:ok, fd} <- :file.open(@store, [:read, :write, :raw, :binary]) do
-        try do
-          # The previous power loss may have left half a record at this offset.
-          with {:ok, ^offset} <- :file.position(fd, offset),
-               :ok <- :file.write(fd, record),
-               :ok <- :file.truncate(fd) do
-            {:ok, next_offset}
+        result =
+          try do
+            # The previous power loss may have left half a record at this offset.
+            with {:ok, ^offset} <- :file.position(fd, offset),
+                 :ok <- :file.write(fd, record),
+                 :ok <- :file.truncate(fd),
+                 :ok <- :file.sync(fd) do
+              {:ok, next_offset}
+            end
+          after
+            :file.close(fd)
           end
-        after
-          :file.close(fd)
+
+        case result do
+          {:ok, bytes} ->
+            with :ok <- HelloKioskBrain.DurableFile.sync_parent(@store), do: {:ok, bytes}
+
+          error ->
+            error
         end
       end
     end

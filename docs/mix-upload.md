@@ -51,12 +51,17 @@ NERVES_SERIAL_NUMBER=brain-0001 mix burn
 値は firmware archive には保存されず、`complete` task の provisioning hook が firmware metadata に書き込む。
 
 p4 は firmware metadata の application partition として定義する。fresh burn では filesystem signature を
-消去し、初回起動時に `Nerves.Runtime` が ext4 として format して `/root` に mount する。
-rootfs の `/data -> root` symlink により、`/data` 配下は p4 に置かれる。NervesSSH の host key も
-`/data/nerves_ssh` に保存されるため、A/B slot をまたいで継続する。
+消去し、`brain_app_partition_state=fresh` を記録する。`hello_kiosk` の `StorageInit` はこの state がある場合だけ
+ext4 として format し、`ready` を記録してから `/root` に mount する。既存 p4 の mount failure では自動 format
+せず、rootfs を読み取り専用に保つ。rootfs の `/data -> root` symlink により、`/data` 配下は p4 に置かれる。
+NervesSSH の host key も `/data/nerves_ssh` に保存されるため、A/B slot をまたいで継続する。
 
 `mix upload` は p4 を変更しない。一方、fresh `mix burn` は p4 も再初期化するため、p4 の data を
 re-provisioning をまたいで保持したい場合は事前に退避する。
+
+この mount failure policy は `hello_kiosk` の例に設定している。別の Nerves application からこの System を使う場合は、
+自動 format を許可するか、mount-only の `:nerves_runtime, :init_module` を設定するかを明示する。詳細は
+[rootfs と永続データ](storage.md)を参照。
 
 ## 通常の更新
 
@@ -109,6 +114,12 @@ p1 の boot assets は A/B rootfs で共有する。`mix upload` は次を更新
 
 そのため USB mode は upload 前の状態を維持し、`/data` と NervesSSH host key も slot 切り替えをまたいで
 保持される。
+
+既存カードの p1 selector がまだ `rw` の場合、`mix upload` だけでは read-only rootfs へ切り替わらない。
+fail-closed な storage initializer を A/B 両 slot に導入・確認した後、カードを unmount して
+`mix burn --device /dev/sdX --task set-rootfs-ro.a` または `set-rootfs-ro.b` を実行する。
+task は p1 selector と one-shot slot state を更新し、p2/p3/p4 は変更しない。手順と確認項目は
+[rootfs と永続データ](storage.md#既存カードを-read-only-rootfs-へ移行する)を参照。
 
 kernel / DTB / loader を変更した場合は remote upload ではなく、microSD を Linux PC に接続して
 `mix burn` で current firmware を書き直す。`mix burn` は p4 も再初期化する点に注意する。
