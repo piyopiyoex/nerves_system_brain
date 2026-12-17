@@ -10,7 +10,8 @@
 # (/etc/bluetooth/main.conf, AutoEnable) -> bluealsa -p a2dp-source. Pairing/connect and
 # playback (aplay -D bluealsa) are driven from Elixir (HelloKioskBrain.BtSpeaker / Audio).
 conf=/root/bt_speaker.conf
-log=/root/bt.log
+# pre-BEAM helper; p4 is not mounted yet, so keep diagnostics on tmpfs.
+log=/tmp/bt.log
 [ -f "$conf" ] || exit 0
 # Kiosk retries after Nerves.Runtime mounts p4. Launch only once per boot.
 /bin/mkdir /run/brain-bt-speaker 2>/dev/null || exit 0

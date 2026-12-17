@@ -18,6 +18,7 @@ config :logger, backends: [RingLogger]
 # If startup stalls, Erlang heart reboots after the guard timeout and U-Boot
 # selects the fallback slot that it armed before the tentative boot.
 config :nerves_runtime, startup_guard_enabled: true
+config :nerves_runtime, init_module: HelloKioskBrain.StorageInit
 
 # VM の予期しない終了から復旧し、終了理由を SD のデータ領域に残す。
 config :nerves, :erlinit,

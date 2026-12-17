@@ -3,7 +3,8 @@
 # IP configuration is intentionally left to VintageNetDirect.
 
 DR_MODE=/proc/device-tree/ahb@80080000/usb@80080000/dr_mode
-LOG=/root/gadget_diag.log
+# pre-BEAM helper; p4 is not mounted yet, so keep diagnostics on tmpfs.
+LOG=/tmp/gadget_diag.log
 
 # Keep a persistent trace on the writable ext4 rootfs so a failed peripheral
 # boot can be diagnosed by mounting the SD card on the development PC.

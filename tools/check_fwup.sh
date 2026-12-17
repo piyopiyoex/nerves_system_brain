@@ -26,8 +26,12 @@ require_command fw_printenv
 require_command fw_setenv
 require_command mcopy
 require_command cmp
+require_command cut
+require_command dd
 require_command grep
 require_command mktemp
+require_command sed
+require_command sha256sum
 require_command truncate
 require_command cp
 require_command printf
@@ -47,8 +51,21 @@ require_file "$REPO_ROOT/boot/uEnv.auto-b.txt"
 require_file "$REPO_ROOT/fwup-ops.conf"
 require_file "$REPO_ROOT/fwup_include/provisioning.conf"
 
-# The automatic selector relies only on commands present in the pinned fixed
-# U-Boot. Fail clearly if the boot bundle is changed to an incompatible build.
+for selector in uEnv.a.txt uEnv.b.txt uEnv.auto-a.txt uEnv.auto-b.txt; do
+    if ! grep -Eq 'sdroot=/dev/mmcblk1p[23] ro rootwait|setenv sdroot /dev/mmcblk1p[23] ro rootwait' \
+        "$REPO_ROOT/boot/$selector"; then
+        printf 'error: %s does not select a read-only rootfs\n' "$selector" >&2
+        exit 1
+    fi
+    if grep -Eq 'sdroot=/dev/mmcblk1p[23] rw rootwait|setenv sdroot /dev/mmcblk1p[23] rw rootwait' \
+        "$REPO_ROOT/boot/$selector"; then
+        printf 'error: %s still selects a writable rootfs\n' "$selector" >&2
+        exit 1
+    fi
+done
+
+# automatic selector は固定 U-Boot に含まれる command のみを使う。
+# boot bundle が非互換の build に変わった場合は、ここで検出する。
 strings "$BRAIN_BOOT_DIR/edsh6exe.bin" | grep -F 'env export [-t | -b | -c]' >/dev/null
 strings "$BRAIN_BOOT_DIR/edsh6exe.bin" | grep -F 'env import [-d] [-t [-r] | -b | -c]' >/dev/null
 strings "$BRAIN_BOOT_DIR/edsh6exe.bin" | grep -F 'mmc write addr blk# cnt' >/dev/null
@@ -92,7 +109,7 @@ fwup -c -f "$REPO_ROOT/fwup-ops.conf" -o "$ops_firmware"
 printf '==> available fwup tasks\n'
 tasks=$(fwup -l -i "$firmware")
 printf '%s\n' "$tasks"
-for task in complete usb_host usb_ncm upgrade.a upgrade.b upgrade.unsupported; do
+for task in complete set-rootfs-ro.a set-rootfs-ro.b usb_host usb_ncm upgrade.a upgrade.b upgrade.unsupported; do
     printf '%s\n' "$tasks" | grep -Fxq "$task" || {
         printf 'error: fwup task not found: %s\n' "$task" >&2
         exit 1
@@ -168,6 +185,10 @@ if [ "$(fw_printenv -c "$fw_env_config" -n nerves_serial_number)" != ci-serial ]
     printf 'error: burn-time NERVES_SERIAL_NUMBER was not provisioned\n' >&2
     exit 1
 fi
+if [ "$(fw_printenv -c "$fw_env_config" -n brain_app_partition_state)" != fresh ]; then
+    printf 'error: blank-media provisioning did not mark p4 fresh\n' >&2
+    exit 1
+fi
 printf '%s 0x4000 0x4000\n' "$disk_image" > "$boot_state_env_config"
 if [ "$(fw_printenv -c "$boot_state_env_config" -n brain_boot_state)" != a ]; then
     printf 'error: fresh burn did not commit boot state A\n' >&2
@@ -184,15 +205,70 @@ if [ "$(fw_printenv -c "$fw_env_config" -n nerves_serial_number)" != ci-serial ]
     exit 1
 fi
 
+partition_hash()
+{
+    local offset=$1
+    local count=$2
+
+    dd if="$disk_image" bs=512 skip="$offset" count="$count" status=none | sha256sum | cut -d ' ' -f1
+}
+
+# selector がまだ `rw` の既存カードを作り、明示的な p1 migration task を実行する。
+# task は指定 slot を選び、rootfs slot と p4 を byte 単位で変更しないこと。
+rw_selector="$work_dir/uEnv.rw.txt"
+for selector in uEnv.a.txt uEnv.b.txt uEnv.auto-a.txt uEnv.auto-b.txt; do
+    sed 's/ ro rootwait/ rw rootwait/g' "$REPO_ROOT/boot/$selector" > "$rw_selector"
+    mcopy -o -i "${disk_image}@@${boot_offset_bytes}" "$rw_selector" "::$selector"
+done
+mcopy -o -i "${disk_image}@@${boot_offset_bytes}" "$rw_selector" ::uEnv.txt
+
+rootfs_a_offset=$((boot_offset_bytes / 512 + 131072))
+rootfs_b_offset=$((rootfs_a_offset + 524288))
+app_offset=$((rootfs_b_offset + 524288))
+rootfs_a_before=$(partition_hash "$rootfs_a_offset" 524288)
+rootfs_b_before=$(partition_hash "$rootfs_b_offset" 524288)
+app_before=$(partition_hash "$app_offset" 524288)
+
+assert_data_partitions_unchanged()
+{
+    if [ "$(partition_hash "$rootfs_a_offset" 524288)" != "$rootfs_a_before" ] ||
+        [ "$(partition_hash "$rootfs_b_offset" 524288)" != "$rootfs_b_before" ] ||
+        [ "$(partition_hash "$app_offset" 524288)" != "$app_before" ]; then
+        printf 'error: set-rootfs-ro task modified a rootfs slot or p4\n' >&2
+        exit 1
+    fi
+}
+
+printf '==> set-rootfs-ro.a migrates selectors and preserves data partitions\n'
+fwup -a -d "$disk_image" -i "$firmware" -t set-rootfs-ro.a
+for selector in uEnv.a.txt uEnv.b.txt uEnv.auto-a.txt uEnv.auto-b.txt; do
+    assert_boot_file_matches "$selector" "$REPO_ROOT/boot/$selector" "$selector after A migration"
+done
+assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-a.txt" 'active selector after A migration'
+if [ "$(fw_printenv -c "$boot_state_env_config" -n brain_boot_state)" != a ]; then
+    printf 'error: set-rootfs-ro.a did not select slot A\n' >&2
+    exit 1
+fi
+assert_data_partitions_unchanged
+
+printf '==> set-rootfs-ro.b selects B and preserves data partitions\n'
+fwup -a -d "$disk_image" -i "$firmware" -t set-rootfs-ro.b
+assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-b.txt" 'active selector after B migration'
+if [ "$(fw_printenv -c "$boot_state_env_config" -n brain_boot_state)" != b ]; then
+    printf 'error: set-rootfs-ro.b did not select slot B\n' >&2
+    exit 1
+fi
+assert_data_partitions_unchanged
+
 printf '==> usb_ncm selects peripheral DTB without changing slot selector\n'
 fwup -a -d "$disk_image" -i "$firmware" -t usb_ncm
 assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6-peripheral.dtb" NCM
-assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-a.txt" 'active slot selector after usb_ncm'
+assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-b.txt" 'active slot selector after usb_ncm'
 
 printf '==> usb_host restores HOST DTB without changing slot selector\n'
 fwup -a -d "$disk_image" -i "$firmware" -t usb_host
 assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" HOST
-assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-a.txt" 'active slot selector after usb_host'
+assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-b.txt" 'active slot selector after usb_host'
 
 # The real upgrade.a/upgrade.b tasks require / to be mounted from a PW-SH6
 # rootfs slot. On the CI host they must fall through to the explicit guard task.

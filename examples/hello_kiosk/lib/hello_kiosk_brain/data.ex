@@ -8,10 +8,10 @@ defmodule HelloKioskBrain.Data do
     dest = Path.join(root, "hello_kiosk")
     marker = Path.join(dest, ".legacy-migrated")
 
-    with :ok <- File.mkdir_p(dest),
+    with :ok <- HelloKioskBrain.DurableFile.ensure_directory(dest),
          false <- File.exists?(marker),
          :ok <- migrate_files(root, dest),
-         :ok <- File.write(marker, "") do
+         :ok <- HelloKioskBrain.DurableFile.atomic_write(marker, "") do
       :ok
     else
       true -> :ok
@@ -32,26 +32,19 @@ defmodule HelloKioskBrain.Data do
     if File.exists?(destination) do
       :ok
     else
-      temp = destination <> ".migration"
-      File.rm(temp)
+      case File.read(source) do
+        {:ok, contents} ->
+          case HelloKioskBrain.DurableFile.atomic_write(destination, contents) do
+            :ok -> :ok
+            {:error, :eexist} -> :ok
+            error -> error
+          end
 
-      try do
-        case File.copy(source, temp) do
-          {:ok, _bytes} ->
-            # Link within the same filesystem so readers see the complete copy.
-            case File.ln(temp, destination) do
-              {:error, :eexist} -> :ok
-              result -> result
-            end
+        {:error, :enoent} ->
+          :ok
 
-          {:error, :enoent} ->
-            :ok
-
-          error ->
-            error
-        end
-      after
-        File.rm(temp)
+        error ->
+          error
       end
     end
   end

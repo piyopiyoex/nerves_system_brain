@@ -40,6 +40,56 @@ defmodule HelloKioskBrainTest do
     assert {:error, :delay} = HelloKioskBrain.BootLoop.validate_config("p10", 30, 4)
   end
 
+  test "p4 is formatted only after explicit blank-media provisioning" do
+    alias HelloKioskBrain.StorageInit
+
+    assert %{id: StorageInit} = StorageInit.child_spec([])
+    assert StorageInit.format_decision("fresh", :unmounted) == :format
+    assert StorageInit.format_decision("ready", :unmounted) == :mount
+    assert StorageInit.format_decision(nil, :unmounted) == :mount
+    assert StorageInit.format_decision("ready", :mounted) == :keep
+    assert StorageInit.format_decision("fresh", {:error, :mounted_read_only}) == :fail_closed
+    assert StorageInit.format_decision("unexpected", :unmounted) == :fail_closed
+  end
+
+  test "power-cut harness requires bounded explicit settings and checks its record" do
+    alias HelloKioskBrain.StoragePowerCutTest
+
+    assert :ok = StoragePowerCutTest.validate_config("storage-30", 30, 500)
+    assert {:error, :run_id} = StoragePowerCutTest.validate_config("../bad", 30, 500)
+    assert {:error, :power_cuts} = StoragePowerCutTest.validate_config("storage", 31, 500)
+    assert {:error, :interval} = StoragePowerCutTest.validate_config("storage", 30, 100)
+
+    record = %{
+      status: "running",
+      run_id: "storage-30",
+      power_cut_limit: 30,
+      power_cuts: 2,
+      sequence: 91,
+      interval_ms: 500,
+      boot_id: "test-boot"
+    }
+
+    encoded = StoragePowerCutTest.encode_record(record)
+    assert {:ok, %{power_cuts: 2, sequence: 91}} = StoragePowerCutTest.decode_record(encoded)
+    assert {:error, :corrupt_record} = StoragePowerCutTest.decode_record(encoded <> "corrupt")
+  end
+
+  @tag :tmp_dir
+  test "durable file replaces and appends complete records", %{tmp_dir: root} do
+    path = Path.join(root, "state.term")
+
+    assert :ok = HelloKioskBrain.DurableFile.atomic_write(path, "old\n")
+    assert File.read!(path) == "old\n"
+
+    assert :ok = HelloKioskBrain.DurableFile.atomic_write(path, "new\n")
+    assert File.read!(path) == "new\n"
+
+    assert :ok = HelloKioskBrain.DurableFile.append_sync(path, "next\n")
+    assert File.read!(path) == "new\nnext\n"
+    refute File.exists?(path <> ".tmp")
+  end
+
   test "host config never enables boot watchdog fault injection" do
     host_config = Config.Reader.read!(Path.expand("../config/host.exs", __DIR__))
     app_config = host_config[:hello_kiosk_brain]
@@ -105,6 +155,7 @@ defmodule HelloKioskBrainTest do
     assert kiosk_erlinit[:reboot_on_exit]
     assert kiosk_erlinit[:graceful_shutdown_timeout] == 15_000
     assert kiosk_erlinit[:shutdown_report] == "/root/shutdown_report.txt"
+    assert target_config[:nerves_runtime][:init_module] == HelloKioskBrain.StorageInit
   end
 
   test "Draw preserves the KIOSK API while producing LovyanGFX commands" do

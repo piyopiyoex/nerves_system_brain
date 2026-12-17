@@ -1,1 +1,1 @@
-sdroot=/dev/mmcblk1p2 rw rootwait
+sdroot=/dev/mmcblk1p2 ro rootwait

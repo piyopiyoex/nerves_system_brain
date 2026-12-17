@@ -62,6 +62,17 @@ done
 printf '==> shellcheck\n'
 shellcheck --severity=warning -x "${shell_files[@]}"
 
+printf '==> pre-BEAM helpers do not write diagnostics to rootfs\n'
+if grep -Fq '/root/gadget_diag.log' rootfs_overlay/usr/bin/enable_ethernet_gadget ||
+   grep -Fq 'log=/root/bt.log' rootfs_overlay/usr/bin/enable_bt_speaker; then
+    printf 'error: a pre-BEAM helper writes logs to /root before p4 is mounted\n' >&2
+    exit 1
+fi
+grep -Fq 'ln -s /data/bluetooth "${TARGET_DIR}/var/lib/bluetooth"' post-build.sh || {
+    printf 'error: BlueZ state is not redirected to p4\n' >&2
+    exit 1
+}
+
 printf '==> Markdown relative links\n'
 elixir tools/check_markdown_links.exs
 

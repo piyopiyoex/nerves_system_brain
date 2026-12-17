@@ -109,12 +109,12 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 進捗と測定結果は [P10 boot reliability worklog](worklog/20261217-boot-reliability.md)。実機確認は外部給電の spare SD のみで進める。
 100/300 boot の長時間 endurance、電池のみの watchdog reset、物理電源断は、この段階の確認範囲から外し、追加の安全確認後に行う。
 
-### P11〜P19: 提案段階
+### P11〜P19: 進捗
 
 | 段階 | 主対象 | 実施内容と完了条件 |
 |---|---|---|
 | P10 起動信頼性・boot bundle | F01/F02/F05 | 上記の P10 checklist と worklog を参照。300 回は安定候補の目標であり、移植先の実績ではない。 |
-| P11 read-only・電源断耐性 | F02/F03/F04 | layout を保ち rootfs runtime write と p4 mount failure を調査。保存先・fsync・migration/rollback を定義し、mount failure、reset、物理電源断を区別して試験する。 |
+| P11 read-only・電源断耐性 | F02/F03/F04 | 実装と host/build/実機 A/B 確認済み。物理電源断試験は未完了。layout を維持し、rootfs runtime write、p4 mount policy、同期書き込みを定義。 |
 | P12 電池観測・接続回復 | F04/F06/F08/F14 | 読取系の校正、ログ上限、ネットワーク状態表示、VintageNet mode を設計。誤 PSK、dongle 不在、5V 抜差し、USB 再列挙、未同期時計を確認する。 |
 | P13 蓋・表示・浅い standby | F07/F11 | lid/key policy と input event を分離。電源操作、減光、消灯、復帰を状態機械で扱い、PWM/pinmux、電源別動作、USB/音声/network 回帰を確認する。 |
 | P14 USB 周辺機器・センサー | F12/F13 | CDC ACM と CP2112 の config/API を調査。再起動なしの抜差し、機器識別、sensor 値・単位・失敗表示を確認する。 |
@@ -123,6 +123,16 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 | P17 Nerves 方式の遠隔更新 | F16 | NervesHub/NervesCloud と管理 HTTPS + fwup を比較。署名、鍵、対象 version、停電・容量不足・通信断・rollback を検証する。共有 p1 の更新は復旧設計ができるまで対象外。 |
 | P18 デモ拡充 | F15 | MIDI/動画等を選択導入。source、素材権利、依存、CPU/RAM/firmware 容量、低負荷時の応答を確認する。 |
 | P19 対応機種拡大 | F17/F18 | SH7/SH1 の snapshot、DTB、boot、機種差を個別に調査し、別機種の build/boot/recovery を実機検証する。 |
+
+### ストレージ・電源断耐性の進捗
+
+- [x] p1 の4 selector を `ro` にし、既存カード向け task が選択 slot と p1 だけを更新すること、p2/p3/p4 を変更しないことを仮想ディスクで確認。
+- [x] `hello_kiosk` の p4 initializer を明示 provisioning state に基づく format とし、existing p4 の mount failure では自動 format しない。
+- [x] 小さな永続 record に file sync、atomic rename、directory fsync を導入。target 用 ARM helper を実機で実行。
+- [x] Nerves 2 firmware UUID `8a5f2c1f-44be-5bb7-2ef0-3e9eda268098` を予備 SD の A/B 両 slot に標準 `mix upload` し、両方で validation、rootfs `ro`、p4 `rw`、`ready` state、データ sentinel を確認。
+- [ ] 予備 SD の物理電源断を30回実施し、各回の有効 checksum と増加した cut count を確認する。external 5V を外すだけでは internal battery が残るため、電源を完全に切る手段を確認する。
+
+実装・検証記録は [read-only rootfs と p4 の電源断耐性](worklog/20261217-storage-powercut.md)。
 
 実装順の提案は P9 → P10 → P11 → P17。P12/P14/P18 は baseline と kernel bundle の共通化後に並行できる。充電制御は安全性確認まで無効、STR は浅い standby と分ける。
 
