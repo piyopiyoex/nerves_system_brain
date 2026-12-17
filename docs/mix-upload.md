@@ -146,6 +146,14 @@ Nerves.Runtime.validate_firmware()
 # running slot を validated として記録する
 ```
 
+automatic rollback では one-shot boot state が candidate 起動前に旧 slot を次回 boot として保存する。
+一方、rollback 後も U-Boot metadata の `nerves_fw_active` は candidate slot の値を保持する場合がある。
+2026-12-17 の実機試験では、A candidate の startup failure 後に B へ戻った状態で
+`Nerves.Runtime.firmware_slots()` は `%{active: "b", next: "b"}`、root は p3 だったが、
+`Nerves.Runtime.KV.get("nerves_fw_active")` は `"a"` を返した。
+現在の slot は `Nerves.Runtime.firmware_slots/0` と `/proc/cmdline` で確認し、
+`nerves_fw_active` metadata 単独を実行中 slot の判定に使わない。
+
 `Nerves.Runtime.FwupOps.prevent_revert/0` は inactive slot を無効化し、
 `Nerves.Runtime.FwupOps.factory_reset/0` は p4 の filesystem signature を消去して再起動する。
 後者は次回起動時に p4 を再 format するため、persistent data を失う破壊的な操作である。

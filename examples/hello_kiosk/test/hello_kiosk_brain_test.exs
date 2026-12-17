@@ -7,6 +7,31 @@ defmodule HelloKioskBrainTest do
     assert HelloKioskBrain.hello() == :world
   end
 
+  test "Kiosk key sound is a packaged 48 kHz stereo WAV" do
+    wav_path = Path.expand("../priv/audio/key.wav", __DIR__)
+    wav = File.read!(wav_path)
+
+    assert <<
+             "RIFF",
+             riff_size::little-32,
+             "WAVEfmt ",
+             16::little-32,
+             1::little-16,
+             2::little-16,
+             48_000::little-32,
+             192_000::little-32,
+             4::little-16,
+             16::little-16,
+             "data",
+             data_size::little-32,
+             pcm::binary
+           >> = wav
+
+    assert riff_size == byte_size(wav) - 8
+    assert data_size == byte_size(pcm)
+    assert rem(data_size, 4) == 0
+  end
+
   test "SSH password fallback keeps the PW-SH6 lightweight credentials" do
     assert HelloKioskBrain.SshAuth.check_password("user", "brain")
     assert HelloKioskBrain.SshAuth.check_password(~c"user", ~c"brain")

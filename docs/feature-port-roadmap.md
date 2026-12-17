@@ -1,11 +1,12 @@
 # PW-SH6 機能移植ロードマップ
 
-更新: 2026-12-02。対象は `hello_kiosk_brain` の実験成果をコミュニティ System に取り込む作業。
+更新: 2026-12-17。対象は `hello_kiosk_brain` の実験成果をコミュニティ System に取り込む作業。
 移植元の比較基準は `hello_kiosk_brain` の `4a28d18`。
 設計判断は [ADR 0013](adr/0013-feature-port-boundaries.md)、今回の作業内容は
 [2026-11-30 作業記録](worklog/20261130-feature-port.md) を参照。
 
 「実装済」はコードが存在すること、「検証済」は指定した環境で受入条件を満たすことを意味する。
+P0〜P8 は従来の移植記録を保持し、新しい実験成果の比較・移植は P9 以降で管理する。
 実機の結果と使用した構成は作業記録に記載する。
 
 | 段階 | 状態 | 受入条件 |
@@ -45,3 +46,75 @@ DRM debugfs の生 DCS コマンドは調査用。
 実験元のスタンバイは `4dad589` で取り下げられた。遠隔更新は実験元でも提案段階。
 RTC 書き込みは明示的に有効化した firmware で実機確認する。
 充電制御の検証には電池温度と実電流の監視、異常時停止、回路確認が必要。
+
+## 2026-12-17 追補: feature branch と次段階
+
+### 比較基準
+
+- 移植先: `nerves_system_brain` `59aa59fed604c95f80ff342c5671e440c77d2d1f`。snapshot は `.git`、`deps`、`_build` を除いた比較で調査開始時の worktree と一致。
+- 移植元 main: `hello_kiosk_brain` `4a28d181a4d62d3f4826c243f6f0d6d9f1a989b9`。snapshot は `.git`、`deps`、`_build` を除いた比較で main worktree と一致。
+- 移植元の feature 比較対象: ローカル参照 `origin/feature/lid-tablet-mode`、commit `016d220`。feature branch のソースは参照可能。
+- Linux/U-Boot fork の完全な source、patch series、feature branch と対応する実機記録は別途確認する。feature branch にある成果物や記録は移植先の検証実績ではない。
+
+### 追加機能の候補
+
+| ID | 項目 | 主な範囲 | 優先度・扱い |
+|---|---|---|---|
+| F01 | 起動印、早期 watchdog、起動停止対策 | U-Boot / System | A。one-shot boot state と統合し、別の実験 bundle で比較 |
+| F02 | BootLoop / PowerCutTest / Endurance | 開発者向け試験 harness | A。明示 opt-in、回数上限、停止・復旧記録が必要 |
+| F03 | read-only rootfs、degraded boot、fsync | System / storage | A。既存 A/B+p4 を維持して設計 |
+| F04 | 電源・RTC・異常終了ログ | System / example | A。既存 BootTrace、Battery、BrainClock と差分比較 |
+| F05 | 追加キー、BU26154、PWM、Bluetooth | kernel / DTB | A。未確認 bundle を安定版にしない |
+| F06 | 給電切替、USB/Wi-Fi 復旧、network mode | VintageNet / example | A/B。独自ネットワーク管理は採用しない |
+| F07 | 蓋・タブレット、電源ボタン、減光・消灯 | System / example | B。低レベル input と UI policy を分離 |
+| F08 | 電池推定・状態・履歴グラフ | example / hardware API | B。実測値・推定値・不明を区別 |
+| F09 | 充電制御、4.2 V 系統、熱保護 | hardware / safety | A（安全性）。回路・温度・実電流を確認するまで既定無効 |
+| F10 | STR / RTC wake / 復帰 | kernel / hardware API | B（高リスク）。対応 kernel と `strres` を別 bundle で検証 |
+| F11 | CPU 低負荷・低消費電力 | example / System | B。UI・監視頻度の最適化を先行 |
+| F12 | USB QR reader (CDC ACM) | System / example | B。識別・hotplug・入力上限を設計 |
+| F13 | CP2112 / ENV II・III・IV | System / example | B。driver/API と sensor adapter を調査 |
+| F14 | RTL8822BU / rtw88 USB 修正 | kernel / firmware | B。patch/config/firmware の実体を確認 |
+| F15 | MIDI、動画、音声同期、カメラ UI | optional example | C。ライセンスと 128 MiB 機の負荷を確認 |
+| F16 | 遠隔更新・配布 SD image | Nerves/fwup | B。標準 A/B と署名・復旧に統合 |
+| F17 | PW-SH7 | model support | C。SH6 安定化後に独立 bundle として調査 |
+| F18 | PW-SH1 | model support | C。SH6 とは別の調査・検証対象 |
+
+### P9: baseline と差分台帳
+
+- [x] 比較対象の main/feature commit を記録し、feature branch のアプリ・資材差分を確認する。
+- [x] 両 snapshot とローカル参照のファイル単位の同一性を確認する。
+- [x] 現行 Nerves 2 firmware を A/B 両 slot に標準 upload して起動し、p4 保持、HOST/NCM 往復、各経路の SSH/IEx、Kiosk process/NIF 起動を確認する。
+- [x] 予備 SD と復旧 copy を用意し、意図的な app startup failure から StartupGuard/heart timeout、B への automatic fallback、p4 保持、A slot の修復まで確認する。
+- [x] 再生成可能な `key.wav` を checkout/firmware に含め、spare SD の B slot で WAV の存在と `Audio.key() == :ok` を確認する。
+- [x] cue-enabled B firmware で物理 key press と USB audio output の key tone を確認する。
+- [x] ユーザーが cue-enabled B firmware の Kiosk 表示/touch と USB audio output/headphone での key tone を確認する。
+- [x] 上段 6 navigation key (`1/15/104/109/110/111`) を個別に押し、期待どおり表示ページが切り替わることをユーザーが実機確認した。
+- [x] Wi-Fi/BT/BLE、追加キー、BU26154、PWM、RTC の試験表を作り、host/CI/build/target の結果を分けて記録する。未実施項目は明示する。
+- [x] 実機の機種、SD 情報、給電状態、実機 boot asset hash、firmware UUID、結果を記録する。SD の型番/個体 ID は未採取。
+
+P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimental-feature-baseline.md)。静的比較、Nerves 2 build、実機 A/B upload/fallback/修復、p4 保持、HOST/NCM 往復、Kiosk process/NIF、表示/touch、headphone の key tone、上段 6 navigation key の実機確認を記録した。Wi-Fi/BT/BLE、BU26154、PWM、RTC は test matrix に実施不能/未試験理由を記録する。P9 の完了条件は満たした。
+
+### P10〜P19: 提案段階
+
+| 段階 | 主対象 | 実施内容と完了条件 |
+|---|---|---|
+| P10 起動信頼性・boot bundle | F01/F02/F05 | 固定 kernel/U-Boot と各 patch の依存・目的・source を確定。生成 script で再現し、HOST/NCM、loader、one-shot state を維持する。baseline/対策版を同条件で比較し、電池/外部給電、A/B fallback、復旧経路を段階的に試験する。300 回は安定候補の目標であり、移植先の実績ではない。 |
+| P11 read-only・電源断耐性 | F02/F03/F04 | layout を保ち rootfs runtime write と p4 mount failure を調査。保存先・fsync・migration/rollback を定義し、mount failure、reset、物理電源断を区別して試験する。 |
+| P12 電池観測・接続回復 | F04/F06/F08/F14 | 読取系の校正、ログ上限、ネットワーク状態表示、VintageNet mode を設計。誤 PSK、dongle 不在、5V 抜差し、USB 再列挙、未同期時計を確認する。 |
+| P13 蓋・表示・浅い standby | F07/F11 | lid/key policy と input event を分離。電源操作、減光、消灯、復帰を状態機械で扱い、PWM/pinmux、電源別動作、USB/音声/network 回帰を確認する。 |
+| P14 USB 周辺機器・センサー | F12/F13 | CDC ACM と CP2112 の config/API を調査。再起動なしの抜差し、機器識別、sensor 値・単位・失敗表示を確認する。 |
+| P15 充電制御の安全性 | F09 | 電池仕様、温度、実電流、回路、異常時のハードウェア挙動を確認する。根拠が十分でなければ read-only 観測に留める。通常 firmware の有効化は別 ADR とする。 |
+| P16 STR と電池耐久 | F02/F04/F10/F11 | kernel fork と `strres` source、kernel/DTB/modules の整合を確認。alarm/manual wake、給電条件、USB/音声/network 復帰、電流と失敗率を測定する。 |
+| P17 Nerves 方式の遠隔更新 | F16 | NervesHub/NervesCloud と管理 HTTPS + fwup を比較。署名、鍵、対象 version、停電・容量不足・通信断・rollback を検証する。共有 p1 の更新は復旧設計ができるまで対象外。 |
+| P18 デモ拡充 | F15 | MIDI/動画等を選択導入。source、素材権利、依存、CPU/RAM/firmware 容量、低負荷時の応答を確認する。 |
+| P19 対応機種拡大 | F17/F18 | SH7/SH1 の snapshot、DTB、boot、機種差を個別に調査し、別機種の build/boot/recovery を実機検証する。 |
+
+実装順の提案は P9 → P10 → P11 → P17。P12/P14/P18 は baseline と kernel bundle の共通化後に並行できる。充電制御は安全性確認まで無効、STR は浅い standby と分ける。
+
+### 共通の移植・検証条件
+
+- `mix firmware` / `mix burn` / `mix upload`、Nerves.Runtime、VintageNet、NervesSSH、LovyanGFX を維持し、独自の release/SSH/network manager を併設しない。
+- 実験 bundle と安定 bundle を分ける。source revision、patch、toolchain、config、hash、license を記録する。
+- 予備 SD と復旧経路を用意する。共有 p1 の kernel/DTB は A/B rollback の対象外。
+- host test、System build、firmware build、実機結果を個別に記載し、未実施を成功扱いしない。
+- 充電・STR・bootloader の変更は安全性、安定性、復旧性をそれぞれ確認する。

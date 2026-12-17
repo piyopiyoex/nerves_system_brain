@@ -121,7 +121,6 @@ def write_wave(path, tracks):
 def effects(output):
     for name, time, notes in [
         ("touch", 0.12, [(0.0, 0.09, 74)]),
-        ("key", 0.09, [(0.0, 0.07, 81)]),
         ("startup", 0.8, [(0.0, 0.27, 67), (0.15, 0.28, 71), (0.3, 0.42, 74)]),
         ("time/beep_short", 0.15, [(0.0, 0.13, 69)]),
         ("time/chime_long", 2.0, [(0.0, 1.95, 81)]),
@@ -131,7 +130,14 @@ def effects(output):
             mix_note(tracks, start, duration, pitch, 0.20)
         write_wave(output / f"{name}.wav", tracks)
 
+    key_sound(output)
     fireworks(output / "fireworks")
+
+
+def key_sound(output):
+    tracks = blank_tracks(0.09)
+    mix_note(tracks, 0.0, 0.07, 81, 0.20)
+    write_wave(output / "key.wav", tracks)
 
 
 def fireworks(output):
@@ -206,17 +212,30 @@ def duet(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=SCRIPTS.parent / "priv" / "audio")
+    parser.add_argument(
+        "--key-only", action="store_true", help="Generate only the short Kiosk key sound."
+    )
     parser.add_argument("--dictionary", type=Path,
                         default=Path("/var/lib/mecab/dic/open-jtalk/naist-jdic"))
     parser.add_argument("--voice", type=Path, default=Path(
         "/usr/share/hts-voice/nitech-jp-atr503-m001/nitech_jp_atr503_m001.htsvoice"
     ))
     args = parser.parse_args()
+
+    output = args.output.resolve()
+    if args.key_only:
+        output.mkdir(parents=True, exist_ok=True)
+        key_sound(output)
+        print(f"Generated the Kiosk key sound in {output / 'key.wav'}")
+        return
+
     command = shutil.which("open_jtalk")
     if not command or not (args.dictionary / "sys.dic").is_file() or not args.voice.is_file():
         parser.error("Install Open JTalk, its NAIST dictionary, and the Nitech voice (see README).")
-    output = args.output.resolve()
-    if output.exists():
+    keep_existing_key = output.is_dir() and all(
+        child.name == "key.wav" for child in output.iterdir()
+    )
+    if output.exists() and not keep_existing_key:
         parser.error(f"{output} already exists. Use --output or move the existing pack first.")
 
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -228,7 +247,10 @@ def main():
         effects(pack)
         duet(pack / "papapa")
         shutil.copyfile(SCRIPTS.parent / "NOTICE.original-demos", pack / "NOTICE")
-        pack.rename(output)
+        if keep_existing_key:
+            shutil.copytree(pack, output, dirs_exist_ok=True)
+        else:
+            pack.rename(output)
 
     print(f"Generated the kiosk demo audio pack in {output}")
 

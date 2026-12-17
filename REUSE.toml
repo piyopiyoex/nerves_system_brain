@@ -163,6 +163,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# Project-generated keyboard cue, produced by gen_demo_audio.py --key-only.
+[[annotations]]
+path = ["examples/hello_kiosk/priv/audio/key.wav"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
 # Linux kernel patch series for the experimental PW-SH6 boot bundle.
 [[annotations]]
 path = ["boot/patches/*.patch"]
