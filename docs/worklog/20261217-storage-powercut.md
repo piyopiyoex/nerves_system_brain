@@ -40,9 +40,18 @@ A/B ext4 rootfs を read-only で起動し、p4 の既存データを保護す�
 - 同 firmware を A から B へ `mix upload` し fwup `Success!` を確認。B は `Valid (B)`、38 applications started、`firmware_slots() == %{active: "b", next: "b"}` で起動。A/B 両方の UUID は同一で、`nerves_fw_validated=1`。
 - B の `/proc/cmdline` は `root=/dev/mmcblk1p3 ro`。`/` は ext4 `ro`、p4 `/root` は ext4 `rw`、p4 state は `ready`、既存 sentinel は保持された。
 
+## 追加の実機確認（2026-12-17）
+
+- firmware UUID `d6529760-377b-5a7b-d83c-0062e574dd15` の `dev` image を標準 `mix upload --firmware` で送信した。local System artifact を選択しない初回は、toolchain artifact の GitHub 404 で停止しており、SH6 へは接続していない。`just local-env` で local Buildroot artifact を選ぶと upload が開始した。
+- `dev` image の upload は進捗 53% 付近で停滞し、`Success!` は出なかった。読み取り確認時は B/B、A の UUID 未設定で、p2 の disk counter に書込みは見えなかった。試行を停止した後も B の UUID、read-only rootfs、p4 `ready`、sentinel を確認した。
+- PTY を有効にした `dev` upload は 12% 付近で進捗が止まり、同様に `Success!` はなかった。試行中の読み取りでも B/B、fwup process 不在、p2 counter 0 を確認した。中断後 SSH が一時 refused になったが、B で復帰し p4 sentinel を保持していた。
+- `MIX_ENV=prod MIX_TARGET=brain mix firmware` は成功。image UUID `45c310a2-2f82-50f6-51ad-ec2848405c36`、SHA-256 `75aa84b58ae8fb1c8320c3f2b853c3280300a34ea1cb4b78eb6f34ec380f52b`、サイズ約33 MiB。`fwup -i ... -l` は `upgrade.a` / `upgrade.b` を含む。
+- `prod` image の標準 upload は進捗 28% 付近で停止し、SSH connection reset で終了した。`Success!` は得られず、upload 中の原因不明な再起動を確認。BootTrace の直近の application start は異なる `boot_id` と `previous_exit=unknown` を記録しており、reset 原因は特定できていない。物理電源断は行っていない。
+- 最後の読み取りでは active/next B/B、B UUID `8a5f2c1f-44be-5bb7-2ef0-3e9eda268098`、A UUID 未設定、`root=/dev/mmcblk1p3 ro`、p4 `ready`、sentinel `survives-ab-update`。`Battery.status()` は `on_5v: true`, `percent: 42` だが、5V の供給元は未確認。
+
 ## 未完了の確認
 
 - 途中候補 UUID `f20af490-11b9-572c-7241-02a93be28ab1` の予備 SD A への `mix upload` は、転送表示が約10%で停滞し、SSH の応答も断続的になったため中断した。中断前の読み取りでは active/next は B/B、A/B の UUID はともに `8a5f2c1f-44be-5bb7-2ef0-3e9eda268098`。
-- 最終候補 UUID `d6529760-377b-5a7b-d83c-0062e574dd15` の `mix upload` は約45%で SSH connection reset となり、fwup の `Success!` は得られなかった。再起動後の読み取りでは active/next は B/B、A の UUID は未設定、B は `8a5f2c1f-44be-5bb7-2ef0-3e9eda268098`、state は `ready`、`/root/persistence-test` は保持。boot log の直近2回は `previous_exit=unknown` だった。reset 原因は特定できず、A slot の更新は未完了として扱う。最終候補の実機起動確認は未完了。
+- 最終候補 `d652...` と `prod` candidate `45c310a2-2f82-50f6-51ad-ec2848405c36` の upload はいずれも未完了として扱う。A slot に不完全な書込みが残る可能性があるため、A 起動を試さず、成功表示・metadata 確認まで再度 upload する。
 - `StoragePowerCutTest` を明示開始して、予備 SD で物理電源断を30回行う。USB/5V を外すだけでは internal battery が残るため、全電源を切れる方法を確認してから実施する。各回は物理電源断と reboot/reset を区別して記録し、最終 record checksum、sequence、power-cut 数を照合する。
 - p4 mount failure の degraded boot は現在 target で意図的に破損を起こさず、host の decision tests と code review までを確認範囲とする。
