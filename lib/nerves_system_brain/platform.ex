@@ -103,10 +103,10 @@ defmodule NervesSystemBrain.Platform do
 
     File.cp_r!(Path.join(system_br_path, "scripts"), Path.join(dest, "scripts"))
 
-    local_scripts = Path.join(package.path, "scripts")
+    local_tools = Path.join(package.path, "tools")
 
-    if File.dir?(local_scripts) do
-      File.cp_r!(local_scripts, Path.join(dest, "scripts"))
+    if File.dir?(local_tools) do
+      File.cp_r!(local_tools, Path.join(dest, "scripts"))
     end
 
     local_rootfs_overlay = Path.join(package.path, "rootfs_overlay")
@@ -182,13 +182,13 @@ defmodule NervesSystemBrain.Platform do
   end
 
   defp overlay_brain_files!(package, archive_root) do
-    local_scripts = Path.join(package.path, "scripts")
+    local_tools = Path.join(package.path, "tools")
 
-    if File.dir?(local_scripts) do
-      local_scripts
+    if File.dir?(local_tools) do
+      local_tools
       |> File.ls!()
       |> Enum.each(fn entry ->
-        source = Path.join(local_scripts, entry)
+        source = Path.join(local_tools, entry)
         destination = Path.join([archive_root, "scripts", entry])
         File.rm_rf!(destination)
         copy_tree_or_file!(source, destination)

@@ -35,8 +35,8 @@ feature branch は main から 245 files changed、37,340 insertions、314 delet
 
 ## ホスト側の確認
 
-- `mise exec -- bash scripts/check.sh`: 成功。shell syntax、ShellCheck、tracked Markdown の相対リンク、DTS/DTB consistency、HOST/NCM DTB invariant を確認。
-- `mise exec -- bash scripts/check_fwup.sh`: 成功。一時 disk image で `complete` による slot A / HOST 初期化、NCM/HOST 切替、selector 維持、非ターゲットでの upgrade/runtime guard を確認。
+- `mise exec -- bash tools/check.sh`: 成功。shell syntax、ShellCheck、tracked Markdown の相対リンク、DTS/DTB consistency、HOST/NCM DTB invariant を確認。
+- `mise exec -- bash tools/check_fwup.sh`: 成功。一時 disk image で `complete` による slot A / HOST 初期化、NCM/HOST 切替、selector 維持、非ターゲットでの upgrade/runtime guard を確認。
 - 上記は host 側の検査であり、実機 A/B fallback、firmware build、画面・音・周辺機器の確認ではない。
 
 ## Nerves 2 sample の build
@@ -118,7 +118,7 @@ HOST 復帰後、同じ Nerves 2 firmware UUID `39561c41-5b41-51d1-2624-c2e1fac3
 #### キー音素材の追加と spare SD 確認
 
 - 既存 Kiosk は `Audio.key()` から `priv/audio/key.wav` を再生する設計だったが、checkout と firmware の両方で素材が欠落し、実機でも `:unavailable` を返していた。
-- `scripts/gen_demo_audio.py --key-only` を追加し、Open JTalk をインストールしていない環境でも短いキー音を再生成できるようにした。生成した `priv/audio/key.wav` は 48 kHz / 16-bit / stereo / 90 ms、SHA-256 `f66d77ffebd3595b4cb4e6140ec8c32334889b957c5bd4b8a53931553b2aa647`。この素材を通常 checkout と firmware に含め、他の生成音声は引き続き ignore する。
+- `examples/hello_kiosk/scripts/gen_demo_audio.py --key-only` を追加し、Open JTalk をインストールしていない環境でも短いキー音を再生成できるようにした。生成した `priv/audio/key.wav` は 48 kHz / 16-bit / stereo / 90 ms、SHA-256 `f66d77ffebd3595b4cb4e6140ec8c32334889b957c5bd4b8a53931553b2aa647`。この素材を通常 checkout と firmware に含め、他の生成音声は引き続き ignore する。
 - host logic suite は 19 件成功（1 doctest、18 tests、NIF skip）。Nerves 2 firmware build は成功し、release の `lib/hello_kiosk_brain-0.1.0/priv/audio/key.wav` に素材が含まれた。
 - 先行 upload は同じ IP に登録済みの別 SD host key で拒否された。既存 `~/.ssh/known_hosts` は変更せず、既知の spare SD fingerprint `SHA256:Da6nPReIT23lsGGIzLh8yPvEpcuk5YhQfRncSLfcYF4` を確認した一時 known-hosts file で標準 `mix upload` を再実行した。
 - 標準 `mix upload 192.168.10.112` が active A の spare SD の inactive B へ firmware UUID `bone-sign` (`10bf1268-5762-584b-f705-3051b0cb7f9e`) を転送した。B は `Valid (B)` として起動し、`firmware_slots()` は `%{active: "b", next: "b"}`、validation は `:validated`。p4 は既存状態を保持している。

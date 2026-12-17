@@ -194,7 +194,7 @@ PW-SH6 と `hello_kiosk` で次を確認した。
 - NervesSSH の ED25519 host key が A/B 往復後も同一で、`known_hosts` の削除を必要としなかった。
 - `ops.fw` 経由の `firmware_slots/0` / status が current / next slot を返した。
 - reboot を抑止した明示的な revert で A -> B を予約し、validate で A -> A に戻せた。
-- host-side `scripts/check_fwup.sh` で `complete`、USB mode task、`upgrade` guard を確認した。
+- host-side `tools/check_fwup.sh` で `complete`、USB mode task、`upgrade` guard を確認した。
 
 この確認は automatic rollback 導入前に行ったものである。意図的な upload 中断、NCM 接続中の remote upload、
 起動不能 firmware を使った manual recovery、runtime の `prevent-revert` / `factory-reset` は実施していない。

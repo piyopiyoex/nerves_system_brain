@@ -147,7 +147,7 @@ verify_asset zImage "$ZIMAGE_SHA256"
 verify_asset imx28-pwsh6.dtb "$HOST_DTB_SHA256"
 verify_asset imx28-pwsh6-peripheral.dtb "$NCM_DTB_SHA256"
 
-python3 -I "$SCRIPT_DIR/package_edsh6exe.py" "$uboot/u-boot.bin" \
+"$SCRIPT_DIR/package_edsh6exe.sh" "$uboot/u-boot.bin" \
     "$bundle/edsh6exe.bin" --size "$UBOOT_SLOT_SIZE"
 
 install -m 0644 "$bundle/edsh6exe.bin" "$stage/edsh6exe.bin"

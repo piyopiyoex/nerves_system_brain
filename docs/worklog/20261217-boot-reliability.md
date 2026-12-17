@@ -22,8 +22,8 @@
 
 ## host build の実施
 
-- `scripts/package_edsh6exe.py` を追加した。stock release の `release/u-boot.bin` を B000FF 形式へ再梱包し、release の `edsh6exe.bin` と `cmp` で完全一致した。両方 499,751 bytes、SHA-256 `d26b7b0c35457d386410505cfc707ecfc358ea7131e932aac67f8677da952244`。
-- `scripts/build_experimental_boot_assets.sh` は `early-wdog` / `reliable-boot` を別々の新規 output dir に build する。U-Boot source checksum、GCC 14.3.0 target triple、16 KiB environment、A/B one-shot に必要な `env import/export` と raw `mmc write` command を確認し、fixed buildbrain kernel/DTB と asset manifest を同梱する。2回目 build を容易にする `BRAIN_BOOT_ASSET_DIR` 入力と kernel/DTB hash 検証も追加した。
+- `tools/package_edsh6exe.sh` で stock release の `release/u-boot.bin` を B000FF 形式へ再梱包し、release の `edsh6exe.bin` と `cmp` で完全一致した。両方 499,751 bytes、SHA-256 `d26b7b0c35457d386410505cfc707ecfc358ea7131e932aac67f8677da952244`。
+- `tools/build_experimental_boot_assets.sh` は `early-wdog` / `reliable-boot` を別々の新規 output dir に build する。U-Boot source checksum、GCC 14.3.0 target triple、16 KiB environment、A/B one-shot に必要な `env import/export` と raw `mmc write` command を確認し、fixed buildbrain kernel/DTB と asset manifest を同梱する。2回目 build を容易にする `BRAIN_BOOT_ASSET_DIR` 入力と kernel/DTB hash 検証も追加した。
 - `reliable-boot` host build は成功し、`o/pwsh6-reliable-boot/` に bundle を生成した。実験 loader SHA-256 は `8b52742e06b933b8b92e9c76753f43f724854fc300c8150be2af882bc747b61e`。kernel/DTB は stock asset の hash と一致した。
 - asset directory と固定 source archive を明示して2回目の build を行い、`edsh6exe.bin` と `boot-manifest.txt` が最初の build と byte 単位で一致した。再 build 側は `o/pwsh6-reliable-boot-rebuild/`。
 - U-Boot 2021.07 の host build では `strncpy`、`fclose`、linker segment に関する既存 warning が出たが、fatal error はなく `u-boot.bin` と B000FF loader を生成した。
@@ -42,7 +42,7 @@
 
 ## build / app checks
 
-- `scripts/package_edsh6exe.py` の stock byte-compare、`shellcheck`、Python compile check は成功。
+- `tools/package_edsh6exe.sh` の stock byte-compare と `shellcheck` は成功。Python への依存は不要。
 - `mix format` と `MIX_TARGET=host LOVYANGFX_ELIXIR_SKIP_NATIVE=1 mix test` が成功し、21 tests (1 doctest) passed。
 - clean Nerves System build は `/tmp/nerves_systems/o/brain` で成功し、`images/rootfs.ext4` を生成した。
 - `BRAIN_KIOSK_UBOOT_WDOG=1` を付けた Nerves 2 firmware build が成功。UUID は `431c69c2-f81b-564e-9cca-210d26624c9e`、firmware SHA-256 は `0575d97ca198befe83087ba10e290f7756790175142ec59244123d36368ad5ca`。

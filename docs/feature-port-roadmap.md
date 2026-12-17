@@ -32,7 +32,7 @@ P0〜P8 は従来の移植記録を保持し、新しい実験成果の比較・
 
 - 予備 SD で既存 firmware を保存。`mix burn` は p4 を初期化するためバックアップする。
 - host: `cd examples/hello_kiosk && mix deps.get && mix format && mix test`。
-- root: `scripts/fetch_boot_assets.sh`、`scripts/check.sh`、`scripts/check_fwup.sh`、`mix brain.system.build`。
+- root: `tools/fetch_boot_assets.sh`、`tools/check.sh`、`tools/check_fwup.sh`、`mix brain.system.build`。
 - example: `MIX_TARGET=brain mix deps.get`、`MIX_TARGET=brain mix firmware`。
 - blank SD の `mix burn` → boot → SSH/IEx → Kiosk → USB mode → `mix upload` → rollback。
 - P1/P2 は機能ごとに結果を worklog へ記録。RAM 128 MiB 機で長時間のメモリ、描画、音声遅延も計測する。

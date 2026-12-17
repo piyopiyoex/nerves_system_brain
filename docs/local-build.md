@@ -138,7 +138,7 @@ GitHub Actions の `system-build` job は `$RUNNER_TEMP/nerves_systems/o/brain` 
 先に `just local-setup` と `just local-build` を完了してください。
 
 ```sh
-scripts/fetch_boot_assets.sh
+tools/fetch_boot_assets.sh
 MIX_TARGET=brain mix nerves.artifact.build nerves_system_brain
 ```
 

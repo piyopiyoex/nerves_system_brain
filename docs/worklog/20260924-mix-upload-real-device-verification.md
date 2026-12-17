@@ -149,8 +149,8 @@ example の `rel/vm.args.eex` では次を明示する。
 repository root で次を実行し、すべて成功した。
 
 ```sh
-./scripts/check.sh
-./scripts/check_fwup.sh
+./tools/check.sh
+./tools/check_fwup.sh
 git diff --check
 ```
 

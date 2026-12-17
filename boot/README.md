@@ -21,7 +21,7 @@ one-shot boot state に利用する。
 バイナリ自体は source repository に commit せず、次の script で取得する。
 
 ```sh
-scripts/fetch_boot_assets.sh
+tools/fetch_boot_assets.sh
 ```
 
 取得時には upstream archive の SHA-256 を検証してから展開し、管理している NCM 用 DTB も同じディレクトリに配置する。
@@ -54,8 +54,8 @@ System のローカルビルド後に、リポジトリのルートから次の�
 
 ```sh
 mix brain.system.build
-scripts/build_boot_assets.sh "$PWD/o/pwsh6-port-boot"
-BRAIN_BOOT_DIR="$PWD/o/pwsh6-port-boot" scripts/check_fwup.sh
+tools/build_boot_assets.sh "$PWD/o/pwsh6-port-boot"
+BRAIN_BOOT_DIR="$PWD/o/pwsh6-port-boot" tools/check_fwup.sh
 ```
 
 `BRAIN_BOOT_DIR` を生成先の絶対パスに設定して `examples/hello_kiosk` で `MIX_TARGET=brain mix firmware` を実行する。
@@ -80,7 +80,7 @@ A/B 更新で切り替わるのは rootfs で、両 slot が共有する kernel�
 
 ```sh
 CROSS_COMPILE="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" \
-  scripts/build_experimental_boot_assets.sh reliable-boot "$PWD/o/pwsh6-reliable-boot"
+  tools/build_experimental_boot_assets.sh reliable-boot "$PWD/o/pwsh6-reliable-boot"
 ```
 
 同じ Buildroot toolchain と source archive で再 build して hash を比べる場合は、既存 asset を指定する。
@@ -89,7 +89,7 @@ CROSS_COMPILE="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host/opt/ext-toolchain/bin/arm-bui
 BRAIN_UBOOT_ARCHIVE=/tmp/u-boot-brain-e8fc0d0.tar.gz \
 BRAIN_BOOT_ASSET_DIR="$PWD/.nerves/reusable-system-artifact/boot" \
 CROSS_COMPILE="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" \
-  scripts/build_experimental_boot_assets.sh reliable-boot "$PWD/o/pwsh6-reliable-boot-rebuild"
+  tools/build_experimental_boot_assets.sh reliable-boot "$PWD/o/pwsh6-reliable-boot-rebuild"
 ```
 
 実機確認は予備 SD だけで行い、現在の `edsh6exe.bin` を戻せる copy を保存する。early watchdog は 150 秒で SoC を
