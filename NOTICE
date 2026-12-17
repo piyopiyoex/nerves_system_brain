@@ -32,5 +32,10 @@ LICENSES/LicenseRef-Realtek-WiFi-Firmware.txt.
 Buildroot external-tree glue follows Buildroot's GPL-2.0-or-later terms.
 The Nerves system build foundation comes from the Nerves Project.
 
+The experimental U-Boot patches in boot/uboot-patches/ are derived from the
+PW-SH6 reliability work in kurokouji/hello_kiosk_brain at commits e3e2034 and
+949c03e, and from brain-hackers/u-boot-brain. They are licensed under
+GPL-2.0-or-later; patch headers retain their source commit metadata.
+
 File-level copyright and license information is recorded in REUSE.toml and
 the license texts in LICENSES/.

@@ -60,8 +60,8 @@ state environment を読めない場合、`uEnv.auto-a.txt` / `uEnv.auto-b.txt` 
 次を実行して成功した。
 
 ```sh
-./scripts/check.sh
-./scripts/check_fwup.sh
+./tools/check.sh
+./tools/check_fwup.sh
 mix format --check-formatted
 mix test
 mix brain.system.build

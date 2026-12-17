@@ -7,6 +7,56 @@ defmodule HelloKioskBrainTest do
     assert HelloKioskBrain.hello() == :world
   end
 
+  test "Kiosk key sound is a packaged 48 kHz stereo WAV" do
+    wav_path = Path.expand("../priv/audio/key.wav", __DIR__)
+    wav = File.read!(wav_path)
+
+    assert <<
+             "RIFF",
+             riff_size::little-32,
+             "WAVEfmt ",
+             16::little-32,
+             1::little-16,
+             2::little-16,
+             48_000::little-32,
+             192_000::little-32,
+             4::little-16,
+             16::little-16,
+             "data",
+             data_size::little-32,
+             pcm::binary
+           >> = wav
+
+    assert riff_size == byte_size(wav) - 8
+    assert data_size == byte_size(pcm)
+    assert rem(data_size, 4) == 0
+  end
+
+  test "BootLoop requires an explicit, bounded test config" do
+    assert :ok = HelloKioskBrain.BootLoop.validate_config("p10-base-30", 30, 5)
+    assert :ok = HelloKioskBrain.BootLoop.validate_config("p10-safe_100", 100, 60)
+    assert {:error, :run_id} = HelloKioskBrain.BootLoop.validate_config("../bad", 30, 5)
+    assert {:error, :count} = HelloKioskBrain.BootLoop.validate_config("p10", 101, 5)
+    assert {:error, :delay} = HelloKioskBrain.BootLoop.validate_config("p10", 30, 4)
+  end
+
+  test "host config never enables boot watchdog fault injection" do
+    host_config = Config.Reader.read!(Path.expand("../config/host.exs", __DIR__))
+    app_config = host_config[:hello_kiosk_brain]
+
+    target_config =
+      Config.Reader.read!(Path.expand("../config/target.exs", __DIR__),
+        env: :prod,
+        target: :brain
+      )
+      |> Keyword.fetch!(:hello_kiosk_brain)
+
+    assert app_config[:experimental_uboot_watchdog] == false
+    assert app_config[:experimental_pre_app_hang] == false
+    assert target_config[:experimental_uboot_watchdog] == false
+    assert target_config[:experimental_pre_app_hang] == false
+  end
+
   test "SSH password fallback keeps the PW-SH6 lightweight credentials" do
     assert HelloKioskBrain.SshAuth.check_password("user", "brain")
     assert HelloKioskBrain.SshAuth.check_password(~c"user", ~c"brain")

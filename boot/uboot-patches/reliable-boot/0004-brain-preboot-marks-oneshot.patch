@@ -1,0 +1,54 @@
+From 7f65111a3248e4ebc0787573022a4b8a20d8072f Mon Sep 17 00:00:00 2001
+From: owner <owner@localhost.localdomain>
+Date: Fri, 4 Dec 2026 13:32:06 +0900
+Subject: [PATCH] brain: preboot saves the previous mark and, with the one-shot
+ magic, marks each step (hang location test)
+
+---
+ include/configs/brain_mx28_common.h | 25 ++++++++++++++++++++++++-
+ 1 file changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/include/configs/brain_mx28_common.h b/include/configs/brain_mx28_common.h
+index 2a7cd134..1bcd3473 100644
+--- a/include/configs/brain_mx28_common.h
++++ b/include/configs/brain_mx28_common.h
+@@ -141,12 +141,35 @@
+ 			"bootz ${loadaddr} - ${fdt_addr}; " \
+ 		"fi; " \
+ 		"run printfail\0" \
+-	"preboot=" \
++	/* preboot: the previous boot's last mark (RTC PERSISTENT1) is saved to \
++	 * PERSISTENT3 first.  With the one-shot magic in PERSISTENT5 the steps \
++	 * are marked one by one (0x0B000210..250) to locate hangs. */ \
++	"preboot_std=" \
+ 		"for choice in emmc sd; do " /* Env in SD must have higher priority */ \
+ 			"if run select$choice; then " \
+ 				"run loadandimportenv; " \
+ 			"fi; " \
+ 		"done\0" \
++	"preboot_dbg=" \
++		"mw.l 0x800560B0 0; sleep 0.3; " \
++		"mw.l 0x80056070 0x0B000210; sleep 0.3; echo p1; " \
++		"if run selectemmc; then " \
++			"mw.l 0x80056070 0x0B000220; sleep 0.3; echo p2; " \
++			"run loadandimportenv; " \
++		"fi; " \
++		"mw.l 0x80056070 0x0B000230; sleep 0.3; echo p3; " \
++		"if run selectsd; then " \
++			"mw.l 0x80056070 0x0B000240; sleep 0.3; echo p4; " \
++			"run loadandimportenv; " \
++		"fi; " \
++		"mw.l 0x80056070 0x0B000250; sleep 0.3; echo p5\0" \
++	"preboot=" \
++		"cp.l 0x80056070 0x80056090 1; sleep 0.3; " \
++		"if itest.l *0x800560B0 == 0xC10C57D0; then " \
++			"run preboot_dbg; " \
++		"else " \
++			"run preboot_std; " \
++		"fi\0" \
+ 	"bootcmd=" \
+ 		"for choice in $bootorder; do " \
+ 			"if run select$choice; then " \
+-- 
+2.52.0
+

@@ -34,8 +34,7 @@ defmodule HelloKioskBrain.MixProject do
     [
       {:nerves, "~> 2.0.0-pre.14", runtime: false},
       {:elixir_make, "~> 0.9", runtime: false},
-      {:lovyangfx_elixir,
-       github: "piyopiyoex/lovyangfx_elixir", ref: "cc2ec000b16641284b844345327076f556da6593"},
+      {:lovyangfx_elixir, github: "piyopiyoex/lovyangfx_elixir", tag: "v0.2.0"},
       {:ring_logger, "~> 0.11"},
       {:toolshed, "~> 0.5"},
       {:nerves_runtime, "~> 0.13.9"},

@@ -1,0 +1,53 @@
+From 123bbd058e30e1d74c20c9d74abdeebf8a579239 Mon Sep 17 00:00:00 2001
+From: owner <owner@localhost.localdomain>
+Date: Fri, 4 Dec 2026 14:43:31 +0900
+Subject: [PATCH] brain: one-shot preboot without eMMC, selects the uEnv test
+ path (mmcbootx)
+
+---
+ include/configs/brain_mx28_common.h | 17 +++++------------
+ 1 file changed, 5 insertions(+), 12 deletions(-)
+
+diff --git a/include/configs/brain_mx28_common.h b/include/configs/brain_mx28_common.h
+index 1bcd3473..b5439907 100644
+--- a/include/configs/brain_mx28_common.h
++++ b/include/configs/brain_mx28_common.h
+@@ -143,30 +143,23 @@
+ 		"run printfail\0" \
+ 	/* preboot: the previous boot's last mark (RTC PERSISTENT1) is saved to \
+ 	 * PERSISTENT3 first.  With the one-shot magic in PERSISTENT5 the steps \
+-	 * are marked one by one (0x0B000210..250) to locate hangs. */ \
++	 * eMMC is not touched at all and the uEnv test path (mmcbootx) is chosen. */ \
+ 	"preboot_std=" \
+ 		"for choice in emmc sd; do " /* Env in SD must have higher priority */ \
+ 			"if run select$choice; then " \
+ 				"run loadandimportenv; " \
+ 			"fi; " \
+ 		"done\0" \
+-	"preboot_dbg=" \
+-		"mw.l 0x800560B0 0; sleep 0.3; " \
+-		"mw.l 0x80056070 0x0B000210; sleep 0.3; echo p1; " \
+-		"if run selectemmc; then " \
+-			"mw.l 0x80056070 0x0B000220; sleep 0.3; echo p2; " \
+-			"run loadandimportenv; " \
+-		"fi; " \
+-		"mw.l 0x80056070 0x0B000230; sleep 0.3; echo p3; " \
++	"preboot_x=" \
++		"mw.l 0x800560B0 0x0C000000; " \
+ 		"if run selectsd; then " \
+-			"mw.l 0x80056070 0x0B000240; sleep 0.3; echo p4; " \
+ 			"run loadandimportenv; " \
+ 		"fi; " \
+-		"mw.l 0x80056070 0x0B000250; sleep 0.3; echo p5\0" \
++		"setenv bootorder sd; setenv mb mmcbootx\0" \
+ 	"preboot=" \
+ 		"cp.l 0x80056070 0x80056090 1; sleep 0.3; " \
+ 		"if itest.l *0x800560B0 == 0xC10C57D0; then " \
+-			"run preboot_dbg; " \
++			"run preboot_x; " \
+ 		"else " \
+ 			"run preboot_std; " \
+ 		"fi\0" \
+-- 
+2.52.0
+

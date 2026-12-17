@@ -45,7 +45,7 @@ mix burn --device /dev/sdX --task usb_ncm
 - `docs/release-deployment.md`
 
 USB mode の current documentation は `docs/usb-mode.md` に置く。
-`scripts/rel2fw.sh` は legacy deployment helper ではなく、ext4 rootfs を使う現在の Nerves firmware
+`tools/rel2fw.sh`（artifact では `scripts/rel2fw.sh`）は legacy deployment helper ではなく、ext4 rootfs を使う現在の Nerves firmware
 生成経路を成立させる System 固有 adapter なので維持する。
 
 ADR 0007 の legacy/recovery SD script を残す判断、および ADR 0009 の

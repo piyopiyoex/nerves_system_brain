@@ -25,7 +25,7 @@
 ## 確認結果
 
 - Nerves 2.0.0-pre.14 の compatibility layer は、旧 `nerves_package` metadata から NervesV1System / Toolchain build actions を作る。
-- この System の firmware script は Buildroot output だけでなく `scripts/`、`boot/`、`rootfs_overlay/` も参照するため、
+- この System の firmware script は Buildroot output だけでなく `tools/`、`boot/`、`rootfs_overlay/` も参照するため、
   `NervesSystemBrain.Platform` の既存 staging 処理を Nerves 2 の環境 override から使う。
 - Nerves 2.0.0-pre.14 の公式 Mix lock と custom system build guide を参照した。
 - `just local-env` が既存の `/home/mnishiguchi/nerves_systems/o/brain` を使ってローカル artifact と

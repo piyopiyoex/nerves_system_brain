@@ -65,7 +65,7 @@ for option in SND_SOC_MXS_BU26154 BT BT_BREDR BT_LE BT_HCIBTUSB BT_HCIBTUSB_RTL 
 done
 "${kernel_make[@]}" -j "${BRAIN_KERNEL_JOBS:-$(nproc)}" zImage imx28-pwsh6.dtb
 
-"$REPO_ROOT/scripts/fetch_boot_assets.sh" "$work/release"
+"$REPO_ROOT/tools/fetch_boot_assets.sh" "$work/release"
 bundle=$work/bundle
 mkdir "$bundle"
 install -m 0644 "$work/release/edsh6exe.bin" "$src/arch/arm/boot/zImage" \

@@ -196,7 +196,7 @@ Brain 固有の `rel2fw.sh` も application 側で生成した overlay だけを
 
 - `NervesSystemBrain.Platform` で package-level の `rootfs_overlay/` を
   `.nerves/reusable-system-artifact` にコピーする。
-- `scripts/rel2fw.sh` で application overlay より前に `$NERVES_SYSTEM/rootfs_overlay` を追加し、
+- `tools/rel2fw.sh` で application overlay より前に `$NERVES_SYSTEM/rootfs_overlay` を追加し、
   System が所有する boot / network script を application より下の層に保つ。
 
 rebase 後の firmware は正常に再ビルドできた。
@@ -597,7 +597,7 @@ developer が full Buildroot output tree を local に持つ必要がなくな�
 storage layout を変えずに最初の firmware generation step が成立することは確認できた。
 
 - `fwup.conf` は既存の FAT p1 + Linux p2 layout を表現する。
-- `scripts/rel2fw.sh` は Nerves firmware task interface を保ちながら、stock squashfs merge の代わりに
+- `tools/rel2fw.sh`（artifact では `scripts/rel2fw.sh`）は Nerves firmware task interface を保ちながら、stock squashfs merge の代わりに
   `rootfs.tar`、target release、generated rootfs overlay から ext4 image を作る。
 - `complete` task は p2 を書き込み、同じ partition offset を維持する。この時点では p1 に
   brain-hackers boot file が既にあることを前提としており、blank SD を一から作る既存 base-image workflow の
@@ -646,7 +646,7 @@ storage layout を変えずに最初の firmware generation step が成立する
 | `zImage` | `linux-2026-03-25-024518.zip` | `da7a8f87c6daf982085c2f7042d874654645a28a6318558d3c6ea0e6a2851f69` |
 | `imx28-pwsh6.dtb` | `linux-2026-03-25-024518.zip` | 同上 |
 
-`scripts/fetch_boot_assets.sh` でこれらを検証して展開する。`fwup.conf` は p1 を FAT32 で format し、label を
+`tools/fetch_boot_assets.sh` でこれらを検証して展開する。`fwup.conf` は p1 を FAT32 で format し、label を
 `boot` に設定して3ファイルを書き込み、p2 に生成済み ext4 release image を書くようにした。
 complete firmware を raw image に展開して physical media を使わず確認した。
 

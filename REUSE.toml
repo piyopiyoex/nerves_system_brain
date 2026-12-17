@@ -94,9 +94,11 @@ path = [
   "lib/nerves_system_brain/platform.ex",
   "rootfs_overlay/usr/bin/*",
   "post-build.sh",
-  "scripts/*.exs",
-  "scripts/*.sh",
-  "scripts/build_boot_assets.sh",
+  "tools/*.exs",
+  "tools/*.sh",
+  "tools/build_boot_assets.sh",
+  "tools/build_experimental_boot_assets.sh",
+  "tools/package_edsh6exe.sh",
   "sd/*.sh",
   "sd/lib/*.sh",
   "toolchain/lib/*.ex"
@@ -163,12 +165,26 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# Project-generated keyboard cue, produced by gen_demo_audio.py --key-only.
+[[annotations]]
+path = ["examples/hello_kiosk/priv/audio/key.wav"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
 # Linux kernel patch series for the experimental PW-SH6 boot bundle.
 [[annotations]]
 path = ["boot/patches/*.patch"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["brain-hackers/linux-brain contributors", "PW-SH6 kernel patch authors (see patch headers)"]
 SPDX-License-Identifier = "GPL-2.0-only"
+
+# Experimental U-Boot patch series derived from the SH6 reliability work.
+[[annotations]]
+path = ["boot/uboot-patches/**/*.patch", "boot/uboot-patches/*.patch"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2026 kurokouji", "U-Boot patch authors (see patch headers)"]
+SPDX-License-Identifier = "GPL-2.0-or-later"
 
 # Firmware files copied from linux-firmware for the supported USB adapters.
 [[annotations]]

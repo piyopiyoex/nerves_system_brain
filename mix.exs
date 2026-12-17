@@ -102,7 +102,7 @@ defmodule NervesSystemBrain.MixProject do
       "fwup_include",
       "lib",
       "rootfs_overlay",
-      "scripts",
+      "tools",
       "src/brain_rtc.c",
       "toolchain",
       "busybox.fragment",

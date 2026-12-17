@@ -93,7 +93,7 @@ KIOSK の「リブート実行」は helper 成功後に reboot を行うだけ�
 特に `update_erlinit.sh` は `enable_ethernet_gadget` を単独の `--pre-run-exec` として追加する旧方式であり、
 `prepare_brain_hardware` に集約した現在の起動経路とは両立しない。
 
-また `scripts/check.sh` では、NCM DTB が HOST DTB から USB0 の `dr_mode` だけを変更した派生であることを
+また `tools/check.sh` では、NCM DTB が HOST DTB から USB0 の `dr_mode` だけを変更した派生であることを
 host-only check として検査する。
 
 ## 期待する確認
@@ -121,13 +121,13 @@ mix deps.get
 mix firmware
 
 cd ../..
-./scripts/check.sh
+./tools/check.sh
 
 cd examples/hello_kiosk
 mix burn
 ```
 
-`./scripts/check.sh` は shell syntax、ShellCheck、Markdown relative links、DTS / DTB consistency、
+`./tools/check.sh` は shell syntax、ShellCheck、Markdown relative links、DTS / DTB consistency、
 HOST / NCM DTB invariant を含めてすべて成功した。
 
 ### integration test 中に見つかった `sync` dependency

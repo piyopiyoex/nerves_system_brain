@@ -43,7 +43,7 @@ Erlang / Elixir のバージョンは `.tool-versions` で固定している。m
 eval "$(just local-env)"
 
 mix deps.get
-python3 scripts/gen_demo_audio.py  # 音声を使う場合は初回に実行
+python3 scripts/gen_demo_audio.py --key-only  # キー操作音を再生成するとき
 mix firmware
 mix burn
 ```
@@ -57,15 +57,16 @@ sudo apt install open-jtalk open-jtalk-mecab-naist-jdic hts-voice-nitech-jp-atr5
 python3 scripts/gen_demo_audio.py
 ```
 
-生成先は `priv/audio/`。日本語の文字・時刻読み上げ、時報、操作音、花火、モーツァルトの抜粋をもとにした合成二重唱を生成する。
+キー操作音 `priv/audio/key.wav` は checkout に含まれ、通常の firmware build に取り込まれる。再生成する場合は `python3 scripts/gen_demo_audio.py --key-only` を実行する。
+完全な音声 pack を生成する場合は `python3 scripts/gen_demo_audio.py` を実行する。生成先は `priv/audio/`。日本語の文字・時刻読み上げ、時報、操作音、花火、モーツァルトの抜粋をもとにした合成二重唱を生成する。
 二重唱は左右の旋律と伴奏を合成し、字幕と口の動きを合わせるタイムラインも同時に作る。
 別の場所にある音声モデルや辞書は `--voice` と `--dictionary` で指定できる。既存の音源を保持して試す場合は `--output` で別の生成先を選ぶ。
 世界地図と星表は checkout に含まれる。譜面と音声モデルの出典・利用条件は [NOTICE.original-demos](NOTICE.original-demos) を参照。生成した音源にもこのクレジットが入る。
 固定 kernel の実機で音を聴くには USB オーディオを接続する。
 
-LovyanGFX は `lovyangfx_elixir` 側で、実機検証済み構成に合わせて `1.2.29` に固定している。
-`1.2.30` では v1 実装の source layout が変更され、従来の `Panel_Device.cpp` を直接ビルドする構成とは
-互換性がないため、firmware build 時に upstream の最新 `master` は追従しない。
+`lovyangfx_elixir` は upstream の公開 tag `v0.2.0` に固定している。この tag は LovyanGFX `1.3.1` を使い、
+Nerves 2 の firmware build と PW-SH6 上での NIF load、framebuffer 情報の取得を確認した。
+画面の見た目や長時間動作は別途実機確認する。
 
 `NervesSSH` は Nerves の application ordering で KIOSK application より先に起動する。firmware build 時に
 `~/.ssh/id_{rsa,ecdsa,ed25519}.pub` が見つかれば authorized key として取り込む。
@@ -106,6 +107,19 @@ mix upload nerves.local
 Erlang heart の再起動後に旧 slot へ戻る。
 fresh `mix burn` は p4 も再初期化する。kernel / DTB / boot loader を変更した場合は `mix burn` を使用する。詳細は
 [`docs/mix-upload.md`](../../docs/mix-upload.md) を参照する。
+
+実験用 U-Boot の早期 watchdog を使う firmware は、build 時に `BRAIN_KIOSK_UBOOT_WDOG=1` を明示する。
+これは example 起動時に RTC watchdog を解除し、`HW_POWER_RESET` register の値と boot mark を記録する設定で、既定は無効。この値を reset 原因の status として解釈しない。
+bootloader と firmware の組み合わせ、予備 SD への配置、復旧条件は [boot bundle 手順](../../boot/README.md#実験用-u-boot-bundle) を参照する。
+
+再起動耐久試験は IEx から `HelloKioskBrain.BootLoop.start_test("p10-base-30", 30, 5)` のように明示して開始する。
+回数は最大100、間隔は5〜60秒で、外部給電が外れると停止する。`HelloKioskBrain.BootLoop.stop_test()` で停止し、結果は
+`/root/bootloop-<run_id>.csv` に残る。Battery API が `on_5v: true` を返さない場合は開始・継続できない。
+これは software reboot の試験で、物理電源断の検証にはならない。
+
+U-Boot watchdog の fallback を実機で確認するときだけ、`BRAIN_KIOSK_TEST_PRE_APP_HANG=1` を設定して fault-injection
+firmware を作る。この option は `BootTrace` より前に application startup を止め、150 秒 watchdog と旧 slot への復帰を
+試すためのもの。実験用 U-Boot、復元できる予備 SD、validated な旧 slot、外部給電を確認してから使い、通常 firmware では有効にしない。
 
 この example app は同じ repository の `nerves_system_brain` を local path dependency として参照する。
 System / toolchain package の公開後は version dependency へ置き換え、通常の Nerves application と同じ

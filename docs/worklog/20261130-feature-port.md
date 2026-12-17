@@ -54,7 +54,7 @@ Wi-Fi の password 一覧は空文字で返し、設定エラーの生データ�
 - 移植元の比較基準は `hello_kiosk_brain` の `4a28d18`。VintageNet は設定値が同じ場合に保存を省略するため、適用と接続確認の後に VintageNet の永続化 backend へ正規化済みの設定を保存する。アプリ内の設定変更を直列化し、確認や保存に失敗した場合は以前の設定を再適用する。
 - メモは最大 128 KiB。最後のレコードが途中で途切れた場合は次回の保存で修復する。起動トレースは `/data/hello_kiosk/boot.log` に保存し、64 KiB で 1 世代ローテーションする。
 - 固定 release の Linux は `a9f534c7f53e7ee6bb2cb3581fd471cc964f1601`。Bootlin ARMv5 GCC 14.3.0 で、キーボード 2 本、BU26154 3 本、PWM 1 本の patch を適用した bundle を作成した。HOST と NCM の展開後の差分は USB0 の `dr_mode` のみ。手順は [boot assets](../../boot/README.md)。
-- Elixir 1.20.2 / OTP 29.0.5 で host の 10 件、`scripts/check.sh`、既定・実験用 bundle での `scripts/check_fwup.sh` が通過。ローカル System と両方の Brain firmware をビルドした。fwup テストではディスクファイルへの書き込みと HOST/NCM の切り替えを確認した。
+- Elixir 1.20.2 / OTP 29.0.5 で host の 10 件、`tools/check.sh`、既定・実験用 bundle での `tools/check_fwup.sh` が通過。ローカル System と両方の Brain firmware をビルドした。fwup テストではディスクファイルへの書き込みと HOST/NCM の切り替えを確認した。
 - 実機の旧 firmware で Ethernet SSH/IEx、slot A 起動、p4 の `/root` mount、USB Audio の列挙を確認。slot B と FAT p1 のバックアップは展開サイズと gzip の検査を通過。更新開始時は Ethernet で到達できず、`mix upload` は転送前に終了した。新しいアプリと kernel の起動、実機の A/B 往復、画面、音声、周辺機器の検証は未完了。
 - 充電・スタンバイ・RTC 書込は安全性の確認、遠隔更新は配備先と認証・署名の設計が残る。音声素材を公開する場合は素材ごとに再配布条件を確認する。
 

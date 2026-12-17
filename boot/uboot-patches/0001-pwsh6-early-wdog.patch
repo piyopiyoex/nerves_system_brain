@@ -1,0 +1,61 @@
+From d090a8da53fc6fdda1dcacdd129be117ee5bae8c Mon Sep 17 00:00:00 2001
+From: owner <owner@localhost.localdomain>
+Date: Fri, 4 Dec 2026 07:50:09 +0900
+Subject: [PATCH] pwsh6: arm 150 s RTC watchdog at the start of
+ board_early_init_f (auto-recover preboot hangs)
+
+---
+ board/sharp/pwsh6/pwsh6.c | 32 ++++++++++++++++++++++++++++++++
+ 1 file changed, 32 insertions(+)
+
+diff --git a/board/sharp/pwsh6/pwsh6.c b/board/sharp/pwsh6/pwsh6.c
+index f8d3f04c..10ff1c01 100644
+--- a/board/sharp/pwsh6/pwsh6.c
++++ b/board/sharp/pwsh6/pwsh6.c
+@@ -30,11 +30,43 @@
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
++/*
++ * Early RTC watchdog: arm a 150 s hardware watchdog as the very first thing
++ * U-Boot proper does, so a hang anywhere later (logo, preboot, bootcmd, bootz)
++ * ends in a chip reset.  The Linux app (BootLog) disarms it after boot.
++ * Registers need the 32 kHz domain to sync, so poll STAT.STALE_REGS.
++ */
++#define BRAIN_RTC_BASE		0x80056000
++#define BRAIN_RTC_CTRL_SET	(BRAIN_RTC_BASE + 0x04)
++#define BRAIN_RTC_STAT		(BRAIN_RTC_BASE + 0x10)
++#define BRAIN_RTC_WATCHDOG	(BRAIN_RTC_BASE + 0x50)
++#define BRAIN_WDOG_MS		150000
++#define BRAIN_WDOGEN		0x10
++
++static void brain_rtc_sync(void)
++{
++	int n = 5000000;
++
++	while ((readl(BRAIN_RTC_STAT) & 0x00ff0000) && n--)
++		;
++}
++
++static void brain_wdog_arm(void)
++{
++	writel(BRAIN_WDOG_MS, BRAIN_RTC_WATCHDOG);
++	brain_rtc_sync();
++	writel(BRAIN_WDOGEN, BRAIN_RTC_CTRL_SET);
++	brain_rtc_sync();
++}
++
++
+ /*
+  * Functions
+  */
+ int board_early_init_f(void)
+ {
++	brain_wdog_arm();
++
+ 	/* IO0 clock at 480MHz */
+ 	mxs_set_ioclk(MXC_IOCLK0, 480000);
+ 	/* IO1 clock at 480MHz */
+-- 
+2.52.0
+

@@ -1,0 +1,82 @@
+From e00ed9b6d1c1e2092e09288b47260789c0309d20 Mon Sep 17 00:00:00 2001
+From: owner <owner@localhost.localdomain>
+Date: Fri, 4 Dec 2026 15:10:47 +0900
+Subject: [PATCH] sharp: one-shot graceful LCDIF DMA stop before Linux (freeze,
+ wait frame, reset) with RTC marks
+
+---
+ board/sharp/common/dma.c | 54 ++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 54 insertions(+)
+
+diff --git a/board/sharp/common/dma.c b/board/sharp/common/dma.c
+index 93804e1d..e6fe4b22 100644
+--- a/board/sharp/common/dma.c
++++ b/board/sharp/common/dma.c
+@@ -1,10 +1,64 @@
+ #include <common.h>
+ #include <bootm.h>
++#include <asm/io.h>
+ #include <asm/mach-imx/dma.h>
++#include <asm/mach-imx/regs-apbh.h>
++#include <asm/mach-imx/regs-lcdif.h>
++#include <asm/arch/imx-regs.h>
+ #include <asm/arch/sys_proto.h>
+ 
++/*
++ * Test path (one-shot): taken only when RTC PERSISTENT5 holds 0x0Cxxxxxx,
++ * i.e. the boot was started with the one-shot magic (see preboot_x).
++ * Instead of gating the clock of the LCDIF DMA channel while its circular
++ * PIO chain may be in the middle of a command, the channel is frozen first,
++ * the running LCDIF frame is allowed to finish, and the channel is reset.
++ * Marks in RTC PERSISTENT1 (0x0B000042..48) record how far we got.
++ */
++#define BRAIN_RTC_STAT	0x80056010
++#define BRAIN_RTC_P1	0x80056070
++#define BRAIN_RTC_P5	0x800560b0
++
++static void brain_mark(u32 v)
++{
++	int n = 5000000;
++
++	writel(v, BRAIN_RTC_P1);
++	while ((readl(BRAIN_RTC_STAT) & 0x0000ff00) && n--)
++		;
++}
++
+ void board_quiesce_devices(void) {
++	struct mxs_apbh_regs *apbh = (struct mxs_apbh_regs *)MXS_APBH_BASE;
++	struct mxs_lcdif_regs *lcdif = (struct mxs_lcdif_regs *)MXS_LCDIF_BASE;
++	const u32 ch = MXS_DMA_CHANNEL_AHB_APBH_LCDIF;
++	int graceful = (readl(BRAIN_RTC_P5) & 0xff000000) == 0x0c000000;
++	int n;
++
++	if (graceful) {
++		brain_mark(0x0B000042);
++		/* 1. keep the channel from starting another command */
++		writel(1 << (ch + APBH_CHANNEL_CTRL_FREEZE_CHANNEL_OFFSET),
++		       &apbh->hw_apbh_channel_ctrl_set);
++		/* 2. let the frame that is being sent finish (<= 200 ms) */
++		mxs_wait_mask_clr(&lcdif->hw_lcdif_ctrl_reg, LCDIF_CTRL_RUN,
++				  200000);
++		brain_mark(0x0B000044);
++		/* 3. reset the channel state machine, wait for self-clear */
++		writel(1 << (ch + APBH_CHANNEL_CTRL_RESET_CHANNEL_OFFSET),
++		       &apbh->hw_apbh_channel_ctrl_set);
++		n = 100000;
++		while ((readl(&apbh->hw_apbh_channel_ctrl) &
++			(1 << (ch + APBH_CHANNEL_CTRL_RESET_CHANNEL_OFFSET))) &&
++		       n--)
++			;
++		brain_mark(0x0B000046);
++	}
++
+ 	mxs_dma_disable(MXS_DMA_CHANNEL_AHB_APBH_LCDIF);
+ 	mxs_dma_release(MXS_DMA_CHANNEL_AHB_APBH_LCDIF);
+ 	lcdif_power_down();
++
++	if (graceful)
++		brain_mark(0x0B000048);
+ }
+-- 
+2.52.0
+

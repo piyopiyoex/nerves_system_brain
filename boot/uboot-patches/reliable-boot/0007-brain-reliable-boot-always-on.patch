@@ -1,0 +1,91 @@
+From 2e7c5d8b4c171913170fdfad8271f71f4aa1080b Mon Sep 17 00:00:00 2001
+From: owner <owner@localhost.localdomain>
+Date: Fri, 4 Dec 2026 22:42:43 +0900
+Subject: [PATCH] brain: always boot from SD without touching eMMC; sharp:
+ always stop the LCDIF DMA gracefully before Linux
+
+---
+ board/sharp/common/dma.c            | 10 ++++------
+ include/configs/brain_mx28_common.h | 24 +++++-------------------
+ 2 files changed, 9 insertions(+), 25 deletions(-)
+
+diff --git a/board/sharp/common/dma.c b/board/sharp/common/dma.c
+index e6fe4b22..fc7eb0ff 100644
+--- a/board/sharp/common/dma.c
++++ b/board/sharp/common/dma.c
+@@ -8,16 +8,14 @@
+ #include <asm/arch/sys_proto.h>
+ 
+ /*
+- * Test path (one-shot): taken only when RTC PERSISTENT5 holds 0x0Cxxxxxx,
+- * i.e. the boot was started with the one-shot magic (see preboot_x).
+  * Instead of gating the clock of the LCDIF DMA channel while its circular
+- * PIO chain may be in the middle of a command, the channel is frozen first,
+- * the running LCDIF frame is allowed to finish, and the channel is reset.
++ * PIO chain may be in the middle of a command (seen to hang about 1 boot in
++ * 10 on PW-SH6), the channel is frozen first, the running LCDIF frame is
++ * allowed to finish, and the channel is reset.
+  * Marks in RTC PERSISTENT1 (0x0B000042..48) record how far we got.
+  */
+ #define BRAIN_RTC_STAT	0x80056010
+ #define BRAIN_RTC_P1	0x80056070
+-#define BRAIN_RTC_P5	0x800560b0
+ 
+ static void brain_mark(u32 v)
+ {
+@@ -32,7 +30,7 @@ void board_quiesce_devices(void) {
+ 	struct mxs_apbh_regs *apbh = (struct mxs_apbh_regs *)MXS_APBH_BASE;
+ 	struct mxs_lcdif_regs *lcdif = (struct mxs_lcdif_regs *)MXS_LCDIF_BASE;
+ 	const u32 ch = MXS_DMA_CHANNEL_AHB_APBH_LCDIF;
+-	int graceful = (readl(BRAIN_RTC_P5) & 0xff000000) == 0x0c000000;
++	const int graceful = 1;
+ 	int n;
+ 
+ 	if (graceful) {
+diff --git a/include/configs/brain_mx28_common.h b/include/configs/brain_mx28_common.h
+index b5439907..12e2aa02 100644
+--- a/include/configs/brain_mx28_common.h
++++ b/include/configs/brain_mx28_common.h
+@@ -62,7 +62,7 @@
+ 	"image=zImage\0" \
+ 	"console_mainline=ttyAMA0\0" \
+ 	"bootargs_custom=fbcon=font:ProFont6x11\0" \
+-	"bootorder=emmc sd\0" \
++	"bootorder=sd\0" \
+ 	"fdt_file=" CONFIG_DEFAULT_FDT_FILE "\0" \
+ 	"fdt_addr=0x41000000\0" \
+ 	"verbose=no\0" \
+@@ -142,26 +142,12 @@
+ 		"fi; " \
+ 		"run printfail\0" \
+ 	/* preboot: the previous boot's last mark (RTC PERSISTENT1) is saved to \
+-	 * PERSISTENT3 first.  With the one-shot magic in PERSISTENT5 the steps \
+-	 * eMMC is not touched at all and the uEnv test path (mmcbootx) is chosen. */ \
+-	"preboot_std=" \
+-		"for choice in emmc sd; do " /* Env in SD must have higher priority */ \
+-			"if run select$choice; then " \
+-				"run loadandimportenv; " \
+-			"fi; " \
+-		"done\0" \
+-	"preboot_x=" \
+-		"mw.l 0x800560B0 0x0C000000; " \
+-		"if run selectsd; then " \
+-			"run loadandimportenv; " \
+-		"fi; " \
+-		"setenv bootorder sd; setenv mb mmcbootx\0" \
++	 * PERSISTENT3 first.  eMMC is never touched: its init (mmc dev 0) was \
++	 * found to hang on PW-SH6, and Nerves boots from SD only. */ \
+ 	"preboot=" \
+ 		"cp.l 0x80056070 0x80056090 1; sleep 0.3; " \
+-		"if itest.l *0x800560B0 == 0xC10C57D0; then " \
+-			"run preboot_x; " \
+-		"else " \
+-			"run preboot_std; " \
++		"if run selectsd; then " \
++			"run loadandimportenv; " \
+ 		"fi\0" \
+ 	"bootcmd=" \
+ 		"for choice in $bootorder; do " \
+-- 
+2.52.0
+

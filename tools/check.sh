@@ -63,7 +63,7 @@ printf '==> shellcheck\n'
 shellcheck --severity=warning -x "${shell_files[@]}"
 
 printf '==> Markdown relative links\n'
-elixir scripts/check_markdown_links.exs
+elixir tools/check_markdown_links.exs
 
 printf '==> DTS / DTB consistency\n'
 tmp_dir=$(mktemp -d)
@@ -88,7 +88,7 @@ printf '==> HOST / NCM DTB invariant\n'
 if [ ! -s boot/imx28-pwsh6.dtb ]; then
     printf '%s\n' \
         'error: boot/imx28-pwsh6.dtb is missing' \
-        'run scripts/fetch_boot_assets.sh first' >&2
+        'run tools/fetch_boot_assets.sh first' >&2
     exit 1
 fi
 
