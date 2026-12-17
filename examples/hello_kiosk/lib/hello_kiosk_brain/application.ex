@@ -6,8 +6,14 @@ defmodule HelloKioskBrain.Application do
   def start(_type, _args) do
     children =
       if Application.get_env(:hello_kiosk_brain, :target) == :brain do
-        HelloKioskBrain.Data.migrate()
+        # Explicit fault injection for checking U-Boot watchdog and A/B fallback.
+        # It must run before BootTrace so the early watchdog remains armed.
+        if Application.get_env(:hello_kiosk_brain, :experimental_pre_app_hang, false) do
+          Process.sleep(:infinity)
+        end
+
         HelloKioskBrain.BootTrace.record_boot()
+        HelloKioskBrain.Data.migrate()
 
         [
           HelloKioskBrain.Battery,
@@ -19,7 +25,8 @@ defmodule HelloKioskBrain.Application do
           HelloKioskBrain.TimeSignal,
           HelloKioskBrain.WifiConfig,
           HelloKioskBrain.CameraMonitor,
-          HelloKioskBrain.KioskLauncher
+          HelloKioskBrain.KioskLauncher,
+          HelloKioskBrain.BootLoop
         ]
       else
         []

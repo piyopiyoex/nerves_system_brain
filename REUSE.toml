@@ -97,6 +97,8 @@ path = [
   "scripts/*.exs",
   "scripts/*.sh",
   "scripts/build_boot_assets.sh",
+  "scripts/build_experimental_boot_assets.sh",
+  "scripts/package_edsh6exe.py",
   "sd/*.sh",
   "sd/lib/*.sh",
   "toolchain/lib/*.ex"
@@ -176,6 +178,13 @@ path = ["boot/patches/*.patch"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["brain-hackers/linux-brain contributors", "PW-SH6 kernel patch authors (see patch headers)"]
 SPDX-License-Identifier = "GPL-2.0-only"
+
+# Experimental U-Boot patch series derived from the SH6 reliability work.
+[[annotations]]
+path = ["boot/uboot-patches/**/*.patch", "boot/uboot-patches/*.patch"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2026 kurokouji", "U-Boot patch authors (see patch headers)"]
+SPDX-License-Identifier = "GPL-2.0-or-later"
 
 # Firmware files copied from linux-firmware for the supported USB adapters.
 [[annotations]]

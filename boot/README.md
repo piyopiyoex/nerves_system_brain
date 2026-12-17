@@ -64,6 +64,39 @@ RTC への手動保存と NTP 同期も試す場合は `BRAIN_KIOSK_RTC=1` を�
 焼き込み先には予備 SD を使用する。本番 SD に戻すことで kernel、DTB、ユーザーデータをまとめて復旧できる。
 A/B 更新で切り替わるのは rootfs で、両 slot が共有する kernel・DTB は別 SD から起動して確認する。
 
+## 実験用 U-Boot bundle
+
+安定版 `edsh6exe.bin` は buildbrain release の固定 asset のまま保つ。早期 RTC watchdog と、eMMC を boot order
+から外して LCDIF DMA を穏やかに停止する実験版は、別の出力先にだけ生成する。
+
+- source: `brain-hackers/u-boot-brain` `e8fc0d0cf39d9cd06245ef1777d1cf54258e5cb6`
+- source archive SHA-256: `f54d7aba5db1d1a41b4c607643f302e9f902699129f68b02c9048d31f036ce46`
+- variants: `early-wdog` は早期 watchdog のみ、`reliable-boot` は早期 watchdog と eMMC/DMA 対策の patch series
+- output: packed loader、raw `u-boot.bin`、U-Boot defconfig / resolved config、固定 buildbrain release の Linux kernel/DTB、source/toolchain/patch/asset hash を記した `boot-manifest.txt`
+
+事前に `just local-build` で Buildroot toolchain を作り、`CROSS_COMPILE` に GCC 14.3.0 の prefix を設定する。
+出力先は新規かつ `boot/` の外にする。既定では固定 release の asset を hash 確認して取得する。既に取得した同じ asset を使う場合は
+`BRAIN_BOOT_ASSET_DIR` で入力先を指定でき、script が kernel / DTB hash を再検査する。生成 script は既存ファイルを上書きせず、実機や SD を変更しない。
+
+```sh
+CROSS_COMPILE="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" \
+  scripts/build_experimental_boot_assets.sh reliable-boot "$PWD/o/pwsh6-reliable-boot"
+```
+
+同じ Buildroot toolchain と source archive で再 build して hash を比べる場合は、既存 asset を指定する。
+
+```sh
+BRAIN_UBOOT_ARCHIVE=/tmp/u-boot-brain-e8fc0d0.tar.gz \
+BRAIN_BOOT_ASSET_DIR="$PWD/.nerves/reusable-system-artifact/boot" \
+CROSS_COMPILE="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" \
+  scripts/build_experimental_boot_assets.sh reliable-boot "$PWD/o/pwsh6-reliable-boot-rebuild"
+```
+
+実機確認は予備 SD だけで行い、現在の `edsh6exe.bin` を戻せる copy を保存する。early watchdog は 150 秒で SoC を
+reset する。移植元では電池のみの watchdog reset 後に自動起動しない例があったため、電池駆動での reset を含む試験は
+独立した安全確認が終わるまで行わない。Nerves firmware の upload だけでは共有 p1 の U-Boot は更新されない。
+生成 bundle の使用方法と検証範囲は [`../docs/worklog/20261217-boot-reliability.md`](../docs/worklog/20261217-boot-reliability.md) を参照。
+
 ## rootfs slot selector
 
 A/B rootfs では p1 の `uEnv.txt` と sector 32-63 の one-shot boot state が次回 boot する rootfs を選ぶ。

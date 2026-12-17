@@ -32,6 +32,31 @@ defmodule HelloKioskBrainTest do
     assert rem(data_size, 4) == 0
   end
 
+  test "BootLoop requires an explicit, bounded test config" do
+    assert :ok = HelloKioskBrain.BootLoop.validate_config("p10-base-30", 30, 5)
+    assert :ok = HelloKioskBrain.BootLoop.validate_config("p10-safe_100", 100, 60)
+    assert {:error, :run_id} = HelloKioskBrain.BootLoop.validate_config("../bad", 30, 5)
+    assert {:error, :count} = HelloKioskBrain.BootLoop.validate_config("p10", 101, 5)
+    assert {:error, :delay} = HelloKioskBrain.BootLoop.validate_config("p10", 30, 4)
+  end
+
+  test "host config never enables boot watchdog fault injection" do
+    host_config = Config.Reader.read!(Path.expand("../config/host.exs", __DIR__))
+    app_config = host_config[:hello_kiosk_brain]
+
+    target_config =
+      Config.Reader.read!(Path.expand("../config/target.exs", __DIR__),
+        env: :prod,
+        target: :brain
+      )
+      |> Keyword.fetch!(:hello_kiosk_brain)
+
+    assert app_config[:experimental_uboot_watchdog] == false
+    assert app_config[:experimental_pre_app_hang] == false
+    assert target_config[:experimental_uboot_watchdog] == false
+    assert target_config[:experimental_pre_app_hang] == false
+  end
+
   test "SSH password fallback keeps the PW-SH6 lightweight credentials" do
     assert HelloKioskBrain.SshAuth.check_password("user", "brain")
     assert HelloKioskBrain.SshAuth.check_password(~c"user", ~c"brain")

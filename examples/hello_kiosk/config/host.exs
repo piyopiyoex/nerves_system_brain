@@ -14,4 +14,6 @@ config :nerves_runtime,
 config :hello_kiosk_brain,
   target: :host,
   boot_trace: false,
+  experimental_uboot_watchdog: false,
+  experimental_pre_app_hang: false,
   kiosk_start_delay_ms: 0

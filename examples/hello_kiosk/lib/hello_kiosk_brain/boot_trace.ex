@@ -9,11 +9,19 @@ defmodule HelloKioskBrain.BootTrace do
   @shutdown_report "/data/shutdown_report.txt"
   @saved_report @dir <> "/shutdown.previous.txt"
   @crash_slots 3
+  @rtc_ctrl_clr "0x80056008"
+  @rtc_p1 "0x80056070"
+  @rtc_p3 "0x80056090"
+  @rtc_wdog_en "0x10"
+  @app_boot_mark "0x0B000050"
 
   def record_boot do
     if enabled?() do
+      uboot = uboot_boot_status()
+
       log(
-        "application start boot_id=#{boot_id()} powerup=#{powerup_source()} previous_exit=#{previous_exit()}"
+        "application start boot_id=#{boot_id()} powerup=#{powerup_source()} " <>
+          "previous_exit=#{previous_exit()}#{uboot}"
       )
 
       archive_crash()
@@ -86,6 +94,32 @@ defmodule HelloKioskBrain.BootTrace do
     end
   end
 
+  # Experimental U-Boot arms this watchdog before Linux starts. Disarm it as
+  # soon as the example application starts, before the slower kiosk children.
+  # This is opt-in because the standard bootloader does not arm the watchdog.
+  defp uboot_boot_status do
+    if Application.get_env(:hello_kiosk_brain, :experimental_uboot_watchdog, false) do
+      devmem = Application.app_dir(:hello_kiosk_brain, ["priv", "bin", "devmem"])
+      watchdog = write_register(devmem, @rtc_ctrl_clr, @rtc_wdog_en)
+      p3 = register(devmem, @rtc_p3)
+      p1 = register(devmem, @rtc_p1)
+      power_reset = register(devmem, "0x80044100")
+
+      mark =
+        case watchdog do
+          :ok -> inspect(write_register(devmem, @rtc_p1, @app_boot_mark))
+          {:error, _reason} -> "skipped"
+        end
+
+      " uboot_watchdog_disable=#{inspect(watchdog)} power_reset_register=#{power_reset} " <>
+        "uboot_previous_mark=#{p3} uboot_current_mark=#{p1} app_mark_write=#{mark}"
+    else
+      ""
+    end
+  rescue
+    _ -> " uboot_watchdog_status=unavailable"
+  end
+
   # Consume a report once. A second boot with no fresh report may have lost power
   # or stopped before erlinit could record what happened.
   defp previous_exit do
@@ -131,6 +165,19 @@ defmodule HelloKioskBrain.BootTrace do
   end
 
   defp register(_, _), do: "unknown"
+
+  defp write_register(devmem, address, value) do
+    case System.cmd(devmem, [address, value], stderr_to_stdout: true) do
+      {_output, 0} ->
+        Process.sleep(20)
+        :ok
+
+      {output, status} ->
+        {:error, "exit_status=#{status} #{String.trim(output)}"}
+    end
+  rescue
+    error -> {:error, Exception.message(error)}
+  end
 
   defp uptime_s do
     case File.read("/proc/uptime") do

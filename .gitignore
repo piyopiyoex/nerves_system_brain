@@ -11,6 +11,9 @@
 /boot/*
 !/boot/README.md
 !/boot/patches/
+!/boot/uboot-patches/
+!/boot/uboot-patches/**/*.patch
+!/boot/uboot-patches/*.patch
 !/boot/imx28-pwsh6-peripheral.dts
 !/boot/imx28-pwsh6-peripheral.dtb
 !/boot/uEnv.a.txt

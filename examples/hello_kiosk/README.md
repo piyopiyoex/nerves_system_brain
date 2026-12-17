@@ -108,6 +108,19 @@ Erlang heart の再起動後に旧 slot へ戻る。
 fresh `mix burn` は p4 も再初期化する。kernel / DTB / boot loader を変更した場合は `mix burn` を使用する。詳細は
 [`docs/mix-upload.md`](../../docs/mix-upload.md) を参照する。
 
+実験用 U-Boot の早期 watchdog を使う firmware は、build 時に `BRAIN_KIOSK_UBOOT_WDOG=1` を明示する。
+これは example 起動時に RTC watchdog を解除し、`HW_POWER_RESET` register の値と boot mark を記録する設定で、既定は無効。この値を reset 原因の status として解釈しない。
+bootloader と firmware の組み合わせ、予備 SD への配置、復旧条件は [boot bundle 手順](../../boot/README.md#実験用-u-boot-bundle) を参照する。
+
+再起動耐久試験は IEx から `HelloKioskBrain.BootLoop.start_test("p10-base-30", 30, 5)` のように明示して開始する。
+回数は最大100、間隔は5〜60秒で、外部給電が外れると停止する。`HelloKioskBrain.BootLoop.stop_test()` で停止し、結果は
+`/root/bootloop-<run_id>.csv` に残る。Battery API が `on_5v: true` を返さない場合は開始・継続できない。
+これは software reboot の試験で、物理電源断の検証にはならない。
+
+U-Boot watchdog の fallback を実機で確認するときだけ、`BRAIN_KIOSK_TEST_PRE_APP_HANG=1` を設定して fault-injection
+firmware を作る。この option は `BootTrace` より前に application startup を止め、150 秒 watchdog と旧 slot への復帰を
+試すためのもの。実験用 U-Boot、復元できる予備 SD、validated な旧 slot、外部給電を確認してから使い、通常 firmware では有効にしない。
+
 この example app は同じ repository の `nerves_system_brain` を local path dependency として参照する。
 System / toolchain package の公開後は version dependency へ置き換え、通常の Nerves application と同じ
 `MIX_TARGET=brain` / `mix firmware` の使い方を維持する。

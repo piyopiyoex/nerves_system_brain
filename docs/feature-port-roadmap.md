@@ -94,11 +94,26 @@ RTC 書き込みは明示的に有効化した firmware で実機確認する。
 
 P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimental-feature-baseline.md)。静的比較、Nerves 2 build、実機 A/B upload/fallback/修復、p4 保持、HOST/NCM 往復、Kiosk process/NIF、表示/touch、headphone の key tone、上段 6 navigation key の実機確認を記録した。Wi-Fi/BT/BLE、BU26154、PWM、RTC は test matrix に実施不能/未試験理由を記録する。P9 の完了条件は満たした。
 
-### P10〜P19: 提案段階
+### P10: 起動信頼性・再現可能な boot bundle
+
+- [x] 固定 U-Boot source revision、buildbrain release、U-Boot environment size、A/B に必要な command を記録する。
+- [x] `early-wdog` と `reliable-boot` を別の出力先へ再現 build し、固定 kernel/DTB と manifest を含める。`boot/` の stable assets は変更しない。
+- [x] B000FF loader packaging を stock release と byte 単位で照合する。
+- [x] early watchdog を example から明示 opt-in で解除・記録する実装を追加する。
+- [x] 明示開始・最大100回・停止 file・外部5V gate・CSV 記録を持つ BootLoop harness と、pre-application hang の fault-injection option を追加する。通常設定は無効。
+- [x] host test 21 件、clean Nerves System build、watchdog opt-in firmware build を確認し、標準 `mix upload` で予備 SD の A/B 両 slot に配置・validation する。
+- [x] p1 の raw stock backup と loader copy を保持し、reliable-boot bundle を spare SD に配置して実機起動を確認する。
+- [x] 外部給電下で stock baseline 30 boot、reliable-boot 30 boot 以上を確認する。candidate は停止転送のタイミングにより33件を記録した。
+- [x] pre-application hang の fault injection 後に validated slot へ戻ること、RTC persistent mark、p4 data 保持、normal firmware への修復を確認する。StartupGuard/heart の app failure fallback は P9 で確認済み。
+
+進捗と測定結果は [P10 boot reliability worklog](worklog/20261217-boot-reliability.md)。実機確認は外部給電の spare SD のみで進める。
+100/300 boot の長時間 endurance、電池のみの watchdog reset、物理電源断は、この段階の確認範囲から外し、追加の安全確認後に行う。
+
+### P11〜P19: 提案段階
 
 | 段階 | 主対象 | 実施内容と完了条件 |
 |---|---|---|
-| P10 起動信頼性・boot bundle | F01/F02/F05 | 固定 kernel/U-Boot と各 patch の依存・目的・source を確定。生成 script で再現し、HOST/NCM、loader、one-shot state を維持する。baseline/対策版を同条件で比較し、電池/外部給電、A/B fallback、復旧経路を段階的に試験する。300 回は安定候補の目標であり、移植先の実績ではない。 |
+| P10 起動信頼性・boot bundle | F01/F02/F05 | 上記の P10 checklist と worklog を参照。300 回は安定候補の目標であり、移植先の実績ではない。 |
 | P11 read-only・電源断耐性 | F02/F03/F04 | layout を保ち rootfs runtime write と p4 mount failure を調査。保存先・fsync・migration/rollback を定義し、mount failure、reset、物理電源断を区別して試験する。 |
 | P12 電池観測・接続回復 | F04/F06/F08/F14 | 読取系の校正、ログ上限、ネットワーク状態表示、VintageNet mode を設計。誤 PSK、dongle 不在、5V 抜差し、USB 再列挙、未同期時計を確認する。 |
 | P13 蓋・表示・浅い standby | F07/F11 | lid/key policy と input event を分離。電源操作、減光、消灯、復帰を状態機械で扱い、PWM/pinmux、電源別動作、USB/音声/network 回帰を確認する。 |
