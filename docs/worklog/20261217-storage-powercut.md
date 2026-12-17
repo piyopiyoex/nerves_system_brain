@@ -48,6 +48,7 @@ A/B ext4 rootfs を read-only で起動し、p4 の既存データを保護す�
 - `MIX_ENV=prod MIX_TARGET=brain mix firmware` は成功。image UUID `45c310a2-2f82-50f6-51ad-ec2848405c36`、SHA-256 `75aa84b58ae8fb1c8320c3f2b853c3280300a34ea1cb4b78eb6f34ec380f52b`、サイズ約33 MiB。`fwup -i ... -l` は `upgrade.a` / `upgrade.b` を含む。
 - `prod` image の標準 upload は進捗 28% 付近で停止し、SSH connection reset で終了した。`Success!` は得られず、upload 中の原因不明な再起動を確認。BootTrace の直近の application start は異なる `boot_id` と `previous_exit=unknown` を記録しており、reset 原因は特定できていない。物理電源断は行っていない。
 - 最後の読み取りでは active/next B/B、B UUID `8a5f2c1f-44be-5bb7-2ef0-3e9eda268098`、A UUID 未設定、`root=/dev/mmcblk1p3 ro`、p4 `ready`、sentinel `survives-ab-update`。`Battery.status()` は `on_5v: true`, `percent: 42` だが、5V の供給元は未確認。
+- USB モードを HOST から NCM に切り替えて再起動後、ThinkPad から `172.31.85.213` へ SSH/IEx 接続できた。画面は `usb0: 172.31.85.213/30`、uptime は約55秒。IEx の読み取りで active/next B/B、UUID `8a5f2c1f-44be-5bb7-2ef0-3e9eda268098`、`root=/dev/mmcblk1p3 ro`、p4 `/root` ext4 `rw`、p4 state `ready`、sentinel `survives-ab-update` を確認。これは USB モード切替後の再起動確認であり、物理電源断試験ではない。
 
 ## 未完了の確認
 
