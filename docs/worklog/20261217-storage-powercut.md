@@ -42,6 +42,7 @@ A/B ext4 rootfs を read-only で起動し、p4 の既存データを保護す�
 
 ## 未完了の確認
 
-- 途中候補 UUID `f20af490-11b9-572c-7241-02a93be28ab1` の予備 SD A への `mix upload` は、転送表示が約10%で停滞し、SSH の応答も断続的になったため中断した。中断前の読み取りでは active/next は B/B、A/B の UUID はともに `8a5f2c1f-44be-5bb7-2ef0-3e9eda268098`。最終候補 UUID `d6529760-377b-5a7b-d83c-0062e574dd15` の実機起動確認は未完了。
+- 途中候補 UUID `f20af490-11b9-572c-7241-02a93be28ab1` の予備 SD A への `mix upload` は、転送表示が約10%で停滞し、SSH の応答も断続的になったため中断した。中断前の読み取りでは active/next は B/B、A/B の UUID はともに `8a5f2c1f-44be-5bb7-2ef0-3e9eda268098`。
+- 最終候補 UUID `d6529760-377b-5a7b-d83c-0062e574dd15` の `mix upload` は約45%で SSH connection reset となり、fwup の `Success!` は得られなかった。再起動後の読み取りでは active/next は B/B、A の UUID は未設定、B は `8a5f2c1f-44be-5bb7-2ef0-3e9eda268098`、state は `ready`、`/root/persistence-test` は保持。boot log の直近2回は `previous_exit=unknown` だった。reset 原因は特定できず、A slot の更新は未完了として扱う。最終候補の実機起動確認は未完了。
 - `StoragePowerCutTest` を明示開始して、予備 SD で物理電源断を30回行う。USB/5V を外すだけでは internal battery が残るため、全電源を切れる方法を確認してから実施する。各回は物理電源断と reboot/reset を区別して記録し、最終 record checksum、sequence、power-cut 数を照合する。
 - p4 mount failure の degraded boot は現在 target で意図的に破損を起こさず、host の decision tests と code review までを確認範囲とする。
