@@ -32,6 +32,17 @@ defmodule HelloKioskBrainTest do
     assert rem(data_size, 4) == 0
   end
 
+  test "battery percentage uses separate measured-voltage estimate curves" do
+    alias HelloKioskBrain.Battery
+
+    assert Battery.percent_for(3_700) == 10
+    assert Battery.percent_for(3_725, :rest) == 15
+    assert Battery.percent_for(3_595, :loaded) == 20
+    assert Battery.percent_for(3_612, :loaded) == 25
+    assert Battery.percent_for(4_200, :rest) == 100
+    assert Battery.percent_for(3_000, :loaded) == 0
+  end
+
   test "BootLoop requires an explicit, bounded test config" do
     assert :ok = HelloKioskBrain.BootLoop.validate_config("p10-base-30", 30, 5)
     assert :ok = HelloKioskBrain.BootLoop.validate_config("p10-safe_100", 100, 60)

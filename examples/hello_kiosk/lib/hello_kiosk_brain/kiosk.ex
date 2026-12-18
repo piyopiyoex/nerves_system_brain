@@ -1714,10 +1714,11 @@ defmodule HelloKioskBrain.Kiosk do
   defp power_state do
     case safe_battery() do
       %{mv: mv, on_5v: on} when is_integer(mv) ->
-        p = HelloKioskBrain.Battery.percent_for(mv)
-        state = if on, do: :supply, else: :battery
-
-        {state, p}
+        case on do
+          true -> {:supply, HelloKioskBrain.Battery.percent_for(mv, :rest)}
+          false -> {:battery, HelloKioskBrain.Battery.percent_for(mv, :loaded)}
+          _ -> nil
+        end
 
       _ ->
         nil
@@ -1746,8 +1747,8 @@ defmodule HelloKioskBrain.Kiosk do
       {state, p} ->
         text =
           case state do
-            :battery -> "電池 #{p}%"
-            :supply -> "給電 #{p}%"
+            :battery -> "電池 約#{p}%"
+            :supply -> "給電 約#{p}%"
           end
 
         {"電源", text, if(state == :battery, do: @fg, else: @ok)}
@@ -2757,8 +2758,8 @@ defmodule HelloKioskBrain.Kiosk do
   # ヘッダの電池表示(状態は power_state/0 で電源行と共通)。電池駆動で 15% 以下は警告色。
   defp battery_label do
     case power_state() do
-      {:battery, p} -> {"電池 #{p}%", if(p <= 15, do: @warn, else: @fg)}
-      {:supply, p} -> {"給電 #{p}%", @ok}
+      {:battery, p} -> {"電池 約#{p}%", if(p <= 15, do: @warn, else: @fg)}
+      {:supply, p} -> {"給電 約#{p}%", @ok}
       _ -> {"電池 N/A", @dim}
     end
   end
