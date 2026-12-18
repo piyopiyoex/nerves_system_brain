@@ -17,6 +17,7 @@ defmodule HelloKioskBrain.Application do
         HelloKioskBrain.StoragePowerCutTest.maybe_resume()
 
         [
+          HelloKioskBrain.PowerLog,
           HelloKioskBrain.Battery,
           HelloKioskBrain.BrainClock,
           HelloKioskBrain.Input,

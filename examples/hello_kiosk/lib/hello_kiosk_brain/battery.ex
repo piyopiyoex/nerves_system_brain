@@ -103,7 +103,9 @@ defmodule HelloKioskBrain.Battery do
 
   @impl true
   def handle_info(:poll, st) do
+    previous_on_5v = st.on_5v
     st = read(st)
+    record_power_change(previous_on_5v, st.on_5v)
     st = maybe_log(st)
     Process.send_after(self(), :poll, @poll_ms)
     {:noreply, st}
@@ -154,6 +156,7 @@ defmodule HelloKioskBrain.Battery do
       up = uptime_s()
       line = "#{System.os_time(:second)},#{up},#{mv},#{st.pct},#{st.on_5v}\n"
       append_capped(line)
+      HelloKioskBrain.PowerLog.sample(%{mv: mv, pct: st.pct, on_5v: st.on_5v})
     end
 
     %{st | log_tick: tick}
@@ -169,13 +172,14 @@ defmodule HelloKioskBrain.Battery do
   end
 
   defp append_capped(line) do
-    File.mkdir_p(Path.dirname(@log_path))
-
     unless File.exists?(@log_path) do
-      File.write(@log_path, "os_time_s,uptime_s,mv,percent,on_5v\n")
+      HelloKioskBrain.DurableFile.atomic_write(
+        @log_path,
+        "os_time_s,uptime_s,mv,percent,on_5v\n"
+      )
     end
 
-    File.write(@log_path, line, [:append])
+    HelloKioskBrain.DurableFile.append_sync(@log_path, line)
     trim_if_big()
   rescue
     _ -> :ok
@@ -191,7 +195,7 @@ defmodule HelloKioskBrain.Battery do
         if length(lines) > @log_max_lines do
           kept = lines |> Enum.drop(1) |> Enum.take(-@log_max_lines)
 
-          File.write(
+          HelloKioskBrain.DurableFile.atomic_write(
             @log_path,
             "os_time_s,uptime_s,mv,percent,on_5v\n" <> Enum.join(kept, "\n") <> "\n"
           )
@@ -203,6 +207,14 @@ defmodule HelloKioskBrain.Battery do
   rescue
     _ -> :ok
   end
+
+  defp record_power_change(previous, current)
+       when is_boolean(current) and previous != current do
+    state = if current, do: "5V給電を検出", else: "5V給電なし"
+    HelloKioskBrain.PowerLog.event("5V", state)
+  end
+
+  defp record_power_change(_previous, _current), do: :ok
 
   @iio "/sys/bus/iio/devices/iio:device0"
   defp read_iio_vdd5_mv do
