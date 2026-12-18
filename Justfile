@@ -12,7 +12,7 @@ default:
     @just --list
 
 # ライセンスと著作権のメタデータを確認する。
-check-license:
+check-license: app-clean
     @reuse lint
 
 # このリポジトリで使う Nerves bootstrap をインストールする。
@@ -54,12 +54,12 @@ local-env: _check-output
     printf 'export MIX_TARGET=brain\nsource %q %q\nexport NERVES_TOOLCHAIN=%q\nexport NERVES_SYSTEM=%q\n' "$system_dir/deps/nerves_system_br/scripts/nerves-env-helper.sh" "{{brain_build_dir}}" "{{brain_build_dir}}/host" "$system_dir/.nerves/reusable-system-artifact"
 
 # ローカル System を使い、依存の lock が変わったときだけ取得して firmware を作る。
-kiosk-firmware:
+kiosk-firmware: app-clean
     @brain_env="$(just --justfile "{{justfile_directory()}}/Justfile" local-env)"; \
     cd "{{kiosk_dir}}"; \
     set +u; eval "$brain_env"; set -u; \
     unset MIX_BUILD_PATH; \
-    export MIX_ENV=dev MIX_BUILD_ROOT="{{kiosk_dir}}/_build"; \
+    export MIX_ENV=dev MIX_BUILD_ROOT="{{kiosk_dir}}/_build" BRAIN_KIOSK_PWM=1; \
     deps_stamp="_build/brain_dev/.deps-lock.sha256"; \
     deps_hash="$(sha256sum mix.lock | awk '{print $1}')"; \
     if [[ ! -d deps/nerves || ! -f "$deps_stamp" || "$(cat "$deps_stamp")" != "$deps_hash" ]]; then \
@@ -109,6 +109,40 @@ local-clean: _check-output
     else \
       echo "No Brain Buildroot output at $dir"; \
     fi
+
+# Kiosk アプリを host 用に format する。
+app-format: app-clean
+    @cd examples/hello_kiosk && MIX_TARGET=host mix format
+
+# host 用の format とテストを実行する。
+app-check: app-clean
+    @cd examples/hello_kiosk; \
+      unset NERVES_SYSTEM NERVES_TOOLCHAIN CROSSCOMPILE CC CXX NERVES_SDK_SYSROOT CFLAGS CPPFLAGS LDFLAGS; \
+      export MIX_TARGET=host; \
+      mix deps.get; \
+      mix format --check-formatted; \
+      mix test
+
+# 共有 source tree に生成された native helper だけを削除する。
+app-clean:
+    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches
+
+# P13 実験用 firmware を作る。
+firmware: kiosk-firmware
+
+# ローカル System と PWM 対応 firmware を使って実機へ upload する。
+[positional-arguments]
+[no-cd]
+upload host="172.31.85.213": kiosk-firmware
+    @brain_env="$(just --justfile "{{justfile_directory()}}/Justfile" local-env)"; \
+      cd "{{kiosk_dir}}"; \
+      set +u; eval "$brain_env"; set -u; \
+      export BRAIN_KIOSK_PWM=1; \
+      mix upload "{{host}}"
+
+# PW-SH6 の Nerves IEx console を開く。
+console host="172.31.85.213":
+    @ssh "{{host}}"
 
 [private]
 _check-output:
