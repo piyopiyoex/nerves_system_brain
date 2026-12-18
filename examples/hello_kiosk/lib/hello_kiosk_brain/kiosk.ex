@@ -1714,10 +1714,11 @@ defmodule HelloKioskBrain.Kiosk do
   defp power_state do
     case safe_battery() do
       %{mv: mv, on_5v: on} when is_integer(mv) ->
-        p = HelloKioskBrain.Battery.percent_for(mv)
-        state = if on, do: :supply, else: :battery
-
-        {state, p}
+        case on do
+          true -> {:supply, HelloKioskBrain.Battery.percent_for(mv, :rest)}
+          false -> {:battery, HelloKioskBrain.Battery.percent_for(mv, :loaded)}
+          _ -> nil
+        end
 
       _ ->
         nil

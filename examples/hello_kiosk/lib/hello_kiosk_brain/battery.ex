@@ -25,9 +25,34 @@ defmodule HelloKioskBrain.Battery do
   # 追記のみだと際限なく育つので、この行数を超えたら古い方を捨てて後半を残す。
   @log_max_lines 5_000
 
-  # Li-ion single cell approx: 3.3V empty .. 4.2V full
-  @mv_empty 3300
-  @mv_full 4200
+  # 移植元 commit 7174b60 の SH6 実測値 (2026-11-25)。測定個体・負荷・温度に依存する
+  # 推定テーブルであり、実測残量や電池保護しきい値として使わない。
+  @rest_table [
+    {3550, 0},
+    {3700, 10},
+    {3750, 20},
+    {3795, 30},
+    {3815, 40},
+    {3845, 50},
+    {3885, 60},
+    {3950, 70},
+    {4005, 80},
+    {4070, 90},
+    {4150, 100}
+  ]
+  @load_table [
+    {3330, 0},
+    {3540, 10},
+    {3595, 20},
+    {3630, 30},
+    {3665, 40},
+    {3713, 50},
+    {3756, 60},
+    {3832, 70},
+    {3895, 80},
+    {3983, 90},
+    {4057, 100}
+  ]
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -58,8 +83,8 @@ defmodule HelloKioskBrain.Battery do
     _ -> nil
   end
 
-  @doc "電池電圧(mV)から残量(%)。画面表示用。充電中は内部抵抗ぶんの電圧降下を引いた値を渡すこと。"
-  def percent_for(mv) when is_integer(mv), do: percent(mv)
+  @doc "電池電圧(mV)から残量の推定値(%)。kind は 5V 給電時の :rest または電池駆動時の :loaded。"
+  def percent_for(mv, kind \\ :rest) when is_integer(mv), do: percent(mv, kind)
 
   @doc "電池電圧(mV)を今すぐ読む(ポーリングを待たない)。読めなければ nil。Charger の休止電圧測定用。"
   def read_mv_now, do: read_iio_battery_mv()
@@ -108,7 +133,14 @@ defmodule HelloKioskBrain.Battery do
       end
 
     if is_integer(mv) do
-      %{st | mv: mv, raw: mv, on_5v: on_5v, pct: percent(mv)}
+      pct =
+        case on_5v do
+          true -> percent(mv, :rest)
+          false -> percent(mv, :loaded)
+          _ -> st.pct
+        end
+
+      %{st | mv: mv, raw: mv, on_5v: on_5v, pct: pct}
     else
       %{st | on_5v: on_5v}
     end
@@ -195,10 +227,18 @@ defmodule HelloKioskBrain.Battery do
     end
   end
 
-  defp percent(mv) do
-    p = round((mv - @mv_empty) * 100 / (@mv_full - @mv_empty))
-    min(max(p, 0), 100)
+  defp percent(mv, :loaded), do: interpolate(mv, @load_table)
+  defp percent(mv, _kind), do: interpolate(mv, @rest_table)
+
+  defp interpolate(mv, [{first_mv, first_pct} | _rest]) when mv <= first_mv, do: first_pct
+
+  defp interpolate(mv, [{prev_mv, prev_pct}, {next_mv, next_pct} | _rest])
+       when mv <= next_mv do
+    round(prev_pct + (mv - prev_mv) * (next_pct - prev_pct) / (next_mv - prev_mv))
   end
+
+  defp interpolate(mv, [_first, second | rest]), do: interpolate(mv, [second | rest])
+  defp interpolate(_mv, [{_mv_at_full, pct_at_full}]), do: pct_at_full
 
   defp reg(devmem, addr) do
     hex = "0x" <> Integer.to_string(addr, 16)
