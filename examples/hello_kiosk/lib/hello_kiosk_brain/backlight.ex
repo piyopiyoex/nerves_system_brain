@@ -1,94 +1,60 @@
 defmodule HelloKioskBrain.Backlight do
   @moduledoc """
-  LCD バックライトの明るさ(5 段階 + 消灯)。
+  LCD バックライトの明るさ(実機の最大輝度まで + 消灯)。
 
   PWM0 を使用する実験用 DTB と `BRAIN_KIOSK_PWM=1` でビルドした firmware が必要。
 
-  段階(1..5)は `/data/hello_kiosk/kiosk_settings.term` に保存し、起動時に `apply_saved/0` で反映する。
+  段階(1..max)は `/data/hello_kiosk/kiosk_settings.term` に保存し、起動時に `apply_saved/0` で反映する。
   """
   alias HelloKioskBrain.Mixer
 
   @dir "/sys/class/backlight/backlight@0"
-  @levels 5
+  @fallback_levels 5
 
-  @doc "調光用 sysfs が存在するか。"
-  def available? do
+  @doc "Brain 向け調光が設定で有効か。"
+  def configured? do
     Application.get_env(:hello_kiosk_brain, :target) == :brain and
-      Application.get_env(:hello_kiosk_brain, :backlight_enabled, false) and
-      read_int("max_brightness") == @levels
+      Application.get_env(:hello_kiosk_brain, :backlight_enabled, false)
   end
 
-  @doc "段階の最大値(5)"
-  def max, do: @levels
+  def available? do
+    configured?() and match?({:ok, _}, hardware_max())
+  end
 
-  @doc "保存されている明るさの段階(1..5)。既定は最大。"
-  def level, do: Mixer.get_setting(:bl, @levels) |> clamp()
+  @doc "実機の最大輝度。取得できない場合は従来の 5 段階。"
+  def max do
+    case hardware_max() do
+      {:ok, n} -> n
+      :error -> @fallback_levels
+    end
+  end
 
-  @doc "段階(1..5)を設定して即反映・保存し、設定後の段階を返す。"
+  @doc "保存されている明るさの段階(1..max)。既定は最大。"
+  def level, do: Mixer.get_setting(:bl, max()) |> clamp(max())
+
+  @doc "段階(1..max)を設定して即反映・保存し、設定後の段階を返す。"
   def set_level(n) when is_integer(n) do
     if available?() do
-      n = clamp(n)
-      Mixer.put_setting(:bl, n)
-      apply_async()
-      n
+      n = clamp(n, max())
+
+      case write_raw(n) do
+        :ok ->
+          Mixer.put_setting(:bl, n)
+          n
+
+        :error ->
+          :error
+      end
     else
       :error
-    end
-  end
-
-  # sysfs への書き込み(pwm-backlight の PWM 設定)は 1 回 60〜90 ms かかり、明るさの +/- を押すたびに同期で行うと
-  # 画面の反応が重くなる。別プロセスで適用し、連打は最後の値だけ反映する(適用中に来た要求は、終わってから最新の保存値で
-  # 再適用。Mixer の音量の適用と同じ仕組み)。
-  defp apply_async do
-    case Process.whereis(:backlight_apply) do
-      pid when is_pid(pid) -> send(pid, :again)
-      nil -> spawn(&run_worker/0)
-    end
-
-    :ok
-  end
-
-  defp run_worker do
-    Process.register(self(), :backlight_apply)
-    apply_loop()
-    Process.unregister(:backlight_apply)
-
-    receive do
-      :again -> run_worker()
-    after
-      0 -> :ok
-    end
-  rescue
-    ArgumentError -> if pid = Process.whereis(:backlight_apply), do: send(pid, :again)
-  end
-
-  defp apply_loop do
-    apply_saved()
-
-    receive do
-      :again ->
-        drain()
-        apply_loop()
-    after
-      0 -> :ok
-    end
-  end
-
-  defp drain do
-    receive do
-      :again -> drain()
-    after
-      0 -> :ok
     end
   end
 
   @doc "保存済みの段階を反映する(起動時・点灯時)。"
   def apply_saved, do: if(available?(), do: write_raw(level()), else: :error)
 
-  @doc "点灯(保存済みの段階)"
   def on, do: apply_saved()
-
-  @doc "消灯(sysfs 0)。設定の段階は変えない。"
+  def dim, do: if(available?(), do: write_raw(1), else: :error)
   def off, do: if(available?(), do: write_raw(0), else: :error)
 
   @doc "sysfs の現在値(0..max_brightness)。無ければ :error"
@@ -103,13 +69,20 @@ defmodule HelloKioskBrain.Backlight do
 
   defp read_int(name) do
     with {:ok, s} <- File.read(Path.join(@dir, name)),
-         {v, _} <- Integer.parse(String.trim(s)) do
+         {v, ""} <- Integer.parse(String.trim(s)) do
       v
     else
       _ -> :error
     end
   end
 
-  defp clamp(n) when is_integer(n), do: n |> Kernel.max(1) |> min(@levels)
-  defp clamp(_), do: @levels
+  defp hardware_max, do: parse_max(read_int("max_brightness"))
+
+  @doc false
+  def parse_max(n) when is_integer(n) and n > 0, do: {:ok, n}
+  def parse_max(_), do: :error
+
+  @doc false
+  def clamp(n, maximum) when is_integer(n), do: n |> Kernel.max(1) |> min(maximum)
+  def clamp(_, maximum), do: maximum
 end

@@ -148,13 +148,21 @@ defmodule HelloKioskBrain.Kiosk do
 
     Input.subscribe(self())
     # 保存済みの明るさ(5 段階)を反映
-    HelloKioskBrain.Backlight.apply_saved()
+    initial_backlight = HelloKioskBrain.Backlight.apply_saved()
 
     devmem = resolve_devmem()
     # 起動前の押下ラッチを掃除(いきなり確認画面が出るのを防ぐ)
     Pswitch.clear(devmem)
 
     st = %{
+      standby:
+        HelloKioskBrain.Standby.new(
+          System.monotonic_time(:millisecond),
+          Application.get_env(:hello_kiosk_brain, :standby, [])
+        ),
+      standby_enabled: HelloKioskBrain.Backlight.configured?(),
+      display_recovery: HelloKioskBrain.DisplayRecovery.new(initial_backlight),
+      swallow_touch: false,
       screen: :home,
       ticks: 0,
       last_touch: nil,
@@ -231,6 +239,7 @@ defmodule HelloKioskBrain.Kiosk do
   def handle_info(:tick, st) do
     st = %{st | ticks: st.ticks + 1}
     st = maybe_power_button(st)
+    st = display_event(st, :tick)
 
     # 時報デモが始まったら 5 Hz で再描画(秒の小数まで表示して音と見比べられるように)
     if Process.get(:demo_ticking) != true and HelloKioskBrain.TimeSignal.demo_clock() != nil do
@@ -241,6 +250,9 @@ defmodule HelloKioskBrain.Kiosk do
     # ヘッダの時計を進めるためデモ以外は毎秒更新。全面の再描画は ARM926 で 250〜400 ms かかり、その間タッチの処理が
     # 待たされて「反応が重い」ので、ホーム/タッチ/音声デモは通常ヘッダだけ描き直し、本体は @body_every 秒ごとに全面再描画する。
     cond do
+      st.standby.mode == :standby ->
+        :ok
+
       st.screen == :demo ->
         :ok
 
@@ -286,16 +298,26 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # 時報デモ中のタッチはデモを終了して元の画面に戻る
+  def handle_info({:display_switch, event}, st), do: {:noreply, display_event(st, event)}
+
+  def handle_info(:touch_disconnected, st), do: {:noreply, %{st | swallow_touch: false}}
+
+  def handle_info({:touch, _, _}, %{swallow_touch: true} = st),
+    do: {:noreply, %{st | swallow_touch: false}}
+
   def handle_info({:touch, x, y}, st) do
-    if HelloKioskBrain.TimeSignal.demo_clock() != nil do
-      HelloKioskBrain.TimeSignal.demo_stop()
-      repaint(st)
-    else
-      on_touch(st, x, y)
-    end
+    {st, consume} = display_activity(st)
+    if consume, do: {:noreply, st}, else: dispatch_touch(st, x, y)
   end
 
-  def handle_info({:key, code, :down}, st), do: on_key(st, code)
+  def handle_info({:key, code, :down}, st) do
+    if st.standby.tablet do
+      {:noreply, st}
+    else
+      {st, consume} = display_activity(st)
+      if consume, do: {:noreply, st}, else: on_key(st, code)
+    end
+  end
 
   def handle_info({:startup_chime, tries_left}, st) do
     # 保存済みの音量を確実に反映してから鳴らす(Audio の初回反映より先にチャイムが来る場合に備える)
@@ -337,16 +359,37 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # 手書きの入力(Input の {:pen, ...})を、pen/4 を持つデモへ
-  def handle_info({:pen, phase, x, y}, %{screen: :anim, anim: %{mod: m, s: s}} = st) do
-    if function_exported?(m, :pen, 4),
-      do: {:noreply, %{st | anim: %{mod: m, s: m.pen(s, phase, x, y)}}},
-      else: {:noreply, st}
+  def handle_info({:pen, phase, x, y}, st) do
+    {st, consume} = display_activity(st)
+
+    if consume or st.swallow_touch do
+      {:noreply, %{st | swallow_touch: true}}
+    else
+      dispatch_pen(st, phase, x, y)
+    end
   end
 
   # フライトデモの描画ループ
   def handle_info(:flight_tick, %{screen: :flight} = st), do: {:noreply, flight_tick(st)}
 
   def handle_info(_, st), do: {:noreply, st}
+
+  defp dispatch_touch(st, x, y) do
+    if HelloKioskBrain.TimeSignal.demo_clock() != nil do
+      HelloKioskBrain.TimeSignal.demo_stop()
+      repaint(st)
+    else
+      on_touch(st, x, y)
+    end
+  end
+
+  defp dispatch_pen(%{screen: :anim, anim: %{mod: m, s: s}} = st, phase, x, y) do
+    if function_exported?(m, :pen, 4),
+      do: {:noreply, %{st | anim: %{mod: m, s: m.pen(s, phase, x, y)}}},
+      else: {:noreply, st}
+  end
+
+  defp dispatch_pen(st, _, _, _), do: {:noreply, st}
 
   defp chime_log(tries_left, res) do
     HelloKioskBrain.BootTrace.log(
@@ -369,7 +412,7 @@ defmodule HelloKioskBrain.Kiosk do
     if function_exported?(m, :touch, 3) do
       case m.touch(s, x, y) do
         {:ok, s, cmds} ->
-          if cmds != [], do: Native.render(cmds)
+          if cmds != [] and st.standby.mode != :standby, do: Native.render(cmds)
           {:noreply, %{st | anim: %{mod: m, s: s}}}
 
         :exit ->
@@ -860,10 +903,71 @@ defmodule HelloKioskBrain.Kiosk do
   # 電源ボタン(PSWITCH)短押しを tick 毎にポーリング。押下 → 電源OFF確認画面。
   defp maybe_power_button(st) do
     if Pswitch.check_and_clear(st.devmem) do
-      if st.screen == :confirm_off, do: st, else: open_confirm_off(st)
+      {st, consume} = display_activity(st)
+      if consume or st.screen == :confirm_off, do: st, else: open_confirm_off(st)
     else
       st
     end
+  end
+
+  defp display_activity(st) do
+    consume =
+      st.standby.mode == :standby or st.standby.lid == :closed or
+        (st.standby_enabled and st.display_recovery.applied != st.standby.mode)
+
+    {display_event(st, :activity), consume}
+  end
+
+  defp display_event(%{standby_enabled: false} = st, {:tablet, value}),
+    do: %{st | standby: %{st.standby | tablet: value}}
+
+  defp display_event(%{standby_enabled: false} = st, {:lid, lid}),
+    do: %{st | standby: %{st.standby | lid: lid}}
+
+  defp display_event(%{standby_enabled: false} = st, _), do: st
+
+  defp display_event(st, event) do
+    next = HelloKioskBrain.Standby.event(st.standby, event, System.monotonic_time(:millisecond))
+    previous = st.display_recovery
+
+    recovery =
+      HelloKioskBrain.DisplayRecovery.reconcile(previous, next.mode, fn
+        :active -> HelloKioskBrain.Backlight.on()
+        :dimmed -> HelloKioskBrain.Backlight.dim()
+        :standby -> HelloKioskBrain.Backlight.off()
+      end)
+
+    if recovery.error != nil and previous.error == nil do
+      Logger.warning("standby: backlight transition failed; retrying")
+    end
+
+    st = %{st | standby: next, display_recovery: recovery}
+
+    st =
+      if next.mode == :standby and st.screen == :demo do
+        Native.stop_moving_icons()
+        %{st | screen: :demo_menu}
+      else
+        st
+      end
+
+    if recovery.applied == :active and previous.applied != :active, do: paint(st)
+    st
+  end
+
+  @doc "P13 の要求状態・適用状態・直近のエラーを取得する。"
+  def display_status, do: GenServer.call(__MODULE__, :display_status)
+
+  @impl true
+  def handle_call(:display_status, _from, st) do
+    {:reply,
+     %{
+       desired: st.standby.mode,
+       enabled: st.standby_enabled,
+       recovery: st.display_recovery,
+       lid: st.standby.lid,
+       tablet: st.standby.tablet
+     }, st}
   end
 
   defp open_confirm_off(%{screen: :demo} = st) do
@@ -1048,6 +1152,8 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # 画面全体を 1 コマンド列に組み立てて 1 回で描画
+  defp paint(%{standby: %{mode: :standby}}), do: :ok
+
   defp paint(st) do
     # 時報デモ中(TimeSignal.demo/2)は、どの画面でもずらした時計を大きく表示して、音との同期を見て判断できるようにする
     case HelloKioskBrain.TimeSignal.demo_clock() do
@@ -1055,6 +1161,8 @@ defmodule HelloKioskBrain.Kiosk do
       _ -> paint_screen(st)
     end
   end
+
+  defp paint_header_only(%{standby: %{mode: :standby}}), do: :ok
 
   defp paint_header_only(st) do
     if HelloKioskBrain.TimeSignal.demo_clock() != nil do
@@ -2150,7 +2258,9 @@ defmodule HelloKioskBrain.Kiosk do
   # 汎用ランナーの 1 コマ: デモが返した描画と、次のコマまでの待ち(ms)
   defp anim_tick(%{anim: %{mod: m, s: s}} = st) do
     {cmds, s, delay} = m.frame(s, System.monotonic_time(:millisecond))
-    if cmds != [], do: Native.render(cmds)
+    if cmds != [] and st.standby.mode != :standby, do: Native.render(cmds)
+
+    delay = if st.standby.mode == :standby, do: max(delay, 250), else: delay
 
     if delay > 0,
       do: Process.send_after(self(), :anim_tick, delay),
@@ -2168,8 +2278,8 @@ defmodule HelloKioskBrain.Kiosk do
         do: {[FlightDemo.attitude(sim), FlightDemo.instruments(sim)], %{sim | inst_at: now}},
         else: {FlightDemo.attitude(sim), sim}
 
-    Native.render(cmds)
-    send(self(), :flight_tick)
+    if st.standby.mode != :standby, do: Native.render(cmds)
+    Process.send_after(self(), :flight_tick, if(st.standby.mode == :standby, do: 250, else: 0))
     %{st | flight: %{sim: sim}}
   end
 
@@ -2213,7 +2323,8 @@ defmodule HelloKioskBrain.Kiosk do
     wob = PapapaDemo.wob(now - p.started)
     sig = PapapaDemo.sig(parts, nervous, wob)
 
-    if sig != p.sig, do: Native.render(PapapaDemo.update(parts, %{nervous: nervous, wob: wob}))
+    if sig != p.sig and st.standby.mode != :standby,
+      do: Native.render(PapapaDemo.update(parts, %{nervous: nervous, wob: wob}))
 
     Process.send_after(self(), :papa_tick, 20)
     %{st | papa: %{p | sig: sig}}

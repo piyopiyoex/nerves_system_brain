@@ -6,7 +6,7 @@ export NERVES_SYSTEMS_DIR := nerves_systems_dir
 export NERVES_SYSTEM_BRAIN_BUILD_DIR := brain_build_dir
 
 # Check file-level licensing and copyright metadata.
-check-license:
+check-license: app-clean
     @reuse lint
 
 # Prepare the shared output root, install Nerves bootstrap, and fetch pinned Mix dependencies.
@@ -60,3 +60,41 @@ local-clean:
     else \
       echo "No Brain Buildroot output at $dir"; \
     fi
+
+# Format the KIOSK application.
+app-format:
+    @cd examples/hello_kiosk && MIX_TARGET=host mix format
+
+# Run host-side formatting checks and tests.
+app-check: app-clean
+    @cd examples/hello_kiosk; \
+      unset NERVES_SYSTEM NERVES_TOOLCHAIN CROSSCOMPILE CC CXX NERVES_SDK_SYSROOT CFLAGS CPPFLAGS LDFLAGS; \
+      export MIX_TARGET=host; \
+      mix deps.get; \
+      mix format --check-formatted; \
+      mix test
+
+# Remove only generated native helpers from the shared source priv directory.
+app-clean:
+    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches
+
+# Build firmware using the local System and toolchain.
+firmware: app-clean
+    @local_env="$(just local-env)"; \
+      set +u; eval "$local_env"; set -u; \
+      export BRAIN_KIOSK_PWM=1; \
+      cd examples/hello_kiosk; \
+      mix deps.get; \
+      mix firmware
+
+# Build and upload firmware over USB Ethernet.
+upload host="172.31.85.213": firmware
+    @local_env="$(just local-env)"; \
+      set +u; eval "$local_env"; set -u; \
+      export BRAIN_KIOSK_PWM=1; \
+      cd examples/hello_kiosk; \
+      mix upload "{{host}}"
+
+# Open the Brain IEx console.
+console host="172.31.85.213":
+    @ssh "{{host}}"
