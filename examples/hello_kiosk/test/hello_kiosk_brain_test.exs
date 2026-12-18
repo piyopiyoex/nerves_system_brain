@@ -101,6 +101,30 @@ defmodule HelloKioskBrainTest do
     refute File.exists?(path <> ".tmp")
   end
 
+  @tag :tmp_dir
+  test "power history and sanitized events persist through DurableFile", %{tmp_dir: root} do
+    alias HelloKioskBrain.PowerLog
+
+    {:ok, _pid} =
+      PowerLog.start_link(
+        history_path: Path.join(root, "power_history.csv"),
+        events_path: Path.join(root, "power_events.csv"),
+        battery_log: Path.join(root, "battery.log"),
+        min_epoch: 0
+      )
+
+    PowerLog.sample(%{mv: 4_139, pct: 93, on_5v: true})
+    PowerLog.sample(%{mv: 4_100, pct: 91, on_5v: nil})
+    PowerLog.event("5V", "USB, connected\nverified")
+
+    assert %{hist: [{_time1, 4_139, 93, "5V"}, {_time2, 4_100, nil, "不明"}], events: events} =
+             PowerLog.snapshot()
+
+    assert {_, "5V", "USB  connected verified"} = hd(events)
+    assert File.read!(Path.join(root, "power_history.csv")) =~ "4139"
+    assert File.read!(Path.join(root, "power_events.csv")) =~ "USB  connected verified"
+  end
+
   test "host config never enables boot watchdog fault injection" do
     host_config = Config.Reader.read!(Path.expand("../config/host.exs", __DIR__))
     app_config = host_config[:hello_kiosk_brain]

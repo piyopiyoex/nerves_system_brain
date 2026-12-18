@@ -81,6 +81,8 @@ defmodule HelloKioskBrain.Kiosk do
   @usb_cancel {460, 330, 180, 64}
   # ホーム「オーディオ」状態行のボタン領域と、音量ダイアログの部品(各行: [−] ゲージ [+])
   @vol_row_btn {510, 258, 344, 36}
+  # ホームの電源状態行から電池の履歴画面を開く
+  @battery_row_btn {510, 360, 344, 36}
   @vol_minus {70, 150, 90, 70}
   @vol_plus {694, 150, 90, 70}
   @mic_minus {70, 270, 90, 70}
@@ -174,6 +176,7 @@ defmodule HelloKioskBrain.Kiosk do
       papa: nil,
       # フライトデモ: %{sim: FlightDemo の状態}
       flight: nil,
+      bat: HelloKioskBrain.BatteryScreen.default(),
       # 汎用ランナーのデモ: %{mod: モジュール, s: そのデモの状態}
       anim: nil
     }
@@ -187,7 +190,7 @@ defmodule HelloKioskBrain.Kiosk do
   @chime_retry_ms 2_000
 
   # 毎秒の再描画でヘッダだけ描き直す画面と、本体まで全面再描画する間隔(秒)
-  @header_only_screens [:home, :touch, :spare2, :settings, :demo_menu]
+  @header_only_screens [:home, :touch, :spare2, :settings, :demo_menu, :battery]
   # 毎秒の再描画をしない画面(入力中の画面を勝手に描き直さない / デモは自前で更新する)
   @no_tick_screens [:wifi_dialog, :papapa, :credits, :flight, :anim, :camera]
   # 「デモ」の選択画面のカード(増やすときはここに足す)。id は開始時の動作: :moving_icons / :papapa
@@ -243,6 +246,9 @@ defmodule HelloKioskBrain.Kiosk do
 
       st.screen in @no_tick_screens ->
         :ok
+
+      st.screen == :battery and rem(st.ticks, 60) != 0 ->
+        paint_header_only(st)
 
       st.screen in @header_only_screens and rem(st.ticks, @body_every) != 0 ->
         paint_header_only(st)
@@ -547,6 +553,24 @@ defmodule HelloKioskBrain.Kiosk do
 
   defp on_touch(%{screen: :usb_result} = st, _x, _y), do: go(st, :home)
 
+  defp on_touch(%{screen: :battery} = st, x, y) do
+    if y >= @h - @tab_h do
+      case bar_index_at(x) do
+        nil -> {:noreply, st}
+        idx -> bar_action(st, Enum.at(@bar, idx))
+      end
+    else
+      case HelloKioskBrain.BatteryScreen.touch(st.bat, x, y) do
+        {:ok, bat} ->
+          Audio.touch()
+          repaint(%{st | bat: bat})
+
+        :none ->
+          {:noreply, st}
+      end
+    end
+  end
+
   defp on_touch(st, x, y) do
     cond do
       y >= @h - @tab_h ->
@@ -565,6 +589,10 @@ defmodule HelloKioskBrain.Kiosk do
       st.screen == :home and in_rect?(x, y, @vol_row_btn) ->
         Audio.touch()
         repaint(%{st | screen: :vol_dialog})
+
+      st.screen == :home and in_rect?(x, y, @battery_row_btn) ->
+        Audio.touch()
+        repaint(%{st | screen: :battery})
 
       # ホームの「USB」行(ボタン)→ 役割切替ダイアログ
       st.screen == :home and in_rect?(x, y, @usb_row_btn) ->
@@ -724,6 +752,13 @@ defmodule HelloKioskBrain.Kiosk do
     do: bl_step(%{st | last_key: code}, if(code == 29, do: 1, else: -1))
 
   defp on_key(%{screen: :bl_dialog} = st, _code), do: go(st, :home)
+
+  defp on_key(%{screen: :battery} = st, code) when code in [103, 105, 106, 108] do
+    case HelloKioskBrain.BatteryScreen.key(st.bat, code) do
+      {:ok, bat} -> repaint(%{st | bat: bat, last_key: code})
+      :none -> {:noreply, st}
+    end
+  end
 
   # 本体の音量キー: 「音量+」(印字 Page Up)= KEY_LEFTCTRL(29)、「音量−」= KEY_VOLUMEDOWN(114)。
   # 後者は DTB のキーマップに <3 4 KEY_VOLUMEDOWN> を足して初めてイベントが出る(priv/dtb の変種)。
@@ -1032,6 +1067,7 @@ defmodule HelloKioskBrain.Kiosk do
           :touch -> "タッチ/キー"
           :settings -> "設定"
           :demo_menu -> "デモ"
+          :battery -> "電池"
         end
 
       Native.render(header(title))
@@ -1097,14 +1133,32 @@ defmodule HelloKioskBrain.Kiosk do
       screen ->
         body =
           case screen do
-            :home -> home(st)
-            :touch -> touch(st)
-            :demo -> []
-            :spare1 -> sensor_screen()
-            :spare2 -> voice_screen(st)
-            :camera -> camera_screen()
-            :settings -> settings_screen(st)
-            :demo_menu -> demo_menu(st)
+            :home ->
+              home(st)
+
+            :touch ->
+              touch(st)
+
+            :demo ->
+              []
+
+            :spare1 ->
+              sensor_screen()
+
+            :spare2 ->
+              voice_screen(st)
+
+            :camera ->
+              camera_screen()
+
+            :settings ->
+              settings_screen(st)
+
+            :demo_menu ->
+              demo_menu(st)
+
+            :battery ->
+              [header("電池"), HelloKioskBrain.BatteryScreen.render(st.bat, safe_battery())]
           end
 
         Native.render([Draw.clear(@bg), body, tabs(st)])
@@ -1330,7 +1384,9 @@ defmodule HelloKioskBrain.Kiosk do
           Draw.text(520, y, :ml, :jp20, @dim, label),
           Draw.text(720, y, :ml, :jp20, col, value)
         ]
-      end)
+      end),
+      # 「電源」行もボタン(タップで電池履歴)。値の描画後に重ねて右端に表示する。
+      battery_row_button()
     ]
   end
 
@@ -1423,6 +1479,15 @@ defmodule HelloKioskBrain.Kiosk do
   defp bl_row_button do
     {x, y, w, h} = @bl_row_btn
     [Draw.rframe(x, y, w, h, 8, @tab_off)]
+  end
+
+  defp battery_row_button do
+    {x, y, w, h} = @battery_row_btn
+
+    [
+      Draw.rframe(x, y, w, h, 8, @tab_off),
+      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "履歴 >")
+    ]
   end
 
   defp bl_step(st, d) do
