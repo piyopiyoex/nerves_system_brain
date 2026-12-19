@@ -100,3 +100,11 @@ raw image は出力先と同じファイルシステム上で検証してから�
 JSON は標準出力に出す。終了コード 0 は全対象領域の一致と MBR/BPB 検査成功、1 は差異または読み取りエラーを示す。引数・環境の異常では JSON が出ない場合もある。実 SD は direct I/O、通常ファイルは buffered I/O で各領域を 3 回読む。固定レイアウトの MBR、metadata、p1、p2、p3/p4 の先頭 128 KiB を比較する。追加の範囲は `python3 tools/diagnose_sd.py SOURCE REFERENCE --region OFFSET LENGTH` でバイト単位（512 バイト境界）に指定する。
 
 容量が異なる場合の MBR 差異や、起動済み SD の metadata・初期化領域の差異は正常な場合がある。stable_difference は故障を意味しない。unstable や read_error も SD とリーダーのどちらが原因かは確定しない。比較元の manifest 検証、カーネルログ収集、実機試験は別途必要。診断中の外部書き込みやデバイス交換は避ける。全領域検査や起動検証ではない。
+
+## Phase 4B: 比較元の検証と診断結果の補足
+
+比較元には `just image` が生成した隣接 JSON manifest (schema 2) が必要となる。容量と image 全体の SHA-256 を照合する。これは署名検証ではない。通常ファイルの試験に限り `--allow-unverified-reference` で manifest がない場合を許容する。不正な manifest は許容しない。
+
+診断 JSON は schema 2 とし、領域別の状態集計を追加する。容量に対応した p4 の終端 CHS・セクタ数のみの差異は `capacity_difference_candidate` として補足する。追加の buffered read による参考情報であり、元の stable_difference と終了コード 1 は維持する。未使用領域の差異を自動的に正常とは判定しない。
+
+読み取り前後にパスと開いたファイルの識別情報を確認し、実 SD では容量も再確認する。実 SD の診断前後に dmesg の末尾 200 行を記録する。ログ取得権限がない場合も診断は続行する。ログは対象デバイスに限定されないため、共有前に確認する。デバイス交換との競合や外部書き込みを完全には検出できない。
