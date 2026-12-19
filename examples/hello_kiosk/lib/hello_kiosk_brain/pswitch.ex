@@ -21,8 +21,7 @@ defmodule HelloKioskBrain.Pswitch do
   def check_and_clear(devmem) when is_binary(devmem) do
     case read(devmem, @ctrl) do
       {:ok, v} when (v &&& @pswitch_irq) != 0 ->
-        write(devmem, @ctrl_clr, @pswitch_irq)
-        true
+        write(devmem, @ctrl_clr, @pswitch_irq) == :ok
 
       _ ->
         false
@@ -41,7 +40,7 @@ defmodule HelloKioskBrain.Pswitch do
         s = out |> String.trim() |> String.replace_prefix("0x", "")
 
         case Integer.parse(s, 16) do
-          {v, _} -> {:ok, v}
+          {v, ""} when v >= 0 and v <= 0xFFFF_FFFF -> {:ok, v}
           _ -> :error
         end
 
@@ -53,12 +52,14 @@ defmodule HelloKioskBrain.Pswitch do
   end
 
   defp write(devmem, addr, val) do
-    System.cmd(devmem, [
-      "0x" <> Integer.to_string(addr, 16),
-      "0x" <> Integer.to_string(val, 16)
-    ])
-
-    :ok
+    case System.cmd(
+           devmem,
+           ["0x" <> Integer.to_string(addr, 16), "0x" <> Integer.to_string(val, 16)],
+           stderr_to_stdout: true
+         ) do
+      {_, 0} -> :ok
+      _ -> :error
+    end
   rescue
     _ -> :error
   end

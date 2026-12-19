@@ -2,6 +2,25 @@ defmodule HelloKioskBrain.DisplayRecoveryTest do
   use ExUnit.Case, async: true
   alias HelloKioskBrain.DisplayRecovery
 
+  test "startup keeps backlight off until synchronization completes" do
+    state = DisplayRecovery.new(:ok, :standby)
+    desired = DisplayRecovery.desired_mode(:active, true)
+    assert desired == :standby
+
+    assert DisplayRecovery.reconcile(state, desired, fn _ -> flunk("unexpected write") end) ==
+             state
+
+    assert DisplayRecovery.desired_mode(:standby, false) == :standby
+    assert DisplayRecovery.desired_mode(:active, false) == :active
+  end
+
+  test "failed startup blanking is retried" do
+    state = DisplayRecovery.new(:error, :standby)
+
+    assert DisplayRecovery.reconcile(state, :standby, fn :standby -> :ok end).applied ==
+             :standby
+  end
+
   test "failed wake remains pending until successful write" do
     state = DisplayRecovery.new(:ok)
     state = DisplayRecovery.reconcile(state, :standby, fn :standby -> :ok end)

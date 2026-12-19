@@ -116,7 +116,7 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 | P10 起動信頼性・boot bundle | F01/F02/F05 | 上記の P10 checklist と worklog を参照。300 回は安定候補の目標であり、移植先の実績ではない。 |
 | P11 read-only・電源断耐性 | F02/F03/F04 | 実装と host/build/実機 A/B 確認済み。物理電源断試験は未完了。layout を維持し、rootfs runtime write、p4 mount policy、同期書き込みを定義。 |
 | P12 電池観測・接続回復 | F04/F06/F08/F14 | 読取専用の残量推定曲線、p4 への電池履歴・イベント記録、Kiosk 履歴画面を実装。host test 済み、実機未更新。実機再校正、給電切替、VintageNet 接続回復は未完了。誤 PSK、dongle 不在、5V 抜差し、USB 再列挙も確認する。 |
-| P13 蓋・表示・浅い standby | F07/F11 | アプリ側の初期実装・堅牢化・switch 初期状態取得・sysfs 自動検出あり（[再同期](worklog/20261218-p13-switch-sync.md)）（[追加記録](worklog/20261218-p13-hardening.md)）。表示障害回復を追加（[記録](worklog/20261218-p13-display-recovery.md)）。host/build/実機未検証。[source 整合性](worklog/20261218-p13-source-consistency.md)。詳細は [worklog](worklog/20261218-p13-standby.md)。 lid/key policy と input event を分離。電源操作、減光、消灯、復帰を状態機械で扱い、PWM/pinmux、電源別動作、USB/音声/network 回帰を確認する。 |
+| P13 蓋・表示・浅い standby | F07/F11 | [基本 standby 実機検証済み](worklog/20261219-p13-hardware-validation.md)。[蓋・タブレット移植](worklog/20261219-p13-lid-tablet-port.md) は実験用 boot bundle 生成成功、checksum 確認と実機検証待ち。[総合検証ガイド](p13-validation.md) を参照。初回入力抑制、耐久性、電源別動作・消費電力は未検証。 |
 | P14 USB 周辺機器・センサー | F12/F13 | CDC ACM と CP2112 の config/API を調査。再起動なしの抜差し、機器識別、sensor 値・単位・失敗表示を確認する。 |
 | P15 充電制御の安全性 | F09 | 電池仕様、温度、実電流、回路、異常時のハードウェア挙動を確認する。根拠が十分でなければ read-only 観測に留める。通常 firmware の有効化は別 ADR とする。 |
 | P16 STR と電池耐久 | F02/F04/F10/F11 | kernel fork と `strres` source、kernel/DTB/modules の整合を確認。alarm/manual wake、給電条件、USB/音声/network 復帰、電流と失敗率を測定する。 |

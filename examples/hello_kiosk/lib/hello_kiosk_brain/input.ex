@@ -2,8 +2,8 @@ defmodule HelloKioskBrain.Input do
   @moduledoc """
   evdev reader for SHARP Brain PW-SH6.
 
-  - touch : /dev/input/event1 (mxs-lradc-ts), ABS_X/ABS_Y in 0..4095, BTN_TOUCH
-  - keys  : /dev/input/event0 (brain-kbd-gpio), EV_KEY
+  - touch : mxs-lradc-ts, ABS_X/ABS_Y in 0..4095, BTN_TOUCH
+  - keys  : brain-kbd-gpio, EV_KEY
 
   Reads raw struct input_event (16 bytes on 32-bit ARM: 8-byte time + type16 +
   code16 + value32, little-endian) and forwards decoded events to a subscriber
@@ -16,8 +16,8 @@ defmodule HelloKioskBrain.Input do
   use GenServer
   import Bitwise, only: [band: 2]
 
-  @touch_dev ~c"/dev/input/event1"
-  @key_dev ~c"/dev/input/event0"
+  @touch_name "mxs-lradc-ts"
+  @key_name "brain-kbd-gpio"
   @scr_w 854
   @scr_h 480
 
@@ -44,37 +44,58 @@ defmodule HelloKioskBrain.Input do
     # NOTE: a :raw fd can only be read by its controlling (opening) process.
     # So each reader process opens ITS OWN fd — never share/pass a raw fd
     # (doing so crashes with :not_on_controlling_process).
-    touch = spawn_link(fn -> open_and_loop(@touch_dev, parent, :touch) end)
-    key = spawn_link(fn -> open_and_loop(@key_dev, parent, :key) end)
+    fixed_readers =
+      if Keyword.get(opts, :hardware, true) do
+        touch = spawn_link(fn -> open_named_loop(@touch_name, parent, :touch) end)
+        key = spawn_link(fn -> open_named_loop(@key_name, parent, :key) end)
+        send(self(), :discover_switches)
+        Process.send_after(self(), :startup_input_timeout, 2_000)
+        [touch, key]
+      else
+        []
+      end
+
     configured = Application.get_env(:hello_kiosk_brain, :switch_devices, [])
-    send(self(), :discover_switches)
 
     {:ok,
      %{
        sub: sub,
+       startup_pending: true,
        x: 0,
        y: 0,
        down: false,
        switches: %{},
        configured: Enum.map(configured, &to_string/1),
        switch_readers: %{},
-       fixed_readers: [touch, key],
+       fixed_readers: fixed_readers,
        sources: %{},
        pressed_keys: MapSet.new()
      }}
   end
 
-  def subscribe(pid), do: GenServer.cast(__MODULE__, {:subscribe, pid})
+  def subscribe(pid), do: subscribe(__MODULE__, pid)
+  def subscribe(server, pid), do: GenServer.cast(server, {:subscribe, pid})
 
   @impl true
   def handle_cast({:subscribe, pid}, state) do
-    for event <- Map.values(state.switches), do: send(pid, {:display_switch, event})
+    for {code, fallback} <- [{0, {:lid, :unknown}}, {1, {:tablet, :unknown}}] do
+      send(pid, {:display_switch, Map.get(state.switches, code, fallback)})
+    end
+
+    unless state.startup_pending, do: send(pid, :startup_input_ready)
     {:noreply, %{state | sub: pid}}
   end
 
   @impl true
   # 触れている間は、サンプルの区切り(EV_SYN)ごとに座標を {:pen, ...} で送る(手書きメモ用)。
   # state の :pen は後から足した項目なので Map.get/put で扱う(ホットロードでも落ちない)
+  def handle_info(:startup_input_timeout, state),
+    do: {:noreply, finish_startup(state)}
+
+  # Drop rather than replay input received before initial sensor discovery.
+  def handle_info({:ev, _, _, _, _}, %{startup_pending: true} = state),
+    do: {:noreply, state}
+
   def handle_info({:ev, :touch, 0, 0, _}, %{down: true} = state) do
     {px, py} = screen_xy(state)
     phase = if Map.get(state, :pen, false), do: :move, else: :down
@@ -103,24 +124,9 @@ defmodule HelloKioskBrain.Input do
     {:noreply, %{state | pressed_keys: pressed}}
   end
 
-  @doc false
-  def key_transition(pressed, code, value) do
-    held = MapSet.member?(pressed, code)
-
-    case {value, held} do
-      {1, false} -> {MapSet.put(pressed, code), :down}
-      {0, true} -> {MapSet.delete(pressed, code), :up}
-      {2, true} -> {pressed, :repeat}
-      _ -> {pressed, nil}
-    end
-  end
-
-  def handle_info({:switch, pid, code, value}, state) do
+  def handle_info({:switch_snapshot, pid, values}, state) do
     if pid in state.fixed_readers or pid in Map.values(state.switch_readers) do
-      case HelloKioskBrain.Standby.switch(code, value) do
-        nil -> {:noreply, state}
-        _ -> {:noreply, update_sources(state, Map.put(state.sources, {pid, code}, value))}
-      end
+      {:noreply, update_sources(state, replace_source(state.sources, pid, values))}
     else
       {:noreply, state}
     end
@@ -131,7 +137,7 @@ defmodule HelloKioskBrain.Input do
   end
 
   def handle_info(:discover_switches, state) do
-    reserved = Enum.map([@touch_dev, @key_dev], &List.to_string/1)
+    reserved = Enum.map([@touch_name, @key_name], &find_named_device/1)
     paths = (state.configured ++ discover_switch_devices()) |> Enum.uniq()
     paths = Enum.reject(paths, &(&1 in reserved))
 
@@ -170,6 +176,29 @@ defmodule HelloKioskBrain.Input do
   def handle_info({:reader_disconnected, _}, state), do: {:noreply, state}
   def handle_info({:ev, _, _, _, _}, state), do: {:noreply, state}
 
+  @doc false
+  def key_transition(pressed, code, value) do
+    held = MapSet.member?(pressed, code)
+
+    case {value, held} do
+      {1, false} -> {MapSet.put(pressed, code), :down}
+      {0, true} -> {MapSet.delete(pressed, code), :up}
+      {2, true} -> {pressed, :repeat}
+      _ -> {pressed, nil}
+    end
+  end
+
+  @doc false
+  def replace_source(sources, pid, values) do
+    sources = Map.reject(sources, fn {{source, _}, _} -> source == pid end)
+
+    Enum.reduce(values, sources, fn {code, value}, acc ->
+      if HelloKioskBrain.Standby.switch(code, value),
+        do: Map.put(acc, {pid, code}, value),
+        else: acc
+    end)
+  end
+
   defp forget_source(state, pid) do
     sources = Map.reject(state.sources, fn {{source, _}, _} -> source == pid end)
     update_sources(state, sources)
@@ -186,6 +215,13 @@ defmodule HelloKioskBrain.Input do
     end)
   end
 
+  @doc false
+  def lost_switch_events(previous, current) do
+    for {code, event} <- [{0, {:lid, :unknown}}, {1, {:tablet, :unknown}}],
+        Map.has_key?(previous, code) and not Map.has_key?(current, code),
+        do: event
+  end
+
   defp update_sources(state, sources) do
     switches = aggregate_switches(sources)
 
@@ -193,12 +229,54 @@ defmodule HelloKioskBrain.Input do
       notify(state, {:display_switch, event})
     end
 
-    # No remaining source: release the stale policy rather than trapping the UI.
-    for {code, _} <- state.switches, not Map.has_key?(switches, code) do
-      notify(state, {:display_switch, HelloKioskBrain.Standby.switch(code, 0)})
+    # Sensor loss is not evidence that the lid opened. Keep the UI recoverable
+    # through explicit activity, but do not synthesize a physical opening.
+    for event <- lost_switch_events(state.switches, switches) do
+      notify(state, {:display_switch, event})
     end
 
-    %{state | sources: sources, switches: switches}
+    state = %{state | sources: sources, switches: switches}
+
+    state =
+      if startup_ready?(switches),
+        do: finish_startup(state),
+        else: state
+
+    if Map.get(switches, 0) == {:lid, :closed} and
+         (state.down or Map.get(state, :pen, false)) do
+      notify(state, :touch_disconnected)
+      state |> Map.put(:down, false) |> Map.put(:pen, false)
+    else
+      state
+    end
+  end
+
+  defp finish_startup(%{startup_pending: true} = state) do
+    notify(state, :startup_input_ready)
+    %{state | startup_pending: false}
+  end
+
+  defp finish_startup(state), do: state
+
+  @doc false
+  def startup_ready?(switches),
+    do: Map.has_key?(switches, 0) and Map.has_key?(switches, 1)
+
+  @doc false
+  def find_named_device(name, root \\ "/sys/class/input", dev_root \\ "/dev/input") do
+    Path.wildcard(Path.join(root, "event*/device/name"))
+    |> Enum.find_value(fn path ->
+      case File.read(path) do
+        {:ok, value} ->
+          if String.trim(value) == name do
+            event = path |> Path.dirname() |> Path.dirname() |> Path.basename()
+            Path.join(dev_root, event)
+          end
+
+        _ ->
+          nil
+      end
+    end)
   end
 
   @doc false
@@ -231,7 +309,11 @@ defmodule HelloKioskBrain.Input do
     end
   end
 
-  defp touch_btn(state, 1), do: %{state | down: true}
+  defp touch_btn(state, 1) do
+    if Map.get(state.switches, 0) == {:lid, :closed},
+      do: state,
+      else: %{state | down: true}
+  end
 
   defp touch_btn(%{down: true} = state, 0) do
     # release: emit the last coordinate, calibrated to screen pixels
@@ -262,11 +344,24 @@ defmodule HelloKioskBrain.Input do
   # --- raw readers (each in its own linked process) ---
 
   defp open_and_loop(dev, parent, tag) do
+    read_device(dev, parent, tag)
+    Process.sleep(1_000)
+    open_and_loop(dev, parent, tag)
+  end
+
+  defp open_named_loop(name, parent, tag) do
+    if dev = find_named_device(name), do: read_device(String.to_charlist(dev), parent, tag)
+    Process.sleep(1_000)
+    open_named_loop(name, parent, tag)
+  end
+
+  defp read_device(dev, parent, tag) do
     case :file.open(dev, [:read, :raw, :binary]) do
       {:ok, fd} ->
         try do
-          sync_switches(dev, parent, tag)
-          read_loop(fd, parent, tag, dev, false)
+          if sync_switches(dev, parent, tag) == :ok do
+            read_loop(fd, parent, tag, dev, false)
+          end
         after
           :file.close(fd)
         end
@@ -277,34 +372,56 @@ defmodule HelloKioskBrain.Input do
       _ ->
         :ok
     end
-
-    Process.sleep(1_000)
-    open_and_loop(dev, parent, tag)
   end
 
   # Query after opening the event stream, so subsequent changes are queued.
-  defp sync_switches(dev, parent, _tag) do
+  # Dedicated switch readers must retry a failed snapshot even if no further
+  # input arrives. Keyboard/touch readers remain usable without the helper.
+  defp sync_switches(dev, parent, tag) do
     helper = Application.app_dir(:hello_kiosk_brain, "priv/bin/input_switches")
 
-    if File.exists?(helper) do
+    result =
       case System.cmd(helper, [List.to_string(dev)], stderr_to_stdout: true) do
-        {output, 0} ->
-          for line <- String.split(output, "\n", trim: true) do
-            case String.split(line) do
-              [code, value] when code in ["0", "1"] and value in ["0", "1"] ->
-                send(parent, {:switch, self(), String.to_integer(code), String.to_integer(value)})
+        {output, 0} -> parse_switch_snapshot(output)
+        _ -> :error
+      end
 
-              _ ->
-                :ok
-            end
+    case result do
+      {:ok, values} ->
+        send(parent, {:switch_snapshot, self(), values})
+        :ok
+
+      :error ->
+        switch_sync_failed(parent, tag)
+    end
+  rescue
+    _ in ErlangError -> switch_sync_failed(parent, tag)
+  end
+
+  defp switch_sync_failed(parent, tag) do
+    send(parent, {:switch_reset, self()})
+    if tag == :switch, do: :error, else: :ok
+  end
+
+  @doc false
+  def parse_switch_snapshot(output) do
+    output
+    |> String.split("\n", trim: true)
+    |> Enum.reduce_while({:ok, []}, fn line, {:ok, values} ->
+      case String.split(line) do
+        [code, value] when code in ["0", "1"] and value in ["0", "1"] ->
+          code = String.to_integer(code)
+
+          if List.keymember?(values, code, 0) do
+            {:halt, :error}
+          else
+            {:cont, {:ok, [{code, String.to_integer(value)} | values]}}
           end
 
         _ ->
-          :ok
+          {:halt, :error}
       end
-    end
-  rescue
-    _ in ErlangError -> :ok
+    end)
   end
 
   defp read_loop(fd, parent, tag, dev, dropped) do
@@ -318,15 +435,19 @@ defmodule HelloKioskBrain.Input do
             read_loop(fd, parent, tag, dev, true)
 
           dropped and type == 0 and code == 0 ->
-            sync_switches(dev, parent, tag)
-            read_loop(fd, parent, tag, dev, false)
+            if sync_switches(dev, parent, tag) == :ok do
+              read_loop(fd, parent, tag, dev, false)
+            end
 
           dropped ->
             read_loop(fd, parent, tag, dev, true)
 
           type == 5 ->
-            send(parent, {:switch, self(), code, value})
-            read_loop(fd, parent, tag, dev, false)
+            # A queued switch value may predate the initial snapshot. Use it
+            # only as a notification to query the current state again.
+            if sync_switches(dev, parent, tag) == :ok do
+              read_loop(fd, parent, tag, dev, false)
+            end
 
           true ->
             send(parent, {:ev, tag, type, code, value})

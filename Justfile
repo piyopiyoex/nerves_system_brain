@@ -78,19 +78,31 @@ app-check: app-clean
 app-clean:
     @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches
 
+# Build the experimental kernel and both DTBs into a new directory.
+boot-build output:
+    @CROSS_COMPILE="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" tools/build_boot_assets.sh "{{output}}"
+
 # Build firmware using the local System and toolchain.
 firmware: app-clean
-    @local_env="$(just local-env)"; \
+    @boot_override="${BRAIN_BOOT_DIR:-}"; \
+      local_env="$(just local-env)"; \
       set +u; eval "$local_env"; set -u; \
+      if [[ -n "$boot_override" ]]; then export BRAIN_BOOT_DIR="$(realpath "$boot_override")"; fi; \
       export BRAIN_KIOSK_PWM=1; \
       cd examples/hello_kiosk; \
       mix deps.get; \
       mix firmware
 
+# A/B upload cannot install experimental shared boot assets.
+upload-preflight:
+    @if [[ -n "${BRAIN_BOOT_DIR:-}" ]]; then echo "Use a separately provisioned SD card for custom boot assets" >&2; exit 1; fi
+
 # Build and upload firmware over USB Ethernet.
-upload host="172.31.85.213": firmware
-    @local_env="$(just local-env)"; \
+upload host="172.31.85.213": upload-preflight firmware
+    @boot_override="${BRAIN_BOOT_DIR:-}"; \
+      local_env="$(just local-env)"; \
       set +u; eval "$local_env"; set -u; \
+      if [[ -n "$boot_override" ]]; then export BRAIN_BOOT_DIR="$(realpath "$boot_override")"; fi; \
       export BRAIN_KIOSK_PWM=1; \
       cd examples/hello_kiosk; \
       mix upload "{{host}}"

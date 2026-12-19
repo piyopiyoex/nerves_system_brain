@@ -84,3 +84,4 @@ PW-SH6 の USB 端子は、次のどちらか一方の役割で使います。
 - [erlinit の設定](erlinit.md) — Linux 起動後の Erlang/Elixir 起動設定。
 - [設計判断（ADR）](adr/README.md) — 採用した構成と理由。
 - [`hello_kiosk` の説明](../examples/hello_kiosk/README.md) — サンプルアプリの使い方。
+- [P13 総合検証ガイド](p13-validation.md) — 蓋・表示・浅い standby の検証と復旧。
