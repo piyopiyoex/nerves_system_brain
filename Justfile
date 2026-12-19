@@ -81,7 +81,12 @@ check:
     @tools/check_fat_classification.sh
     @tools/check_sd_safety.sh
     @tools/check_image_publication.sh
+    @tools/check_sd_diagnostics.sh
 
 # 予備 USB SD に直接書き込み、重要領域を検証する。
 provision-sd firmware device report:
     @sudo tools/provision_sd.sh {{quote(firmware)}} {{quote(device)}} {{quote(report)}}
+
+# SD と検証済み image の重要領域を読み取り専用で比較する。
+diagnose-sd source reference:
+    @python3 tools/diagnose_sd.py {{quote(source)}} {{quote(reference)}}

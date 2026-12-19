@@ -92,3 +92,11 @@ raw image は出力先と同じファイルシステム上で検証してから�
 ### 安全性の回帰テスト
 
 `just check` と CI では、デバイス情報を模擬した安全性判定と、一時ファイルによる image 公開処理を検証する。実ブロックデバイスへのアクセスや sudo は不要。既存 image / manifest の保護、manifest 公開失敗時の image の取り消し、マウント確認コマンドの異常終了を検証する。実機でのデバイス交換や自動マウントとの競合、電源断耐性は保証しない。
+
+## Phase 4A: 読み取り専用のメディア診断
+
+`just diagnose-sd SOURCE REFERENCE` は既存の `inspect_sd.sh` と重要領域の SHA-256 比較を組み合わせる。REFERENCE は検証済みの通常ファイルとし、実 SD の場合は USB の whole-disk by-id を指定する。必要な読み取り権限を事前に確保し、自動マウントを無効にする。正常な SD は接続しない。
+
+JSON は標準出力に出す。終了コード 0 は全対象領域の一致と MBR/BPB 検査成功、1 は差異または読み取りエラーを示す。引数・環境の異常では JSON が出ない場合もある。実 SD は direct I/O、通常ファイルは buffered I/O で各領域を 3 回読む。固定レイアウトの MBR、metadata、p1、p2、p3/p4 の先頭 128 KiB を比較する。追加の範囲は `python3 tools/diagnose_sd.py SOURCE REFERENCE --region OFFSET LENGTH` でバイト単位（512 バイト境界）に指定する。
+
+容量が異なる場合の MBR 差異や、起動済み SD の metadata・初期化領域の差異は正常な場合がある。stable_difference は故障を意味しない。unstable や read_error も SD とリーダーのどちらが原因かは確定しない。比較元の manifest 検証、カーネルログ収集、実機試験は別途必要。診断中の外部書き込みやデバイス交換は避ける。全領域検査や起動検証ではない。
