@@ -45,5 +45,7 @@ brain_require_provisioning_fwup() {
         echo "ERROR: provisioning fwup must be $BRAIN_PROVISIONING_FWUP_VERSION (found: $version)" >&2
         return 1
     }
+    # shellcheck disable=SC2034
+    # 呼び出し元の provision_sd.sh が provisioning report に記録する。
     BRAIN_PROVISIONING_FWUP_VERSION_ACTUAL=$version
 }
