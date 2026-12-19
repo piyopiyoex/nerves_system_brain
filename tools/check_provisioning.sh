@@ -47,19 +47,6 @@ with open(image + '.json', 'x') as out:
     out.write('\n')
 PYMANIFEST
 # 同一ファイルシステム上で上書きなしに公開する。manifest を完了印とする。
-python3 - "$image" "$output" <<'PYPUBLISH'
-import os, sys
-src, dst = sys.argv[1:]
-for path in (src, src + '.json'):
-    with open(path, 'rb') as f:
-        os.fsync(f.fileno())
-os.link(src, dst)
-try:
-    os.link(src + '.json', dst + '.json')
-except BaseException:
-    if os.path.samestat(os.stat(src), os.lstat(dst)):
-        os.unlink(dst)
-    raise
-PYPUBLISH
+python3 "$(dirname "$0")/publish_image.py" "$image" "$output"
 sha256sum "$output"
 echo 'Host provisioning checks passed; hardware boot is not verified.'

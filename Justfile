@@ -79,6 +79,8 @@ check:
     @tools/check_fwup.sh
     @tools/check_provisioning_args.sh
     @tools/check_fat_classification.sh
+    @tools/check_sd_safety.sh
+    @tools/check_image_publication.sh
 
 # 予備 USB SD に直接書き込み、重要領域を検証する。
 provision-sd firmware device report:

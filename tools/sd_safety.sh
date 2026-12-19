@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # 指定されたデバイスの識別情報と安全性を再確認する。
+sd_is_block() { [[ -b $1 ]]; }
+
 check_target() {
     local link="$1"
     local dev="$2"
@@ -20,10 +22,16 @@ check_target() {
     [[ -z ${mounts//[[:space:]]/} ]] || fail 'Mounted or swap device'
     swaps=$(swapon --noheadings --raw --show=NAME) || fail 'Cannot inspect swap'
     while IFS= read -r node; do
-        [[ -b $node ]] || fail 'Invalid child device'
+        sd_is_block "$node" || fail 'Invalid child device'
         holders=$(ls -A "/sys/class/block/${node##*/}/holders") || fail 'Cannot inspect holders'
         [[ -z $holders ]] || fail "Device has holders: $node"
-        if findmnt -rn -S "$node" >/dev/null; then fail "Mounted: $node"; fi
+        local mount_status=0
+        findmnt -rn -S "$node" >/dev/null || mount_status=$?
+        case $mount_status in
+            0) fail "Mounted: $node" ;;
+            1) ;;
+            *) fail "Cannot inspect mount: $node" ;;
+        esac
         if grep -Fqx "$node" <<< "$swaps"; then fail "Swap: $node"; fi
     done <<< "$nodes"
 }

@@ -96,6 +96,7 @@ path = [
   "post-build.sh",
   "tools/*.exs",
   "tools/*.sh",
+  "tools/publish_image.py",
   "tools/build_boot_assets.sh",
   "tools/build_experimental_boot_assets.sh",
   "tools/package_edsh6exe.sh",
