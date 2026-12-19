@@ -90,3 +90,11 @@ provision-sd firmware device report:
 # SD と検証済み image の重要領域を読み取り専用で比較する。
 diagnose-sd source reference:
     @python3 tools/diagnose_sd.py {{quote(source)}} {{quote(reference)}}
+
+# 実 SD の診断結果を標準出力へ出す。書き込みは行わない。
+diagnose-device device reference:
+    @sudo python3 tools/diagnose_sd.py {{quote(device)}} {{quote(reference)}}
+
+# 任意のセクタ境界領域を追加で比較する。
+diagnose-device-region device reference offset length:
+    @sudo python3 tools/diagnose_sd.py --region {{quote(offset)}} {{quote(length)}} {{quote(device)}} {{quote(reference)}}

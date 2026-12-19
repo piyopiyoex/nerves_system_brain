@@ -67,6 +67,28 @@ def kernel_log():
         return {'error': str(exc)}
 
 
+def check_idle(info, swaps, holders):
+    # マウント、swap、device mapper 等の利用中デバイスを拒否する。
+    def visit(node):
+        name = node['name']
+        if any(node['mountpoints'] or []) or name in swaps or holders(name):
+            raise OSError(f'device in use: {name}')
+        for child in node.get('children', []):
+            visit(child)
+    visit(info)
+
+
+def block_preflight(source):
+    info = json.loads(command('lsblk', '-Jbp', '-o',
+        'NAME,TYPE,TRAN,SIZE,RO,LOG-SEC,MODEL,SERIAL,MAJ:MIN,MOUNTPOINTS',
+        str(source)))['blockdevices'][0]
+    if info['type'] != 'disk' or info['tran'] != 'usb' or info['log-sec'] != 512:
+        raise OSError('expected USB disk with 512-byte logical sectors')
+    swaps = {os.path.realpath(x) for x in command('swapon', '--noheadings', '--raw', '--show=NAME').splitlines()}
+    check_idle(info, swaps, lambda name: any(Path('/sys/class/block', Path(name).name, 'holders').iterdir()))
+    return info
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source')
@@ -100,14 +122,18 @@ def main():
                     identity(source.stat()) != initial or identity(os.fstat(fd)) != initial or
                     identity(reference.stat()) != ref_initial or identity(os.fstat(ref.fileno())) != ref_initial):
                 raise OSError('source or reference changed')
-            if block and int(command('blockdev', '--getsize64', pinned)) != capacity:
-                raise OSError('device capacity changed')
+            if block:
+                if int(command('blockdev', '--getsize64', pinned)) != capacity:
+                    raise OSError('device capacity changed')
+                if block_preflight(source) != info:
+                    raise OSError('device metadata changed')
 
         if block:
             pinned = f'/proc/{os.getpid()}/fd/{fd}'
-            info = json.loads(command('lsblk', '-Jbd', '-o', 'NAME,TYPE,TRAN,SIZE,RO,LOG-SEC,MODEL,SERIAL', str(source)))['blockdevices'][0]
-            if info['type'] != 'disk' or info['tran'] != 'usb' or info['log-sec'] != 512:
-                parser.error('expected USB disk with 512-byte logical sectors')
+            try:
+                info = block_preflight(source)
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+                parser.error(f'physical preflight failed: {exc}')
             if source.stat().st_rdev != os.fstat(fd).st_rdev:
                 parser.error('device changed')
             capacity = int(command('blockdev', '--getsize64', pinned))

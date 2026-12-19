@@ -45,7 +45,23 @@ PYTEST
 python3 - "$work" <<'PYTEST'
 import hashlib, json, pathlib, sys, struct
 sys.path.insert(0, 'tools')
-from diagnose_sd import classify, capacity_only
+from diagnose_sd import classify, capacity_only, check_idle
+node = {"name": "/dev/test", "mountpoints": [None], "children": [{"name": "/dev/test1", "mountpoints": [None]}]}
+check_idle(node, set(), lambda _: False)
+for swaps, holders in [({"/dev/test1"}, lambda _: False), (set(), lambda n: n.endswith("1"))]:
+    try:
+        check_idle(node, swaps, holders)
+    except OSError:
+        pass
+    else:
+        raise AssertionError("busy device accepted")
+node["children"][0]["mountpoints"] = ["/mnt/test"]
+try:
+    check_idle(node, set(), lambda _: False)
+except OSError:
+    pass
+else:
+    raise AssertionError("mounted device accepted")
 assert classify(['a','b','a'], 'a') == 'unstable'
 a = bytearray(512)
 a[510:] = b'\x55\xaa'
