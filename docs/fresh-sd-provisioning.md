@@ -72,7 +72,7 @@ manifest は firmware、image、boot asset の SHA-256 と fwup version を記�
 
 予備 SD のみを接続し、自動マウントを無効化する。既知の起動可能な SD は取り外す。
 `ls -l /dev/disk/by-id/` で USB のディスク全体の永続名を確認する。
-`just provision-sd FIRMWARE /dev/disk/by-id/usb-...` は firmware のコピーを事前検証し、
+`just provision-sd FIRMWARE DEVICE NEW_REPORT.json` は firmware のコピーを事前検証し、
 容量・識別情報・マウント・swap・holders を確認した後、明示的な ERASE 入力を要求する。
 書き込みは `fwup complete` を使用する。全容量の dd は通常手順に含めない。
 flush 後、MBR、FAT、boot ファイル、rootfs、初期環境、p3/p4 初期マーカーを読み戻して検証する。
@@ -80,3 +80,11 @@ flush 後、MBR、FAT、boot ファイル、rootfs、初期環境、p3/p4 初期
 ロックは協調的であり、自動マウントや他の書き込みを完全には防げない。
 現段階では serial は検証用の provisioning-test 固定であり、量産用途ではない。
 物理結果の JSON 化と出力の原子性改善は後続課題とする。
+
+### 安全性強化と完了記録
+
+書き込み前と読み戻し後に論理セクタサイズも再確認する。書き込み後は udev の処理完了を待つ。自動マウントの無効化と正常な参照 SD の取り外しは引き続き必須であり、デバイス交換との競合を完全には防止できない。
+
+報告先は既存ファイルのないパスを指定する。書き込み前に `incomplete` の JSON を作成し、読み戻し成功時のみ `.verified.json` を追加する。両者は実機起動を保証しない。直接スクリプトを実行する場合は環境変数 `NERVES_SERIAL_NUMBER` を指定できる（sudo の環境変数引き継ぎに注意）。未指定時は従来の `provisioning-test` を使う。
+
+raw image は出力先と同じファイルシステム上で検証してから上書きなしで公開する。JSON を完了印とし、強制終了などで image のみ残った場合は未完了として扱う。ハードリンク対応の出力先が必要となる。

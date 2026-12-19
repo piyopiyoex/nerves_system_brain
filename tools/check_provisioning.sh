@@ -11,22 +11,19 @@ capacity=${3:-873463808}
 [[ -f "$firmware" && -s "$firmware" ]] || exit 2
 [[ ! -e "$output" && ! -L "$output" ]] || { echo 'Output must not exist' >&2; exit 2; }
 for cmd in fwup python3 mcopy fsck.fat e2fsck fw_printenv unzip cmp; do command -v "$cmd" >/dev/null || { echo "Missing: $cmd" >&2; exit 1; }; done
-work=$(mktemp -d)
+work=$(mktemp -d -- "$(dirname -- "$output")/.brain-image.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 image=$work/disk.img
+cp -- "$firmware" "$work/input.fw"
+firmware=$work/input.fw
 fwup --version
 sha256sum "$firmware"
 truncate -s "$capacity" "$image"
-NERVES_SERIAL_NUMBER=provisioning-test fwup -a -d "$image" -i "$firmware" -t complete
+NERVES_SERIAL_NUMBER=${NERVES_SERIAL_NUMBER:-provisioning-test} fwup -a -d "$image" -i "$firmware" -t complete
 "$(dirname "$0")/verify_provisioning.sh" "$firmware" "$image" "$capacity" "$work"
 fat_warning=$(cat "$work/warning")
-# 排他的な新規ファイル作成により既存ファイルやデバイスを上書きしない。
-python3 - "$image" "$output" <<'PYOUT'
-import shutil, sys
-with open(sys.argv[1], 'rb') as src, open(sys.argv[2], 'xb') as dst:
-    shutil.copyfileobj(src, dst)
-PYOUT
-python3 - "$firmware" "$output" "$fat_warning" <<'PYMANIFEST'
+# 検証済みの一時ファイルから manifest を作成する。
+python3 - "$firmware" "$image" "$fat_warning" <<'PYMANIFEST'
 import hashlib, json, os, subprocess, sys, zipfile
 
 def digest(stream):
@@ -49,5 +46,20 @@ with open(image + '.json', 'x') as out:
     json.dump(manifest, out, indent=2, sort_keys=True)
     out.write('\n')
 PYMANIFEST
+# 同一ファイルシステム上で上書きなしに公開する。manifest を完了印とする。
+python3 - "$image" "$output" <<'PYPUBLISH'
+import os, sys
+src, dst = sys.argv[1:]
+for path in (src, src + '.json'):
+    with open(path, 'rb') as f:
+        os.fsync(f.fileno())
+os.link(src, dst)
+try:
+    os.link(src + '.json', dst + '.json')
+except BaseException:
+    if os.path.samestat(os.stat(src), os.lstat(dst)):
+        os.unlink(dst)
+    raise
+PYPUBLISH
 sha256sum "$output"
 echo 'Host provisioning checks passed; hardware boot is not verified.'

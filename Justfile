@@ -81,5 +81,5 @@ check:
     @tools/check_fat_classification.sh
 
 # 予備 USB SD に直接書き込み、重要領域を検証する。
-provision-sd firmware device:
-    @sudo tools/provision_sd.sh {{quote(firmware)}} {{quote(device)}}
+provision-sd firmware device report:
+    @sudo tools/provision_sd.sh {{quote(firmware)}} {{quote(device)}} {{quote(report)}}

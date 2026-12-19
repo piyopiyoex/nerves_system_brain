@@ -10,6 +10,7 @@ check_target() {
     [[ $(lsblk -dn -o MAJ:MIN,SERIAL,MODEL -- "$dev") == "$identity" ]] || fail 'Device identity changed'
     [[ $(lsblk -dn -o TYPE -- "$dev") == disk ]] || fail 'Not a whole disk'
     [[ $(lsblk -dn -o TRAN -- "$dev") == usb ]] || fail 'Not USB transport'
+    [[ $(blockdev --getss "$dev") == 512 ]] || fail 'Expected 512-byte logical sectors'
     [[ $(blockdev --getro "$dev") == 0 ]] || fail 'Read-only device'
     [[ $(blockdev --getsize64 "$dev") == "$size" ]] || fail 'Capacity mismatch'
     local nodes node holders mounts swaps
