@@ -63,3 +63,5 @@ blank SD の初回 provisioning と A/B update を別段階で扱う。
   評価できた場合。
 - bootcount/rollback を導入する boot manager または recovery updater の責務と実装が固まった場合。
 - standard `mix upload` protocol と安全な inactive-slot writer を結合できた場合。
+
+実 firmware を用いた初回 provisioning の検証手順は [fresh-sd-provisioning.md](../fresh-sd-provisioning.md) を参照。

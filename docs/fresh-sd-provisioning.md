@@ -1,0 +1,50 @@
+# 新規 SD カードの初期 provisioning
+
+## 目的と前提
+
+P13 とは独立して、既存 SD に依存しない初回起動を検証する。正常起動する SD は書き込み対象にしない。実験には予備 SD のみを使う。
+
+## ホスト側の検証
+
+Linux で fwup、Python 3、mtools、dosfstools、e2fsprogs、u-boot-tools、unzip を用意する。CI の fwup は 1.16.0。通常の System / application ビルド手順は [local-build.md](local-build.md) を参照する。
+
+```bash
+just local-setup
+just local-build
+# local-env の出力を Bash で評価してから application をビルドする。
+eval "$(just local-env)"
+(cd examples/hello_kiosk && mix deps.get && mix firmware)
+find examples/hello_kiosk/_build -name '*.fw'
+# 上で確認した実際の firmware パスを指定する。
+just image /path/to/hello_kiosk.fw /tmp/brain-fresh.img
+just inspect-sd /tmp/brain-fresh.img
+```
+
+`image` は新規の通常ファイルに complete を適用する。既存出力を拒否し、MBR、FAT、ext4、boot asset、初期 slot、p4 の fresh 状態を検査する。成功時だけ出力の作成に進む。イメージ容量は最小構成の 833 MiB。実機容量への p4 拡張は別途 `mix burn` で検証する。バイト単位で同一の再ビルドを保証するものではない。ハッシュと fwup バージョンを記録する。
+
+## 実機切り分け
+
+1. 予備 SD の現状を読み取り専用で記録する。`lsblk` で対象を確認し、自動マウントを解除する。
+2. [buildbrain](https://github.com/brain-hackers/buildbrain) の固定リリースのイメージと手順を確認し、予備 SD で upstream 単独起動を試す。直接起動に必要な操作も記録する。
+3. upstream image、Nerves image、予備 SD の `tools/inspect_sd.sh` 出力を比較する。正常 SD の参照は必要時のみ、読み取り専用で行う。
+4. 同じ予備 SD に標準の `mix burn` を実行し、起動を試す。書き込み前に対象を再確認する。
+5. 差分を一つずつ切り分ける。FAT 種別は BPB のクラスタ数から判定し、MBR の type と区別する。差異だけでは原因と断定しない。
+6. 初回起動成功後に A/B 更新、rollback、p4 の初期化とデータ保持を確認する。
+
+ホスト検証の成功は PW-SH6 の起動成功を意味しない。upstream の起動要件と実機結果は未確認であり、現時点では production の fwup 設定を変更しない。
+
+## 容量一致 image の実機比較（予備 SD のみ）
+
+2026-12-19 の比較では、15,978,201,088 bytes の image A と B の全領域を比較し、p4 の ending CHS の 3 bytes だけが異なることを確認した。A は fwup の出力、B は正常 SD と同じ CHS を持つ実験用 image。production の設定は変更しない。
+
+正常 SD を物理的に取り外し、自動マウントを無効にする。予備 SD のデータは全消去される。USB カードリーダーの永続名を確認し、全 partition をアンマウントする。
+
+```bash
+lsblk -o NAME,SIZE,TYPE,TRAN,MODEL,SERIAL,RO,MOUNTPOINTS
+ls -l /dev/disk/by-id/usb-*
+sudo tools/test_sd_provisioning.sh "$WORK/capacity-matched.img" /dev/disk/by-id/usb-REPLACE_ME
+```
+
+容量が一致する USB whole disk のみを受け付ける。確認文字列を入力した後、全領域を書き込み、flush 後に全 bytes を比較する。ログは `/tmp/brain-sd-provisioning.*.log` に保存する。PASS は書き込みの検証結果であり、起動成功ではない。自動マウントやデバイス交換を完全に防ぐ仕組みではないため、実行中に抜き差ししない。
+
+A の cold boot が失敗した場合に限り、同じ予備 SD で B を同様に試す。両方失敗した場合は upstream Brainux の起動を確認する。起動結果は別途 worklog に記録する。

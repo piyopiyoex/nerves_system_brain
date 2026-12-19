@@ -172,6 +172,7 @@ assert_active_dtb()
 printf '==> complete selects slot A and HOST\n'
 NERVES_SERIAL_NUMBER=ci-serial fwup -a -d "$disk_image" -i "$firmware" -t complete
 assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" HOST
+assert_boot_file_matches edsh6exe.bin "$BRAIN_BOOT_DIR/edsh6exe.bin" "native loader"
 assert_boot_file_matches zImage "$BRAIN_BOOT_DIR/zImage" 'kernel'
 assert_boot_file_matches imx28-pwsh6-host.dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" 'HOST DTB reference'
 assert_boot_file_matches imx28-pwsh6-peripheral.dtb "$BRAIN_BOOT_DIR/imx28-pwsh6-peripheral.dtb" 'NCM DTB reference'
@@ -268,6 +269,7 @@ assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-b.txt" 'active slot
 printf '==> usb_host restores HOST DTB without changing slot selector\n'
 fwup -a -d "$disk_image" -i "$firmware" -t usb_host
 assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" HOST
+assert_boot_file_matches edsh6exe.bin "$BRAIN_BOOT_DIR/edsh6exe.bin" "native loader"
 assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-b.txt" 'active slot selector after usb_host'
 
 # The real upgrade.a/upgrade.b tasks require / to be mounted from a PW-SH6

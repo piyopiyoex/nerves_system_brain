@@ -116,7 +116,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes \
             bc binutils build-essential bzip2 cpio curl diffutils file findutils flex \
-            e2fsprogs gawk git gzip libmnl-dev libncurses-dev make patch perl python3 rsync sed tar unzip wget which
+            e2fsprogs dosfstools mtools u-boot-tools gawk git gzip libmnl-dev libncurses-dev make patch perl python3 rsync sed tar unzip wget which
 
       - name: Install fwup
         run: |
@@ -155,6 +155,12 @@ jobs:
           mix deps.get
           mix firmware
           mix nerves.info
+
+      - name: Verify fresh image from actual application firmware
+        run: |
+          mapfile -t firmware < <(find examples/hello_kiosk/_build/brain_dev -type f -name '*.fw')
+          test "${#firmware[@]}" -eq 1
+          just image "${firmware[0]}" "$RUNNER_TEMP/brain-fresh.img"
 
   hello-kiosk-host:
     runs-on: ubuntu-latest

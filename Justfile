@@ -60,3 +60,11 @@ local-clean:
     else \
       echo "No Brain Buildroot output at $dir"; \
     fi
+
+# 実 firmware から検証済みの新規 raw image を生成する。
+image firmware output:
+    @tools/check_provisioning.sh {{quote(firmware)}} {{quote(output)}}
+
+# SD または raw image の MBR / BPB を読み取り専用で調べる。
+inspect-sd source:
+    @tools/inspect_sd.sh {{quote(source)}}
