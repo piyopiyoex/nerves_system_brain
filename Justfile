@@ -127,13 +127,21 @@ app-check: app-clean
 app-clean:
     @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches
 
+# 実験用 kernel と HOST/NCM 両 DTB を新しい出力先へ作る。
+boot-build output:
+    @CROSS_COMPILE="{{brain_build_dir}}/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" tools/build_boot_assets.sh "{{output}}"
+
 # P13 実験用 firmware を作る。
 firmware: kiosk-firmware
+
+# A/B OTA では共有 boot assets を更新できないため、別の boot bundle 指定を拒否する。
+upload-preflight:
+    @if [[ -n "${BRAIN_BOOT_DIR:-}" ]]; then echo "Use a separately provisioned SD card for custom boot assets" >&2; exit 1; fi
 
 # ローカル System と PWM 対応 firmware を使って実機へ upload する。
 [positional-arguments]
 [no-cd]
-upload host="172.31.85.213": kiosk-firmware
+upload host="172.31.85.213": upload-preflight firmware
     @brain_env="$(just --justfile "{{justfile_directory()}}/Justfile" local-env)"; \
       cd "{{kiosk_dir}}"; \
       set +u; eval "$brain_env"; set -u; \

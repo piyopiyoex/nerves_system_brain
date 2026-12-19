@@ -146,9 +146,9 @@ defmodule HelloKioskBrain.Kiosk do
       other -> Logger.error("Kiosk: init_display => #{inspect(other)}")
     end
 
-    Input.subscribe(self())
-    # 保存済みの明るさ(5 段階)を反映
-    initial_backlight = HelloKioskBrain.Backlight.apply_saved()
+    # 初期センサー同期までは消灯し、保存済み輝度は変更しない。
+    standby_enabled = HelloKioskBrain.Backlight.configured?()
+    initial_backlight = HelloKioskBrain.Backlight.off()
 
     devmem = resolve_devmem()
     # 起動前の押下ラッチを掃除(いきなり確認画面が出るのを防ぐ)
@@ -160,8 +160,12 @@ defmodule HelloKioskBrain.Kiosk do
           System.monotonic_time(:millisecond),
           Application.get_env(:hello_kiosk_brain, :standby, [])
         ),
-      standby_enabled: HelloKioskBrain.Backlight.configured?(),
-      display_recovery: HelloKioskBrain.DisplayRecovery.new(initial_backlight),
+      standby_enabled: standby_enabled,
+      display_recovery: HelloKioskBrain.DisplayRecovery.new(initial_backlight, :standby),
+      startup_display_pending: standby_enabled,
+      startup_input_ready: false,
+      pswitch_ready: false,
+      input_monitor: nil,
       swallow_touch: false,
       screen: :home,
       ticks: 0,
@@ -237,6 +241,7 @@ defmodule HelloKioskBrain.Kiosk do
 
   @impl true
   def handle_info(:tick, st) do
+    st = ensure_input_subscription(st)
     st = %{st | ticks: st.ticks + 1}
     st = maybe_power_button(st)
     st = display_event(st, :tick)
@@ -300,7 +305,34 @@ defmodule HelloKioskBrain.Kiosk do
   # 時報デモ中のタッチはデモを終了して元の画面に戻る
   def handle_info({:display_switch, event}, st), do: {:noreply, display_event(st, event)}
 
-  def handle_info(:touch_disconnected, st), do: {:noreply, %{st | swallow_touch: false}}
+  def handle_info({:DOWN, ref, :process, _pid, _reason}, %{input_monitor: ref} = st)
+      when is_reference(ref) do
+    st = cancel_touch(%{st | input_monitor: nil, startup_input_ready: false})
+    st = display_event(st, {:lid, :unknown})
+    {:noreply, display_event(st, {:tablet, :unknown})}
+  end
+
+  def handle_info(:startup_input_ready, %{input_monitor: ref} = st) when is_reference(ref) do
+    pswitch_ready = Pswitch.clear(st.devmem) == :ok
+    pending = st.startup_display_pending
+
+    st = %{
+      st
+      | startup_input_ready: true,
+        startup_display_pending: false,
+        pswitch_ready: pswitch_ready
+    }
+
+    {:noreply, if(pending, do: display_event(st, :activity), else: st)}
+  end
+
+  def handle_info(:touch_disconnected, st) do
+    {:noreply, cancel_touch(st)}
+  end
+
+  def handle_info({:touch, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
+  def handle_info({:key, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
+  def handle_info({:pen, _, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
 
   def handle_info({:touch, _, _}, %{swallow_touch: true} = st),
     do: {:noreply, %{st | swallow_touch: false}}
@@ -311,7 +343,7 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   def handle_info({:key, code, :down}, st) do
-    if st.standby.tablet do
+    if HelloKioskBrain.Standby.keyboard_blocked?(st.standby) do
       {:noreply, st}
     else
       {st, consume} = display_activity(st)
@@ -373,6 +405,28 @@ defmodule HelloKioskBrain.Kiosk do
   def handle_info(:flight_tick, %{screen: :flight} = st), do: {:noreply, flight_tick(st)}
 
   def handle_info(_, st), do: {:noreply, st}
+
+  @doc false
+  def ensure_input_subscription(%{input_monitor: nil} = st) do
+    case Process.whereis(Input) do
+      nil ->
+        st
+
+      pid ->
+        ref = Process.monitor(pid)
+        Input.subscribe(pid, self())
+        %{st | input_monitor: ref, startup_input_ready: false}
+    end
+  end
+
+  def ensure_input_subscription(st), do: st
+
+  defp cancel_touch(%{screen: :anim, anim: %{mod: m, s: s}} = st) do
+    s = if function_exported?(m, :cancel_pen, 1), do: m.cancel_pen(s), else: s
+    %{st | swallow_touch: false, anim: %{st.anim | s: s}}
+  end
+
+  defp cancel_touch(st), do: %{st | swallow_touch: false}
 
   defp dispatch_touch(st, x, y) do
     if HelloKioskBrain.TimeSignal.demo_clock() != nil do
@@ -901,6 +955,15 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # 電源ボタン(PSWITCH)短押しを tick 毎にポーリング。押下 → 電源OFF確認画面。
+  defp maybe_power_button(%{startup_input_ready: false} = st) do
+    %{st | pswitch_ready: false}
+  end
+
+  # 同期完了時のクリアに失敗した場合は、成功するまで押下を通知しない。
+  defp maybe_power_button(%{pswitch_ready: false} = st) do
+    %{st | pswitch_ready: Pswitch.clear(st.devmem) == :ok}
+  end
+
   defp maybe_power_button(st) do
     if Pswitch.check_and_clear(st.devmem) do
       {st, consume} = display_activity(st)
@@ -929,9 +992,10 @@ defmodule HelloKioskBrain.Kiosk do
   defp display_event(st, event) do
     next = HelloKioskBrain.Standby.event(st.standby, event, System.monotonic_time(:millisecond))
     previous = st.display_recovery
+    desired = HelloKioskBrain.DisplayRecovery.desired_mode(next.mode, st.startup_display_pending)
 
     recovery =
-      HelloKioskBrain.DisplayRecovery.reconcile(previous, next.mode, fn
+      HelloKioskBrain.DisplayRecovery.reconcile(previous, desired, fn
         :active -> HelloKioskBrain.Backlight.on()
         :dimmed -> HelloKioskBrain.Backlight.dim()
         :standby -> HelloKioskBrain.Backlight.off()
@@ -962,11 +1026,14 @@ defmodule HelloKioskBrain.Kiosk do
   def handle_call(:display_status, _from, st) do
     {:reply,
      %{
-       desired: st.standby.mode,
+       desired:
+         HelloKioskBrain.DisplayRecovery.desired_mode(st.standby.mode, st.startup_display_pending),
+       startup_display_pending: st.startup_display_pending,
        enabled: st.standby_enabled,
        recovery: st.display_recovery,
        lid: st.standby.lid,
-       tablet: st.standby.tablet
+       tablet: st.standby.tablet,
+       startup_input_ready: st.startup_input_ready
      }, st}
   end
 
@@ -1161,8 +1228,6 @@ defmodule HelloKioskBrain.Kiosk do
       _ -> paint_screen(st)
     end
   end
-
-  defp paint_header_only(%{standby: %{mode: :standby}}), do: :ok
 
   defp paint_header_only(st) do
     if HelloKioskBrain.TimeSignal.demo_clock() != nil do

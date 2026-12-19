@@ -15,3 +15,10 @@
 | [2026-09-24](20260924-automatic-rollback-real-device-verification.md) | one-shot boot state と automatic rollback の実装・実機検証 |
 | [2026-11-30](20261130-feature-port.md) | upstream 実験機能の再移植・検証課題 |
 | [2026-12-17](20261217-storage-powercut.md) | read-only rootfs、p4 mount policy、同期書き込み、電源断試験 harness |
+
+| [2026-12-19](20261219-p13-lid-tablet-port.md) | P13 蓋・タブレットモード移植 |
+| [2026-12-19](20261219-p13-consolidation.md) | P13 総合レビューと検証準備 |
+| [2026-12-19](20261219-p13-startup-backlight.md) | P13 起動時のバックライト制御 |
+| [2026-12-19](20261219-p13-otp-recovery-test.md) | P13 Input 購読復旧のホストテスト |
+| [2026-12-19](20261219-p13-final-review.md) | P13 統合レビュー・PSWITCH 同期境界 |
+| [2026-12-19](20261219-p13-validation-plan.md) | P13 設計・検証手順の集約 |

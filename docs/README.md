@@ -87,3 +87,4 @@ PW-SH6 の USB 端子は、次のどちらか一方の役割で使います。
 - [蓋・タブレット入力の作業記録](worklog/20261221-lid-tablet-mode.md) — P13 の実装と PW-SH6 検証状況。
 - [設計判断（ADR）](adr/README.md) — 採用した構成と理由。
 - [`hello_kiosk` の説明](../examples/hello_kiosk/README.md) — サンプルアプリの使い方。
+- [P13 総合検証ガイド](p13-validation.md) — 蓋・表示・浅い standby の検証と復旧。
