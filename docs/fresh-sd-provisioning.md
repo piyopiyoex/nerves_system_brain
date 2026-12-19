@@ -67,3 +67,16 @@ cat /tmp/brain-fresh.img.json
 manifest は firmware、image、boot asset の SHA-256 と fwup version を記録する。実機起動を保証しない。生成途中で失敗した出力は再利用せず、削除して再生成する。容量指定時の fwup の拡張動作は実環境で確認が必要。
 
 `just check` は既存の静的検査、fwup 回帰試験、引数検査、FAT 診断分類を実行する。manifest schema 2 の `warnings` に `fat_boot_volume_label_mismatch` を記録する。診断は C locale の観測済み出力に限定し、未知の書式も拒否する。FAT の修復は行わない。
+
+## Phase 3: 実 SD への直接書き込み（実機検証前）
+
+予備 SD のみを接続し、自動マウントを無効化する。既知の起動可能な SD は取り外す。
+`ls -l /dev/disk/by-id/` で USB のディスク全体の永続名を確認する。
+`just provision-sd FIRMWARE /dev/disk/by-id/usb-...` は firmware のコピーを事前検証し、
+容量・識別情報・マウント・swap・holders を確認した後、明示的な ERASE 入力を要求する。
+書き込みは `fwup complete` を使用する。全容量の dd は通常手順に含めない。
+flush 後、MBR、FAT、boot ファイル、rootfs、初期環境、p3/p4 初期マーカーを読み戻して検証する。
+全領域の一致や実機起動は保証しない。USB の抜き差しや他プロセスの操作は禁止する。
+ロックは協調的であり、自動マウントや他の書き込みを完全には防げない。
+現段階では serial は検証用の provisioning-test 固定であり、量産用途ではない。
+物理結果の JSON 化と出力の原子性改善は後続課題とする。

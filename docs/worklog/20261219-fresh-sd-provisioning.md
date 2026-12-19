@@ -32,3 +32,9 @@ fwup、FAT 検査ツール、実機を利用した一連の試験は未実施。
 ## FAT 診断分類
 
 開発機で fwup 1.16.0 による実 firmware の complete と MBR 検査が成功した。fsck.fat 4.2 は BOOT label の不整合を報告し終了コード 1 となった。既知の出力だけを許容する分類器、回帰試験、manifest の警告、just check を追加した。分類器の fixture 試験と引数試験を実施した。実 firmware の再検証、全ホスト検査、実機起動は未実施。
+
+### Phase 3 初期実装
+
+既存の USB 安全確認とオフライン検証を共通化し、fwup complete による直接書き込みと
+重要領域の読み戻しを追加した。boot ファイル抽出の対話を除去した。
+実 firmware / 実 SD での新経路の確認は未実施。起動失敗の原因は未確定。

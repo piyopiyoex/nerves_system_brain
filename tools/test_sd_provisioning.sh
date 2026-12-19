@@ -22,27 +22,10 @@ exec > >(tee -a "$report") 2>&1
 trap 'echo "Report: $report"' EXIT
 identity=$(lsblk -dn -o MAJ:MIN,SERIAL,MODEL -- "$dev")
 [[ -n $identity ]] || fail 'Cannot identify device'
-check_target() {
-    [[ $(realpath -e -- "$link") == "$dev" ]] || fail 'Device path changed'
-    [[ $(lsblk -dn -o MAJ:MIN,SERIAL,MODEL -- "$dev") == "$identity" ]] || fail 'Device identity changed'
-    [[ $(lsblk -dn -o TYPE -- "$dev") == disk ]] || fail 'Not a whole disk'
-    [[ $(lsblk -dn -o TRAN -- "$dev") == usb ]] || fail 'Not USB transport'
-    [[ $(blockdev --getro "$dev") == 0 ]] || fail 'Read-only device'
-    [[ $(blockdev --getsize64 "$dev") == "$size" ]] || fail 'Capacity mismatch'
-    local nodes node holders mounts
-    nodes=$(lsblk -nrpo NAME -- "$dev") || fail 'Cannot enumerate device'
-    [[ -n $nodes ]] || fail 'No device nodes'
-    mounts=$(lsblk -nrpo MOUNTPOINTS -- "$dev") || fail 'Cannot inspect mounts'
-    [[ -z ${mounts//[[:space:]]/} ]] || fail 'Mounted or swap device'
-    while IFS= read -r node; do
-        [[ -b $node ]] || fail 'Invalid child device'
-        holders=$(ls -A "/sys/class/block/${node##*/}/holders") || fail 'Cannot inspect holders'
-        [[ -z $holders ]] || fail "Device has holders: $node"
-        if findmnt -rn -S "$node" >/dev/null; then fail "Mounted: $node"; fi
-        if grep -Fqx "$node" < <(swapon --noheadings --raw --show=NAME); then fail "Swap: $node"; fi
-    done <<< "$nodes"
-}
-check_target
+# shellcheck source=tools/sd_safety.sh
+source "$script_dir/sd_safety.sh"
+
+check_target "$link" "$dev" "$identity" "$size"
 # 同じデバイスへの本スクリプトの並行実行を拒否する。
 exec 9<"$dev"
 flock -n 9 || fail 'Device locked'
@@ -54,16 +37,16 @@ echo 'Disconnect the known-good SD. ALL DATA on the target will be destroyed.'
 [[ -t 0 ]] || fail 'Interactive confirmation required'
 read -r -p "Type ERASE $link : " answer
 [[ $answer == "ERASE $link" ]] || fail 'Confirmation rejected'
-check_target
+check_target "$link" "$dev" "$identity" "$size"
 # デバイスを開いた後も識別を確認する。自動マウントは事前に無効化すること。
 exec 8<>"$dev"
 [[ $(stat -Lc '%t:%T' /proc/$$/fd/8) == $(stat -Lc '%t:%T' "$dev") ]] || fail 'Opened device mismatch'
-check_target
+check_target "$link" "$dev" "$identity" "$size"
 dd if="$image" bs=4M conv=fsync status=progress >&8
 exec 8>&-
 sync
 blockdev --flushbufs "$dev"
-check_target
+check_target "$link" "$dev" "$identity" "$size"
 echo '=== Full read-back ==='
 cmp -n "$size" -- "$image" "$dev" || fail 'Read-back mismatch'
 echo 'READBACK: IDENTICAL'
