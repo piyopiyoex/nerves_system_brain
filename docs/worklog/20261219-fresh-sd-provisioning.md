@@ -22,3 +22,13 @@ fwup、FAT 検査ツール、実機を利用した一連の試験は未実施。
 - Nerves metadata の表示値の差は UUID、slot B、p4 fresh/ready。CRC は未検証。
 - 容量一致 image の MBR の差は p4 ending CHS の 3 bytes のみ。CHS を合わせた実験用 image と元 image の全 15,978,201,088 bytes の比較でも差は同じ 3 bytes のみ。
 - 予備 SD への書き込み・読み戻し用スクリプトを追加。実デバイスでの検証と cold boot は未実施。原因は未確定。
+
+## 追加実装（部分実装）
+
+容量指定、JSON manifest、rootfs payload 比較、初期 metadata の検査を追加した。全領域診断の固定容量制限を解除した。通常の物理 provisioning、FAT 警告の厳密な分類、依存バージョンの完全な記録は未実装。production fwup 設定は変更していない。
+
+ホスト環境では Bash 構文と引数拒否のみ確認する。fwup 等の依存ツールと実機がないため、実 firmware による動作確認は未実施。32 KiB の読み戻し不一致と起動失敗の因果関係は未確定。
+
+## FAT 診断分類
+
+開発機で fwup 1.16.0 による実 firmware の complete と MBR 検査が成功した。fsck.fat 4.2 は BOOT label の不整合を報告し終了コード 1 となった。既知の出力だけを許容する分類器、回帰試験、manifest の警告、just check を追加した。分類器の fixture 試験と引数試験を実施した。実 firmware の再検証、全ホスト検査、実機起動は未実施。

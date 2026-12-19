@@ -65,3 +65,9 @@ blank SD の初回 provisioning と A/B update を別段階で扱う。
 - standard `mix upload` protocol と安全な inactive-slot writer を結合できた場合。
 
 実 firmware を用いた初回 provisioning の検証手順は [fresh-sd-provisioning.md](../fresh-sd-provisioning.md) を参照。
+
+## 2026-12-19 追記
+
+初期 image は firmware の complete task から生成し、既存 SD の複製を前提にしない。容量と checksum を記録する。通常 provisioning と全領域の媒体診断を分離する。既知の FAT 差異を理由とした production 設定変更は行わない。後続の A/B 設計は ADR 0011、0012、0014 を参照する。
+
+実 firmware の `fsck.fat -n` で確認した BOOT label の不整合のみを警告として扱う。終了コードと診断全文の組み合わせを検査し、その他の異常は拒否する。production の FAT は変更しない。

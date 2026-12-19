@@ -51,6 +51,10 @@ jobs:
 
       - name: Check fwup tasks
         run: tools/check_fwup.sh
+      - name: Check provisioning arguments
+        run: tools/check_provisioning_args.sh
+      - name: Check FAT diagnostic classification
+        run: tools/check_fat_classification.sh
 
   system-project:
     runs-on: ubuntu-latest

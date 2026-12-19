@@ -68,3 +68,14 @@ image firmware output:
 # SD または raw image の MBR / BPB を読み取り専用で調べる。
 inspect-sd source:
     @tools/inspect_sd.sh {{quote(source)}}
+
+# 実容量に合わせた image を生成する。
+image-capacity firmware output bytes:
+    @tools/check_provisioning.sh {{quote(firmware)}} {{quote(output)}} {{quote(bytes)}}
+
+# ホスト側の静的検査と provisioning 回帰試験を実行する。
+check:
+    @tools/check.sh
+    @tools/check_fwup.sh
+    @tools/check_provisioning_args.sh
+    @tools/check_fat_classification.sh

@@ -48,3 +48,22 @@ sudo tools/test_sd_provisioning.sh "$WORK/capacity-matched.img" /dev/disk/by-id/
 容量が一致する USB whole disk のみを受け付ける。確認文字列を入力した後、全領域を書き込み、flush 後に全 bytes を比較する。ログは `/tmp/brain-sd-provisioning.*.log` に保存する。PASS は書き込みの検証結果であり、起動成功ではない。自動マウントやデバイス交換を完全に防ぐ仕組みではないため、実行中に抜き差ししない。
 
 A の cold boot が失敗した場合に限り、同じ予備 SD で B を同様に試す。両方失敗した場合は upstream Brainux の起動を確認する。起動結果は別途 worklog に記録する。
+
+## 基本設計と段階的な実装
+
+- Phase 1: `complete` を唯一の初期 image 生成経路とし、容量と SHA-256 を JSON に記録する。既存 SD は入力にしない。
+- Phase 2: 実 firmware の rootfs payload、boot assets、MBR、初期 metadata、p3/p4 marker を検証する。FAT の label/hidden sectors の差は原因と断定しない。`fsck.fat -n` の終了コード 1 は、BOOT label の既知の診断だけが出た場合に限り許容する。未知の診断は失敗とする。
+- Phase 3: USB whole disk の識別と明示確認を維持する。通常経路は `fwup complete` と必要領域の読み戻しに移行する予定。現時点の全領域比較ツールは診断専用とする。
+- Phase 4: 予備 SD、reader、host を交換して容量と読み戻しを比較する。正常 SD は取り外す。
+- Phase 5: fresh cold boot、p4 初期化、再起動、A/B update、rollback、電源断を実機で確認する。
+
+容量指定と manifest の例:
+
+```bash
+just image-capacity /path/to/hello_kiosk.fw /tmp/brain-fresh.img 15978201088
+cat /tmp/brain-fresh.img.json
+```
+
+manifest は firmware、image、boot asset の SHA-256 と fwup version を記録する。実機起動を保証しない。生成途中で失敗した出力は再利用せず、削除して再生成する。容量指定時の fwup の拡張動作は実環境で確認が必要。
+
+`just check` は既存の静的検査、fwup 回帰試験、引数検査、FAT 診断分類を実行する。manifest schema 2 の `warnings` に `fat_boot_volume_label_mismatch` を記録する。診断は C locale の観測済み出力に限定し、未知の書式も拒否する。FAT の修復は行わない。

@@ -15,7 +15,7 @@ link=$2
 dev=$(realpath -e -- "$link")
 [[ -b $dev ]] || fail 'Expected block device'
 size=$(stat -c %s -- "$image")
-[[ $size == 15978201088 ]] || fail 'Expected the experimental 15978201088-byte image'
+(( size >= 1705984 * 512 && size % 512 == 0 )) || fail 'Invalid image capacity'
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 report=$(mktemp /tmp/brain-sd-provisioning.XXXXXX.log)
 exec > >(tee -a "$report") 2>&1
