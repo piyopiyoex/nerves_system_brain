@@ -120,3 +120,19 @@ JSON は標準出力に出す。終了コード 0 は全対象領域の一致と
 ### 内容単位の比較（Phase 4D）
 
 `just diagnose-semantic SOURCE REFERENCE FIRMWARE` は検証済み image と元の firmware を使い、boot ファイル、rootfs payload、U-Boot 環境変数を比較する。実 SD は `diagnose-device-semantic` を使用する。firmware の SHA256 は manifest と照合する。容量の異なる reference も利用できる。既存の direct I/O 診断は維持し、追加の比較は buffered read と一時ファイルを使用する。作業領域は約 650 MiB 必要。fsck は修復せず終了コードと出力を記録する。環境変数には機器固有情報が含まれる可能性があるため、報告の共有前に確認する。差異は故障判定ではなく、終了コードも従来の領域比較を維持する。実機起動の保証はしない。
+
+## 物理 provisioning 用 fwup の準備
+
+`just provision-sd` は sudo の secure PATH に依存する。ユーザーの mise や Buildroot の PATH を root に引き継がない。物理書き込みには、信頼する fwup 1.16.0 を root 管理領域へコピーして使用する。
+
+```bash
+# Nerves Buildroot 版を選ぶ場合
+just install-provisioning-fwup "$HOME/nerves_systems/o/brain/host/bin/fwup"
+
+# または、mise 版を明示的に選ぶ場合（version が 1.16.0 の場合のみ受け付ける）
+just install-provisioning-fwup "$(mise which fwup)"
+
+sudo /usr/local/libexec/nerves-system-brain/fwup --version
+```
+
+インストール時に選択した実行ファイルは root 所有・group/world non-writable として配置する。特権 provisioning はこの固定パスの所有者・権限・version を確認し、他の `fwup` や PATH 上の実行ファイルへフォールバックしない。バイナリの出所を確認して信頼できるものだけを指定すること。現行の実機実験では 1.16.0 を固定し、1.17.2 への変更は別途検証する。

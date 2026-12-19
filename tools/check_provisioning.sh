@@ -10,16 +10,19 @@ capacity=${3:-873463808}
 [[ ! -e "$output.json" && ! -L "$output.json" ]] || exit 2
 [[ -f "$firmware" && -s "$firmware" ]] || exit 2
 [[ ! -e "$output" && ! -L "$output" ]] || { echo 'Output must not exist' >&2; exit 2; }
-for cmd in fwup python3 mcopy fsck.fat e2fsck fw_printenv unzip cmp; do command -v "$cmd" >/dev/null || { echo "Missing: $cmd" >&2; exit 1; }; done
+FWUP_BIN=${FWUP_BIN:-$(command -v fwup || true)}
+[[ -n $FWUP_BIN && -x $FWUP_BIN ]] || { echo 'Missing executable: fwup (set FWUP_BIN explicitly)' >&2; exit 1; }
+export FWUP_BIN
+for cmd in python3 mcopy fsck.fat e2fsck fw_printenv unzip cmp; do command -v "$cmd" >/dev/null || { echo "Missing: $cmd" >&2; exit 1; }; done
 work=$(mktemp -d -- "$(dirname -- "$output")/.brain-image.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 image=$work/disk.img
 cp -- "$firmware" "$work/input.fw"
 firmware=$work/input.fw
-fwup --version
+"$FWUP_BIN" --version
 sha256sum "$firmware"
 truncate -s "$capacity" "$image"
-NERVES_SERIAL_NUMBER=${NERVES_SERIAL_NUMBER:-provisioning-test} fwup -a -d "$image" -i "$firmware" -t complete
+NERVES_SERIAL_NUMBER=${NERVES_SERIAL_NUMBER:-provisioning-test} "$FWUP_BIN" -a -d "$image" -i "$firmware" -t complete
 "$(dirname "$0")/verify_provisioning.sh" "$firmware" "$image" "$capacity" "$work"
 fat_warning=$(cat "$work/warning")
 # 検証済みの一時ファイルから manifest を作成する。
@@ -36,7 +39,7 @@ firmware, image, fat_warning = sys.argv[1:]
 with open(firmware, 'rb') as f, open(image, 'rb') as i, zipfile.ZipFile(firmware) as z:
     manifest = dict(schema=2, warnings=[fat_warning] if fat_warning else [], capacity_bytes=os.path.getsize(image),
                     firmware_sha256=digest(f), image_sha256=digest(i),
-                    fwup=subprocess.check_output(['fwup', '--version'], text=True).strip(),
+                    fwup=subprocess.check_output([os.environ['FWUP_BIN'], '--version'], text=True).strip(),
                     boot_assets={}, hardware_boot_verified=False)
     for name in z.namelist():
         if name.startswith('data/brain-'):

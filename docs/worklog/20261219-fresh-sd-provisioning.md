@@ -62,3 +62,7 @@ manifest の容量・SHA-256 照合、読み取り前後の識別情報確認、
 ### Phase 4D
 
 物理診断で MBR の容量差候補、metadata・boot・rootfs の安定した差異を観測した。内容単位の比較を追加した。元 firmware の SHA256 を照合し、boot ファイル、rootfs payload、環境変数、読み取り専用 fsck の結果を記録する。実 SD での追加検証は未実施。
+
+### Phase 5A.1: 物理 provisioning の fwup 実行環境
+
+sudo の secure PATH にユーザーの mise / Nerves Buildroot `fwup` が含まれず、root 実行時に `fwup` が見つからないことを確認した。物理書き込み用には、開発者が明示した fwup 1.16.0 を `/usr/local/libexec/nerves-system-brain/fwup` へ root 所有・非書き込み可能で配置する方針を採用。特権スクリプトは固定パス、所有者、mode、version を確認し、ユーザー PATH は継承しない。ホスト回帰試験を追加。実機へのインストール・SD 書き込み・cold boot は未実施。

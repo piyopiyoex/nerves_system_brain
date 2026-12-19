@@ -61,6 +61,8 @@ jobs:
         run: tools/check_image_publication.sh
       - name: Check read-only SD diagnostics
         run: tools/check_sd_diagnostics.sh
+      - name: Check privileged provisioning fwup policy
+        run: tools/check_provisioning_fwup.sh
 
   system-project:
     runs-on: ubuntu-latest

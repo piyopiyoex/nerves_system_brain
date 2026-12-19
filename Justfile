@@ -82,6 +82,11 @@ check:
     @tools/check_sd_safety.sh
     @tools/check_image_publication.sh
     @tools/check_sd_diagnostics.sh
+    @tools/check_provisioning_fwup.sh
+
+# 物理 provisioning 用 fwup 1.16.0 を root 管理領域へ登録する。
+install-provisioning-fwup fwup:
+    @sudo tools/install_provisioning_fwup.sh {{quote(fwup)}}
 
 # 予備 USB SD に直接書き込み、重要領域を検証する。
 provision-sd firmware device report:
