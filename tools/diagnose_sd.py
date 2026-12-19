@@ -11,6 +11,7 @@ from collections import Counter
 import subprocess
 import sys
 from pathlib import Path
+from semantic_sd import semantic
 
 REGIONS = [('mbr', 0, 512), ('metadata', 0, 1048576),
            ('boot', 2048*512, 131072*512), ('rootfs_a', 133120*512, 524288*512),
@@ -93,6 +94,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source')
     parser.add_argument('reference', help='verified regular image')
+    parser.add_argument('--firmware', help='enable semantic comparison using original firmware')
     parser.add_argument('--allow-unverified-reference', action='store_true')
     parser.add_argument('--region', nargs=2, type=int, metavar=('OFFSET', 'LENGTH'))
     args = parser.parse_args()
@@ -196,11 +198,18 @@ def main():
 
             except (OSError, subprocess.SubprocessError) as exc:
                 entry.update(status='read_error', error=str(exc))
+        if args.firmware:
+            if report['reference_verification'] != 'manifest_match':
+                parser.error('semantic comparison requires verified reference')
+            try:
+                report['semantic'] = semantic(fd, ref.fileno(), args.firmware, data, digest, revalidate)
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+                report['semantic'] = {'error': str(exc)}
         if block:
             report['kernel_after'] = kernel_log()
         report['summary'] = dict(Counter(r['status'] for r in report['regions']))
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    return int(report['inspection']['exit_code'] != 0 or any(r['status'] != 'match' for r in report['regions']))
+    return int('error' in report.get('semantic', {}) or report['inspection']['exit_code'] != 0 or any(r['status'] != 'match' for r in report['regions']))
 
 
 if __name__ == '__main__':

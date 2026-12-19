@@ -58,3 +58,7 @@ manifest の容量・SHA-256 照合、読み取り前後の識別情報確認、
 ### Phase 4C
 
 実 SD の利用状態を読み取り前後に確認し、マウント・swap・holders のある媒体を拒否する。実 SD 用の Just recipe と任意領域の診断手順を追加した。実メディアでの検証は今後実施する。
+
+### Phase 4D
+
+物理診断で MBR の容量差候補、metadata・boot・rootfs の安定した差異を観測した。内容単位の比較を追加した。元 firmware の SHA256 を照合し、boot ファイル、rootfs payload、環境変数、読み取り専用 fsck の結果を記録する。実 SD での追加検証は未実施。

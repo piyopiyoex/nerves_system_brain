@@ -116,3 +116,7 @@ JSON は標準出力に出す。終了コード 0 は全対象領域の一致と
 `just diagnose-device` は USB whole disk の by-id パスと manifest 付きの参照 image を引数に取る。`just diagnose-device-region` はさらにバイト単位の offset と length を取る（512 バイト境界）。過去の 32 KiB 差異の正確な offset は当時の記録から確認し、推測しない。比較元の容量を超える領域は検査できない。
 
 標準出力を新規の JSON ファイルへ、標準エラーを別ファイルへ保存し、終了コードも記録する。終了コード 1 は差異または読み取り失敗を示す。事前検査失敗時は JSON が生成されない場合がある。ログには他のデバイスの情報も含まれる。共有前に確認する。direct I/O は OS のページキャッシュを回避するが、リーダーや SD 内部のキャッシュまでは保証しない。実機での動作は未確認。
+
+### 内容単位の比較（Phase 4D）
+
+`just diagnose-semantic SOURCE REFERENCE FIRMWARE` は検証済み image と元の firmware を使い、boot ファイル、rootfs payload、U-Boot 環境変数を比較する。実 SD は `diagnose-device-semantic` を使用する。firmware の SHA256 は manifest と照合する。容量の異なる reference も利用できる。既存の direct I/O 診断は維持し、追加の比較は buffered read と一時ファイルを使用する。作業領域は約 650 MiB 必要。fsck は修復せず終了コードと出力を記録する。環境変数には機器固有情報が含まれる可能性があるため、報告の共有前に確認する。差異は故障判定ではなく、終了コードも従来の領域比較を維持する。実機起動の保証はしない。

@@ -98,3 +98,10 @@ diagnose-device device reference:
 # 任意のセクタ境界領域を追加で比較する。
 diagnose-device-region device reference offset length:
     @sudo python3 tools/diagnose_sd.py --region {{quote(offset)}} {{quote(length)}} {{quote(device)}} {{quote(reference)}}
+
+# firmware の内容と SD の意味的な差異を読み取り専用で調べる。
+diagnose-semantic source reference firmware:
+    @python3 tools/diagnose_sd.py --firmware {{quote(firmware)}} {{quote(source)}} {{quote(reference)}}
+
+diagnose-device-semantic device reference firmware:
+    @sudo python3 tools/diagnose_sd.py --firmware {{quote(firmware)}} {{quote(device)}} {{quote(reference)}}
