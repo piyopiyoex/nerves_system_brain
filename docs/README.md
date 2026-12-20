@@ -53,7 +53,7 @@ System が担当するもの:
 |---|---|
 | OS/System を初回に作る、Buildroot の設定を変える | リポジトリの `just local-*` コマンド |
 | アプリのコードを変えて firmware を作る | `mix firmware` |
-| 初めて microSD を準備する、System を更新する | `mix burn` |
+| 初めて microSD を準備する、System を更新する | `just burn-sd` |
 | 起動済み端末へアプリを更新する | `mix upload` |
 | USB を PC 直結用または周辺機器用に切り替える | `brain-usb-mode`、または `mix burn --task` |
 
@@ -70,14 +70,14 @@ PW-SH6 の USB 端子は、次のどちらか一方の役割で使います。
 
 ## 更新の考え方
 
-最初の `mix burn` は microSD に起動領域、OS、アプリ、データ領域を作ります。カード上のデータは消去されます。
+最初の `just burn-sd` は microSD に起動領域、OS、アプリ、データ領域を作ります。カード上のデータは消去されます。
 
 起動後にアプリだけを変更した場合は `mix upload` で非稼働側の領域へ転送します。起動に失敗した場合に備え、前のアプリへ戻れる仕組みがあります。詳しくは[`mix upload` による更新](mix-upload.md)を参照してください。
 
 ## 関連ページ
 
 - [初回セットアップガイド](getting-started.md) — 必要なもの、System とアプリのビルド、microSD 起動、接続。
-- [ローカル System 開発](local-build.md) — Buildroot 出力を再利用した System 開発。
+- [ローカル System 開発](local-build.md) — checkout 内の Buildroot 出力を使う System 開発。
 - [rootfs と永続データ](storage.md) — 読み取り専用 rootfs、p4 の初期化、電源断に備えた保存。
 - [USB モード](usb-mode.md) — HOST / NCM の切り替え。
 - [`mix upload` による更新](mix-upload.md) — アプリ更新と復旧の手順。

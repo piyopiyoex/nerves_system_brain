@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch the minimum fixed buildbrain assets needed for direct SD boot on PW-SH6.
+# PW-SH6 の SD 起動に使う固定版の buildbrain ファイルを取得する。
 set -euo pipefail
 
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -52,8 +52,27 @@ require_command awk
 require_command install
 require_command mktemp
 require_command rm
+require_command cmp
 
 mkdir -p -- "$OUTPUT_DIR"
+
+verify_assets()
+(
+    cd -- "$1"
+    sha256sum --check --status <<'EOF'
+d26b7b0c35457d386410505cfc707ecfc358ea7131e932aac67f8677da952244  edsh6exe.bin
+313ca53e692afdc1774841bd3d5dcdb334d8e2cba8c0312af0bda33581672092  zImage
+c45cc5cccd9047f00283aca3e276bedd0f3468f10f55a766dcad20abff0a2df0  imx28-pwsh6.dtb
+EOF
+)
+
+# 固定版と一致するファイルは再取得せず、増分ビルドで再利用する。
+if verify_assets "$OUTPUT_DIR" 2>/dev/null &&
+    cmp -s "$REPO_ROOT/boot/imx28-pwsh6-peripheral.dtb" "$OUTPUT_DIR/imx28-pwsh6-peripheral.dtb"; then
+    printf 'Reusing verified PW-SH6 boot assets in %s\n' "$OUTPUT_DIR"
+    exit 0
+fi
+
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nerves-brain-boot.XXXXXX")
 trap 'rm -rf -- "$WORK_DIR"' EXIT
 
@@ -69,6 +88,10 @@ unzip -p "$UBOOT_PATH" release/edsh6exe.bin > "$WORK_DIR/edsh6exe.bin"
 unzip -p "$LINUX_PATH" release/zImage > "$WORK_DIR/zImage"
 unzip -p "$LINUX_PATH" release/imx28-pwsh6.dtb > "$WORK_DIR/imx28-pwsh6.dtb"
 cp "$REPO_ROOT/boot/imx28-pwsh6-peripheral.dtb" "$WORK_DIR/imx28-pwsh6-peripheral.dtb"
+verify_assets "$WORK_DIR" || {
+    printf 'error: boot asset checksum mismatch\n' >&2
+    exit 1
+}
 
 for asset in edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb; do
     [ -s "$WORK_DIR/$asset" ] || {

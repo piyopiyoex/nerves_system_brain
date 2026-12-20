@@ -97,9 +97,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Set local System build root
-        run: echo "NERVES_SYSTEMS_DIR=$RUNNER_TEMP/nerves_systems" >> "$GITHUB_ENV"
-
       - name: Set up Erlang/Elixir
         uses: erlef/setup-beam@v1
         with:
@@ -138,23 +135,18 @@ jobs:
       - name: Prepare System dependencies
         run: just local-setup
 
-      - name: Fetch pinned boot assets
-        run: tools/fetch_boot_assets.sh
-
-      - name: Build system from clean Buildroot output
+      - name: クリーンな Buildroot 出力から System を作成
         run: |
           just local-clean
           just local-build
-          test -s "$RUNNER_TEMP/nerves_systems/o/brain/images/rootfs.tar"
-          test -s "$RUNNER_TEMP/nerves_systems/o/brain/images/rootfs.ext4"
+          test -s "o/brain/images/rootfs.tar"
+          test -s "o/brain/images/rootfs.ext4"
 
-      - name: Build hello_kiosk firmware with Nerves 2
-        working-directory: examples/hello_kiosk
-        run: |
-          eval "$(just --justfile ../../Justfile local-env)"
-          mix deps.get
-          mix firmware
-          mix nerves.info
+      - name: 開発用コマンドで hello_kiosk の firmware を作成
+        run: just kiosk-firmware
+
+      - name: firmware を一時イメージに書き込み MBR を検証
+        run: just kiosk-check
 
   hello-kiosk-host:
     runs-on: ubuntu-latest
@@ -171,8 +163,13 @@ jobs:
           version-file: examples/hello_kiosk/.tool-versions
           version-type: strict
 
-      - name: Install Nerves bootstrap
-        run: mix archive.install hex nerves_bootstrap 1.17.4 --force
+      - name: Set up just
+        uses: extractions/setup-just@v4
+        with:
+          just-version: '1.40.0'
+
+      - name: Nerves bootstrap をインストール
+        run: just --justfile ../../Justfile bootstrap
 
       - name: Install host dependencies
         run: |

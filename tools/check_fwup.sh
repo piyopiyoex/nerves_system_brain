@@ -84,14 +84,12 @@ ops_log="$work_dir/ops.log"
 fw_env_config="$work_dir/fw_env.config"
 boot_state_env_config="$work_dir/boot-state-fw_env.config"
 
-mkdir -p -- "$system_dir/images/fwup_include" "$system_dir/boot"
+mkdir -p -- "$system_dir/images/fwup_include" "$system_dir/images/brain-boot"
 printf 'ci-rootfs\n' > "$system_dir/images/rootfs.squashfs"
 cp -- "$REPO_ROOT/fwup_include/provisioning.conf" \
     "$system_dir/images/fwup_include/provisioning.conf"
-cp -- "$REPO_ROOT/boot/uEnv.a.txt" "$system_dir/boot/uEnv.a.txt"
-cp -- "$REPO_ROOT/boot/uEnv.b.txt" "$system_dir/boot/uEnv.b.txt"
-cp -- "$REPO_ROOT/boot/uEnv.auto-a.txt" "$system_dir/boot/uEnv.auto-a.txt"
-cp -- "$REPO_ROOT/boot/uEnv.auto-b.txt" "$system_dir/boot/uEnv.auto-b.txt"
+cp -- "$REPO_ROOT"/boot/uEnv.*.txt "$system_dir/images/brain-boot/"
+ln -s images/brain-boot "$system_dir/boot"
 
 NERVES_SYSTEM="$system_dir"
 NERVES_SDK_VERSION=ci
@@ -169,6 +167,14 @@ assert_active_dtb()
     fi
 }
 
+partition_hash()
+{
+    local offset=$1
+    local count=$2
+
+    dd if="$disk_image" bs=512 skip="$offset" count="$count" status=none | sha256sum | cut -d ' ' -f1
+}
+
 printf '==> complete selects slot A and HOST\n'
 NERVES_SERIAL_NUMBER=ci-serial fwup -a -d "$disk_image" -i "$firmware" -t complete
 assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" HOST
@@ -180,6 +186,17 @@ assert_boot_file_matches uEnv.b.txt "$REPO_ROOT/boot/uEnv.b.txt" 'slot B selecto
 assert_boot_file_matches uEnv.auto-a.txt "$REPO_ROOT/boot/uEnv.auto-a.txt" 'slot A automatic selector reference'
 assert_boot_file_matches uEnv.auto-b.txt "$REPO_ROOT/boot/uEnv.auto-b.txt" 'slot B automatic selector reference'
 assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-a.txt" 'active automatic slot selector'
+rootfs_a_offset=$((boot_offset_bytes / 512 + 131072))
+rootfs_b_offset=$((rootfs_a_offset + 524288))
+app_offset=$((rootfs_b_offset + 524288))
+printf '==> PW-SH6 MBR keeps the partition layout\n'
+expected_mbr="$work_dir/expected.mbr"
+dd if="$disk_image" of="$expected_mbr" bs=512 count=1 status=none
+printf '\043\374\177' | dd of="$expected_mbr" bs=1 seek=499 conv=notrunc status=none
+# shellcheck source=tools/burn_brain_sd.sh
+source "$REPO_ROOT/tools/burn_brain_sd.sh"
+fix_brain_mbr "$disk_image" "$((disk_size_bytes / 512))"
+cmp -n 512 "$expected_mbr" "$disk_image"
 printf '%s 0x2000 0x2000\n' "$disk_image" > "$fw_env_config"
 if [ "$(fw_printenv -c "$fw_env_config" -n nerves_serial_number)" != ci-serial ]; then
     printf 'error: burn-time NERVES_SERIAL_NUMBER was not provisioned\n' >&2
@@ -205,14 +222,6 @@ if [ "$(fw_printenv -c "$fw_env_config" -n nerves_serial_number)" != ci-serial ]
     exit 1
 fi
 
-partition_hash()
-{
-    local offset=$1
-    local count=$2
-
-    dd if="$disk_image" bs=512 skip="$offset" count="$count" status=none | sha256sum | cut -d ' ' -f1
-}
-
 # selector がまだ `rw` の既存カードを作り、明示的な p1 migration task を実行する。
 # task は指定 slot を選び、rootfs slot と p4 を byte 単位で変更しないこと。
 rw_selector="$work_dir/uEnv.rw.txt"
@@ -222,9 +231,6 @@ for selector in uEnv.a.txt uEnv.b.txt uEnv.auto-a.txt uEnv.auto-b.txt; do
 done
 mcopy -o -i "${disk_image}@@${boot_offset_bytes}" "$rw_selector" ::uEnv.txt
 
-rootfs_a_offset=$((boot_offset_bytes / 512 + 131072))
-rootfs_b_offset=$((rootfs_a_offset + 524288))
-app_offset=$((rootfs_b_offset + 524288))
 rootfs_a_before=$(partition_hash "$rootfs_a_offset" 524288)
 rootfs_b_before=$(partition_hash "$rootfs_b_offset" 524288)
 app_before=$(partition_hash "$app_offset" 524288)

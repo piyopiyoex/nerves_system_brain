@@ -82,8 +82,7 @@ defmodule NervesToolchainBrain do
 
   defp reusable_toolchain_path(package) do
     system_root = Path.expand("..", package.path)
-    build_dir = System.get_env("NERVES_SYSTEM_BRAIN_BUILD_DIR", "o")
-    path = build_dir |> Path.expand(system_root) |> Path.join("host")
+    path = Path.join(system_root, "o/brain/host")
 
     if File.dir?(Path.join(path, "bin")) do
       path

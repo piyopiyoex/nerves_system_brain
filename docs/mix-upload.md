@@ -6,14 +6,14 @@ slot を切り替えても `/data` を保持する。
 
 ## 前提
 
-`mix upload` を使う microSD は、A/B + persistent data layout 対応後の `mix burn` で作成しておく。
+`mix upload` を使う microSD は、[初回セットアップガイド](getting-started.md#3-firmware-を-microsd-に書き込む)に沿って `just burn-sd` で作成しておく。
 旧 layout は p1 + p2 の2 partition だけなので、そのまま remote update しない。
 
 ```sh
 cd examples/hello_kiosk
 export MIX_TARGET=brain
 mix firmware
-mix burn
+just burn-sd /dev/sdX _build/brain_dev/nerves/images/hello_kiosk_brain.fw
 ```
 
 fresh burn の layout は次のとおり。
@@ -45,7 +45,7 @@ fresh burn は slot A を起動する。`uEnv.txt` と one-shot boot state が p
 製造時などに device serial number を設定する場合は、firmware を作り直さず burn 時に渡せる。
 
 ```sh
-NERVES_SERIAL_NUMBER=brain-0001 mix burn
+NERVES_SERIAL_NUMBER=brain-0001 just burn-sd /dev/sdX _build/brain_dev/nerves/images/hello_kiosk_brain.fw
 ```
 
 値は firmware archive には保存されず、`complete` task の provisioning hook が firmware metadata に書き込む。
@@ -56,7 +56,7 @@ ext4 として format し、`ready` を記録してから `/root` に mount す�
 せず、rootfs を読み取り専用に保つ。rootfs の `/data -> root` symlink により、`/data` 配下は p4 に置かれる。
 NervesSSH の host key も `/data/nerves_ssh` に保存されるため、A/B slot をまたいで継続する。
 
-`mix upload` は p4 を変更しない。一方、fresh `mix burn` は p4 も再初期化するため、p4 の data を
+`mix upload` では p4 のデータを保持する。新規の `just burn-sd` は p4 も再初期化するため、p4 のデータを
 re-provisioning をまたいで保持したい場合は事前に退避する。
 
 この mount failure policy は `hello_kiosk` の例に設定している。別の Nerves application からこの System を使う場合は、
@@ -122,7 +122,7 @@ task は p1 selector と one-shot slot state を更新し、p2/p3/p4 は変更�
 [rootfs と永続データ](storage.md#既存カードを-read-only-rootfs-へ移行する)を参照。
 
 kernel / DTB / loader を変更した場合は remote upload ではなく、microSD を Linux PC に接続して
-`mix burn` で current firmware を書き直す。`mix burn` は p4 も再初期化する点に注意する。
+`just burn-sd` で current firmware を書き直す。p4 も再初期化する点に注意する。
 
 ## 中断時の考え方
 

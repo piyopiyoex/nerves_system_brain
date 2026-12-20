@@ -11,9 +11,9 @@ Buildroot の出力を保存して再利用するため、毎回 Linux 環境を
 `nerves: [compile: true]` は指定せず、ローカル Buildroot の成果物を Nerves 2 の
 `NERVES_SYSTEM` / `NERVES_TOOLCHAIN` 設定から参照します。
 
-出力先の既定値は `$HOME/nerves_systems/o/brain` です。ここでの `$HOME/nerves_systems` はビルドファイルを置く場所の名前です。
-公式 `nerves_systems` リポジトリを clone したり、`ns.clone` / `ns.build` を実行したりする必要はありません。
-ビルドには、このプロジェクトが `mix.exs` で pin している `nerves_system_br` を使います。
+出力先は checkout 内の `o/brain` に固定する。外部の共有 Buildroot output は参照しない。
+`nerves_system_br` は `mix.exs` で固定した依存を使用する。
+現段階では ARMv5 toolchain と ext4 firmware 用の adapter を維持する。
 
 ## 前提
 
@@ -28,8 +28,8 @@ Ubuntu / Debian 系の Linux では、次のコマンドで Buildroot の開発�
 ```sh
 sudo apt-get update
 sudo apt-get install --yes \
-  bc binutils build-essential bzip2 cpio diffutils file findutils flex \
-  gawk git gzip libmnl-dev libncurses-dev make patch perl python3 rsync sed tar unzip wget which
+  bc binutils build-essential bzip2 cpio curl diffutils e2fsprogs file findutils flex \
+  gawk git gzip libmnl-dev libncurses-dev make patch perl python3 rsync sed tar unzip util-linux wget which
 ```
 
 `libmnl-dev` は `hello_kiosk` の PC 側ビルドにも使います。リポジトリの `.tool-versions` と同じ Erlang / Elixir を mise で入れる場合は、clone 後にリポジトリのルートで実行します。
@@ -38,19 +38,11 @@ sudo apt-get install --yes \
 mise install
 ```
 
-`mix firmware` と `mix burn` には、Nerves が使う `fwup` も必要です。対応 OS ごとの導入方法は
+`mix firmware` と `just burn-sd` には、Nerves が使う `fwup` も必要です。対応 OS ごとの導入方法は
 [Nerves のインストールガイド](https://nerves.hexdocs.pm/installation.html)を参照してください。
 
-既定の共有領域は `$HOME/nerves_systems`。`NERVES_SYSTEMS_DIR` で変更できる。
-Buildroot の出力は `$NERVES_SYSTEMS_DIR/o/brain` に置き、Nerves の download cache は既定の
-`$HOME/.nerves/dl` を使う。`NERVES_SYSTEM_BRAIN_BUILD_DIR` を設定すると出力先だけを上書きできる。上書き先も
-`.../o/brain` という専用ディレクトリにする。
-
-```sh
-export NERVES_SYSTEMS_DIR="$HOME/nerves_systems"
-# 任意: 別ディスクへ出力する場合（専用の o/brain ディレクトリを使う）
-# export NERVES_SYSTEM_BRAIN_BUILD_DIR="/mnt/build/o/brain"
-```
+Buildroot の source download cache (`$HOME/.nerves/dl`) は引き続き利用できる。
+ビルド済み output は checkout 間で共有しない。
 
 ## 通常の開発
 
@@ -62,9 +54,10 @@ just local-info
 just local-build
 ```
 
-`local-setup` は出力ディレクトリを作り、CI と同じ `nerves_bootstrap` archive 1.17.4 を用意してから、
+`local-setup` は CI と同じ `nerves_bootstrap` archive 1.17.4 を用意してから、
 リポジトリに pin された Mix dependency を取得する。セットアップは再実行できる。
-`local-build` は `deps/nerves_system_br/create-build.sh` で defconfig を同期したあと、出力ディレクトリで
+`nerves_bootstrap` のインストール版は Justfile の `bootstrap_version` で管理します。CI も同じ `just bootstrap` を呼び出します。Erlang と Elixir は `.tool-versions`、Mix の依存は `mix.lock` を参照します。
+`local-build` は起動ファイルを照合し、不足や不一致がある場合は固定版を取得します。`deps/nerves_system_br/create-build.sh` で defconfig を同期したあと、出力ディレクトリで
 `make` を実行する。同じ出力先を
 繰り返し利用するため、変更がない Buildroot package のビルド結果を再利用する。
 
@@ -97,7 +90,7 @@ make
 
 ## 下流アプリケーション
 
-System build 後、`hello_kiosk` など下流 Nerves application の terminal で環境設定を読み込む。
+付属の `hello_kiosk` では、リポジトリのルートで `just kiosk-firmware` を実行します。`just kiosk-check` は生成した firmware を一時イメージに書いて検証します。別の Nerves アプリをビルドする場合は、そのアプリのシェルでローカル System を選択します。
 
 ```sh
 # nerves_system_brain リポジトリのルートで設定を表示
@@ -105,7 +98,7 @@ just local-env
 
 # 出力されたコマンドを application 側の shell で実行する
 cd examples/hello_kiosk
-eval "$(just local-env)"
+brain_env="$(just local-env)" && eval "$brain_env"
 mix deps.get
 mix firmware
 mix nerves.info
@@ -127,21 +120,23 @@ System build の入口は Just task とする。依存取得後の `create-build
 
 ## CI
 
-GitHub Actions の `system-build` job は `$RUNNER_TEMP/nerves_systems/o/brain` を使い、空の Buildroot output から
+GitHub Actions の `system-build` job は checkout 内の `o/brain` を使い、空の Buildroot output から
 `just local-build` を実行する。Buildroot の download cache は再利用するが、ビルド中間生成物は再利用しない。
-ビルド後に `images/rootfs.tar` / `images/rootfs.ext4` を確認し、同じ local System と toolchain で
-`hello_kiosk` の firmware を Nerves 2 により生成する。実機確認は CI の対象外。
+ビルド後に `images/rootfs.tar` と `images/rootfs.ext4` を確認し、開発者と同じ `just kiosk-firmware` で firmware を作成します。`just kiosk-check` で、一時イメージへの書き込み、PW-SH6 用 MBR の補正と読み戻し、slot A のファイルシステムを確認します。実機起動は手元の PW-SH6 で確認します。
 
 ## System artifact を確認する（保守者向け）
 
-通常のアプリ開発では不要です。System を他のアプリから利用する形や、配布用ファイルを調べる場合に使います。
-先に `just local-setup` と `just local-build` を完了してください。
+通常のアプリ開発では不要です。Nerves の標準フローで System artifact をビルドする場合は、依存取得後に次を実行します。
 
 ```sh
+mix deps.get
 tools/fetch_boot_assets.sh
-MIX_TARGET=brain mix nerves.artifact.build nerves_system_brain
+MIX_TARGET=brain mix nerves.artifact.build nerves_system_brain --full
 ```
 
-Nerves 2 の標準コマンドは portable System artifact を `$HOME/.nerves/dl` に生成します。
-Nerves 2 での独立 toolchain artifact の生成・GitHub Releases への配布手順は、既存の旧式 adapter に依存するため、
-この移行では扱いません。下流 firmware の Nerves 2 build は、前節のとおり local Buildroot output を使って確認します。
+2026-12-20 時点で Nerves 2 の pre-release `2.0.0-pre.14` を使い、`--full` による artifact build の成功を確認しています。使用した Nerves、
+`nerves_system_br`、Buildroot、toolchain の情報は[作業記録](worklog/20261220-nerves-artifact-build.md)を参照してください。
+System build は `images/fwup.conf` と `images/brain-boot/` を archive に含めます。
+手元の System archive がこれらを含まない場合は作り直してください。
+独立 toolchain artifact の生成・配布は別途確認が必要です。
+下流 firmware 開発時は、前節のとおり checkout 内の Buildroot output を使う方法も利用できます。

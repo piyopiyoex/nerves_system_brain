@@ -1,18 +1,9 @@
 # はじめて PW-SH6 で Nerves を動かす
 
 このガイドでは、PW-SH6 を microSD から起動し、付属の `hello_kiosk` アプリを表示します。
-作業は大きく4つです。
+System は Brain 上で動く OS です。firmware はその System とアプリをまとめた `.fw` ファイルです。まず PC 上で firmware を作り、microSD に書き込んで Brain を起動します。
 
-1. PW-SH6 用の OS（Nerves System）を作る。
-2. サンプルアプリを firmware にまとめる。
-3. firmware を microSD に書き込む。
-4. PW-SH6 を起動し、PC から接続する。
-
-「System」「アプリ」「firmware」の違いが分からなくても大丈夫です。[全体像の説明](README.md)に短い説明があります。
-
-> **重要:** `mix burn` は選択した microSD の内容を消して書き直します。書き込み対象を必ず確認してください。本体の eMMC には書き込まないでください。
->
-> 本プロジェクトは開発中です。以下の手順は特定の PW-SH6 個体・周辺機器で確認したものです。改造や作業は自己責任で行ってください。
+> **重要:** `just kiosk-burn` と `just burn-sd` は指定した microSD の内容を消去します。書き込み対象を確認してください。
 
 ## 用意するもの
 
@@ -35,36 +26,24 @@ git clone https://github.com/piyopiyoex/nerves_system_brain.git
 cd nerves_system_brain
 ```
 
-続けて開発環境を準備し、PW-SH6 用の System をビルドします。
+先に[ローカル System 開発の前提](local-build.md#前提)に沿って、PC 側の開発ツールと `.tool-versions` に指定された Erlang / Elixir を用意します。mise の場合はリポジトリのルートで `mise install` を実行します。
+
+開発環境を用意したら、PW-SH6 用の System をビルドします。
 
 ```sh
 just local-setup
 just local-build
 ```
 
-Ubuntu / Debian 系で必要な開発ツールの一覧と、Erlang / Elixir の準備方法は[ローカル開発ガイド](local-build.md)の「前提」を参照してください。
-`.tool-versions` に指定された Erlang / Elixir を mise で入れる場合は、リポジトリのルートで実行します。
-
-```sh
-mise install
-```
-
-続いて System の依存関係を取得し、Buildroot で OS を作ります。
-初回は OTP 29 など、端末用の実行環境を PC 上でクロスコンパイルするため時間がかかります。
-`just local-build` は生成した Buildroot の中間ファイルを保存するので、次のビルドでは変更のない部分を再利用します。
-
-このリポジトリは Linux カーネルや U-Boot を一からコンパイルせず、PW-SH6 用に配布されている起動ファイルを利用します。必要なファイルは firmware 作成時に取得し、チェックサムで確認します。
+`just local-build` は固定版の起動ファイルを取得・検証し、System に含めます。次回以降は Buildroot の中間ファイルを再利用します。
 
 ## 2. サンプルアプリの firmware を作る
 
 ```sh
-cd examples/hello_kiosk
-eval "$(just local-env)"
-mix deps.get
-mix firmware
+just kiosk-firmware
 ```
 
-`MIX_TARGET=brain` は「Brain 用の firmware を作る」という指定です。`mix firmware` はアプリと System をまとめ、microSD に書ける firmware ファイルを作ります。
+リポジトリのルートで実行します。このコマンドは、先ほど作った System を選び、アプリの依存関係を取得して `mix firmware` を実行します。成功すると `examples/hello_kiosk/_build/brain_dev/nerves/images/hello_kiosk_brain.fw` に出力されます。
 
 時刻の読み上げや効果音など一部のデモ素材を使う場合は、firmware 作成前に素材を生成します。最初に KIOSK を起動するだけなら不要です。手順は [`hello_kiosk` の説明](../examples/hello_kiosk/README.md#デモの音声素材)を参照してください。
 
@@ -76,17 +55,17 @@ mix firmware
 lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS,MODEL
 ```
 
-容量や機器名を見て、対象が microSD だと確かめてください。分からないときは `mix burn` を進めず、カードリーダーを抜き差しして表示の変化を確認してください。
+容量や機器名で対象の microSD を確認し、マウント済みのパーティションをアンマウントします。分からないときはカードリーダーを抜き差しして表示の変化を確認してください。
 
-次に、アプリのディレクトリ（`examples/hello_kiosk`）から書き込みを開始します。
+たとえば一覧に `/dev/sdb` と `/dev/sdb1` が表示されたら、カード全体を示す `/dev/sdb` を使います。リポジトリのルートで実行します。
 
 ```sh
-mix burn
+just kiosk-burn /dev/sdX
 ```
 
-表示された候補から microSD を選びます。間違ったディスクを選ぶと、その中のデータが消えます。
+`/dev/sdX` は確認したデバイス名に置き換えてください。表示された書き込み先と容量を確認して `y` を入力します。`PW-SH6 MBR verified` と表示されたら取り外せます。別のアプリの firmware を書く場合は `just burn-sd /dev/sdX ファイル名.fw` を使います。PW-SH6 固有の補正については [Issue #64 の作業記録](worklog/20261220-nerves-artifact-build.md#p4-の終了-chs-の比較)を参照してください。
 
-初回書き込みでは microSD の起動領域、Linux、アプリ、データ保存領域が作られます。USB モードは **HOST** で起動します。microSD を安全に取り外してください。
+初回書き込みで microSD の起動領域と slot A の rootfs を作ります。slot B は firmware upload が成功した後に有効になり、データ保存領域は初回起動時に初期化されます。USB モードは **HOST** です。書き込みと検証が完了したら、microSD を安全に取り外してください。
 
 ## 4. PC との接続方法を選ぶ
 
@@ -94,9 +73,11 @@ USB 端子は **HOST** または **NCM** のどちらか一方で使います。
 
 ### USB ケーブルで PC に直結する（NCM）
 
-通常の `mix burn` の後、microSD をカードリーダーに戻して NCM モードを設定します。`/dev/sdX` は実際の microSD のデバイス名に置き換えてください。パーティションではなく、カード全体のデバイスを指定します。
+初回書き込みの後、microSD をカードリーダーに接続した状態で NCM モードを設定します。`/dev/sdX` は実際の microSD のデバイス名に置き換えてください。カード全体のデバイスを指定します。
 
 ```sh
+cd examples/hello_kiosk
+brain_env="$(just local-env)" && eval "$brain_env"
 mix burn --device /dev/sdX --task usb_ncm
 ```
 
@@ -130,18 +111,18 @@ ssh "$NERVES_DEVICE_USER@nerves.local"
 
 ## 2回目以降: アプリを更新する
 
-最初に `mix burn` した後は、アプリの変更をネットワーク経由で送れます。
+初回書き込みの後は、アプリの変更をネットワーク経由で送れます。
 
 ```sh
 cd examples/hello_kiosk
-eval "$(just local-env)"
+brain_env="$(just local-env)" && eval "$brain_env"
 mix firmware
 mix upload nerves.local
 ```
 
 `mix upload` は新しいアプリを microSD のもう一方の起動領域に送り、再起動します。新しいアプリが起動できないときは、前の領域に戻る仕組みがあります。データ保存領域は通常そのまま残ります。
 
-Linux、System、カーネル、Device Tree、U-Boot など端末の土台を変更した場合は、`mix upload` ではなく System を作り直して `mix firmware`、`mix burn` を実行してください。`mix burn` はデータ保存領域も作り直すため、保存したデータが消えます。
+Linux、System、カーネル、Device Tree、U-Boot など端末の土台を変更した場合は、System を作り直して `mix firmware` と `just burn-sd` を実行してください。初回書き込みと同じ処理を行うため、必要なデータは事前に退避してください。
 
 更新の詳しい説明と復旧方法は[`mix upload` のガイド](mix-upload.md)を参照してください。
 
@@ -158,8 +139,9 @@ Linux、System、カーネル、Device Tree、U-Boot など端末の土台を変
 - **System のビルドで止まる:** `just local-info` を実行し、Erlang / Elixir の版が `.tool-versions` と合っているか確認します。[ローカル開発ガイド](local-build.md)も参照してください。
 - **PC が PW-SH6 を見つけない:** USB モード、ケーブル、USB Ethernet adapter、PC のネットワークアドレスを確認します。
 - **`mix upload` が失敗する:** PW-SH6 が起動していて、設定したユーザー名で `ssh "$NERVES_DEVICE_USER@nerves.local"` に接続できるか先に確認します。
-- **USB mode task が失敗する:** その microSD に一度通常の `mix burn` をして、現在の firmware を書き込んでから再実行します。
-- **画面が出ない・起動しない:** 電源を切ってカードを差し直し、microSD の書き込み先と起動手順を確認します。
+- **USB mode task が失敗する:** その microSD に `just burn-sd` で現在の firmware を書き込んでから再実行します。
+- **純正 Brain が起動する:** 書き込み時に `PW-SH6 MBR verified` が表示されたことを確認し、電源を切ってカードを差し直してから Reset を押します。
+- **SD を作り直した後に SSH のホスト鍵が変わった:** 保存領域を初期化すると新しい鍵が作られます。接続先が自分の端末であることと、新しいホスト鍵を信頼できる経路で確認してから、PC 側の登録を更新してください。
 
 ## さらに詳しく
 

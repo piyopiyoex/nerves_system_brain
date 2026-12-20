@@ -21,10 +21,11 @@
 | [0010](0010-legacy-deployment-pathを廃止する.md) | application の provisioning path をどうするか | `mix firmware` / `mix burn` に統一し、legacy SD/release path を廃止する |
 | [0011](0011-mix-uploadにはa-b-rootfsとuenv-selectorを使う.md) | `mix upload` をどう安全に実現するか | p2/p3 A/B rootfs、p4 persistent data、p1 `uEnv.txt` selector を使う |
 | [0012](0012-one-shot-boot-stateでautomatic-rollbackを行う.md) | 更新後の起動失敗からどう戻すか | one-shot boot state と Nerves Runtime StartupGuard で旧 slot へ戻す |
-| [0013](0013-justをシステムビルドの入口にする.md) | System build の操作入口をどうするか | Just task が pinned Buildroot dependency を直接使う |
+| [0013](0013-justをシステムビルドの入口にする.md) | System build の操作入口をどうするか | Just task が pinned Buildroot dependency を直接使う（出力先は ADR 0015 で変更） |
 
 | [0013](0013-feature-port-boundaries.md) | 実験成果をどう統合するか | System と example の責務を分け、段階的に検証する |
 | [0014](0014-rootfsを読み取り専用にしてp4初期化を保護する.md) | rootfs と p4 の電源断リスクをどう抑えるか | rootfs を `ro` にし、明示的 provisioning state がある場合だけ p4 を format する |
+| [0015](0015-checkout-local-build.md) | 出力先をどう分離するか | checkout 内の `o/brain` に固定する |
 
 これらは現在の採用判断であり、表にある標準化候補を自動的な TODO にはしない。
 各 ADR の「再評価条件」に該当したときに見直す。
