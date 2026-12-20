@@ -70,8 +70,7 @@ defmodule NervesSystemBrain.Platform do
   end
 
   defp reusable_build_path(package) do
-    build_dir = System.get_env("NERVES_SYSTEM_BRAIN_BUILD_DIR", "o")
-    Path.expand(build_dir, package.path)
+    Path.expand("o/brain", package.path)
   end
 
   defp reusable_system?(path) do

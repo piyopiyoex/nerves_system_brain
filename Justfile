@@ -1,50 +1,86 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-nerves_systems_dir := env_var_or_default("NERVES_SYSTEMS_DIR", home_directory() / "nerves_systems")
-brain_build_dir := env_var_or_default("NERVES_SYSTEM_BRAIN_BUILD_DIR", nerves_systems_dir / "o" / "brain")
-export NERVES_SYSTEMS_DIR := nerves_systems_dir
-export NERVES_SYSTEM_BRAIN_BUILD_DIR := brain_build_dir
+# ビルド出力はこの作業コピーに置く。
+brain_build_dir := justfile_directory() / "o" / "brain"
+kiosk_dir := justfile_directory() / "examples" / "hello_kiosk"
+kiosk_fw := kiosk_dir / "_build" / "brain_dev" / "nerves" / "images" / "hello_kiosk_brain.fw"
+# ローカルと CI で同じ Mix archive を使う。
+bootstrap_version := "1.17.4"
 
-# Check file-level licensing and copyright metadata.
+# 利用できるコマンドを表示する。
+default:
+    @just --list
+
+# ライセンスと著作権のメタデータを確認する。
 check-license:
     @reuse lint
 
-# Prepare the shared output root, install Nerves bootstrap, and fetch pinned Mix dependencies.
-local-setup:
-    @mkdir -p "$NERVES_SYSTEM_BRAIN_BUILD_DIR"
-    @mix archive.install hex nerves_bootstrap 1.17.4 --force
+# このリポジトリで使う Nerves bootstrap をインストールする。
+bootstrap:
+    @mix archive.install hex nerves_bootstrap "{{bootstrap_version}}" --force
+
+# Nerves bootstrap と System の依存関係を用意する。
+local-setup: bootstrap
     @mix deps.get
 
-# Show the source, pinned Buildroot dependency, and selected output directory.
+# System のソース、依存バージョン、ビルド出力の場所を表示する。
 local-info:
     @printf 'System source: %s\n' "$PWD"
-    @printf 'Build output:  %s\n' "$NERVES_SYSTEM_BRAIN_BUILD_DIR"
+    @printf 'Build output:  %s\n' "{{brain_build_dir}}"
     @sed -n '/nerves_system_br.*runtime: false/p' mix.exs
-    @if test -d "$NERVES_SYSTEM_BRAIN_BUILD_DIR/images"; then echo 'Build output: present'; else echo 'Build output: not built'; fi
+    @if test -d "{{brain_build_dir}}/images"; then echo 'Build output: present'; else echo 'Build output: not built'; fi
 
-# Configure and incrementally build from this working tree using the pinned nerves_system_br dependency.
-local-build:
-    @case "$NERVES_SYSTEM_BRAIN_BUILD_DIR" in */o/brain|o/brain) ;; *) echo 'Build output must be a brain-specific o/brain directory.' >&2; exit 1 ;; esac
+# 現在のソースと設定で System を増分ビルドする。
+local-build: _check-output
     @test -f deps/nerves_system_br/create-build.sh || { echo 'Pinned system dependency is missing; run just local-setup first.' >&2; exit 1; }
-    @env -u LD_LIBRARY_PATH bash deps/nerves_system_br/create-build.sh nerves_defconfig "$NERVES_SYSTEM_BRAIN_BUILD_DIR"
-    @env -u LD_LIBRARY_PATH -u ROOTDIR -u BINDIR -u EMU -u PROGNAME MIX_TARGET=brain MIX_ENV=dev make -C "$NERVES_SYSTEM_BRAIN_BUILD_DIR"
+    @tools/fetch_boot_assets.sh
+    @env -u LD_LIBRARY_PATH bash deps/nerves_system_br/create-build.sh nerves_defconfig "{{brain_build_dir}}"
+    @env -u LD_LIBRARY_PATH -u ROOTDIR -u BINDIR -u EMU -u PROGNAME MIX_TARGET=brain MIX_ENV=dev make -C "{{brain_build_dir}}"
 
-# Open a shell in this system's Buildroot output directory for direct make commands.
-local-shell:
-    @test -d "$NERVES_SYSTEM_BRAIN_BUILD_DIR" || { echo 'Build output is missing; run just local-build first.' >&2; exit 1; }
-    @cd "$NERVES_SYSTEM_BRAIN_BUILD_DIR" && exec "${SHELL:-/bin/bash}" -i
+# Buildroot のビルド出力ディレクトリでシェルを開く。
+local-shell: _check-output
+    @test -d "{{brain_build_dir}}" || { echo 'Build output is missing; run just local-build first.' >&2; exit 1; }
+    @cd "{{brain_build_dir}}" && exec "${SHELL:-/bin/bash}" -i
 
-# Stage the local System artifact and print commands to select it in an application shell.
-local-env:
-    @test -f "$NERVES_SYSTEM_BRAIN_BUILD_DIR/.config" && test -d "$NERVES_SYSTEM_BRAIN_BUILD_DIR/host" && test -d "$NERVES_SYSTEM_BRAIN_BUILD_DIR/staging" && test -d "$NERVES_SYSTEM_BRAIN_BUILD_DIR/images" || { echo 'Buildroot output is incomplete; run just local-build first.' >&2; exit 1; }
-    @system_dir="$(git rev-parse --show-toplevel)"; \
+# 任意の Nerves アプリでローカル System を選択するシェル設定を表示する。
+local-env: _check-output
+    @test -f "{{brain_build_dir}}/.config" && test -d "{{brain_build_dir}}/host" && test -d "{{brain_build_dir}}/staging" && test -d "{{brain_build_dir}}/images" || { echo 'Buildroot output is incomplete; run just local-build first.' >&2; exit 1; }
+    @for input in rootfs.tar fwup.conf brain-boot/edsh6exe.bin brain-boot/zImage brain-boot/imx28-pwsh6.dtb brain-boot/imx28-pwsh6-peripheral.dtb; do \
+        test -s "{{brain_build_dir}}/images/$input" || { echo "System firmware input missing: $input. Run just local-build first." >&2; exit 1; }; \
+    done
+    @system_dir="{{justfile_directory()}}"; \
     cd "$system_dir"; \
-    NERVES_SYSTEM="$NERVES_SYSTEM_BRAIN_BUILD_DIR" NERVES_TOOLCHAIN="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host" NERVES_SYSTEM_BRAIN_BUILD_DIR="$NERVES_SYSTEM_BRAIN_BUILD_DIR" MIX_TARGET=brain mix eval 'NervesSystemBrain.Platform.prepare_local_artifact!()' >/dev/null; \
-    printf 'export NERVES_SYSTEMS_DIR=%q\nexport NERVES_SYSTEM_BRAIN_BUILD_DIR=%q\nexport MIX_TARGET=brain\nsource %q %q\nexport NERVES_TOOLCHAIN=%q\nexport NERVES_SYSTEM=%q\nexport BRAIN_BOOT_DIR=%q\n' "$NERVES_SYSTEMS_DIR" "$NERVES_SYSTEM_BRAIN_BUILD_DIR" "$system_dir/deps/nerves_system_br/scripts/nerves-env-helper.sh" "$NERVES_SYSTEM_BRAIN_BUILD_DIR" "$NERVES_SYSTEM_BRAIN_BUILD_DIR/host" "$system_dir/.nerves/reusable-system-artifact" "$system_dir/.nerves/reusable-system-artifact/boot"
+    NERVES_SYSTEM="{{brain_build_dir}}" NERVES_TOOLCHAIN="{{brain_build_dir}}/host" MIX_TARGET=brain mix eval 'NervesSystemBrain.Platform.prepare_local_artifact!()' >/dev/null; \
+    printf 'export MIX_TARGET=brain\nsource %q %q\nexport NERVES_TOOLCHAIN=%q\nexport NERVES_SYSTEM=%q\n' "$system_dir/deps/nerves_system_br/scripts/nerves-env-helper.sh" "{{brain_build_dir}}" "{{brain_build_dir}}/host" "$system_dir/.nerves/reusable-system-artifact"
 
-# Remove only this system's recognizable Buildroot output.
-local-clean:
-    @dir="$NERVES_SYSTEM_BRAIN_BUILD_DIR"; \
+# ローカル System でサンプルアプリの開発用 firmware を作る。
+kiosk-firmware:
+    @brain_env="$(just --justfile "{{justfile_directory()}}/Justfile" local-env)"; \
+    cd "{{kiosk_dir}}"; \
+    set +u; eval "$brain_env"; set -u; \
+    unset MIX_BUILD_PATH; \
+    export MIX_ENV=dev MIX_BUILD_ROOT="{{kiosk_dir}}/_build"; \
+    mix deps.get; \
+    mix firmware
+
+# サンプル firmware を指定した microSD に書き込む。
+[positional-arguments]
+kiosk-burn device:
+    @just --justfile "{{justfile_directory()}}/Justfile" burn-sd "$1" "{{kiosk_fw}}"
+
+# サンプル firmware を一時イメージに書き込み、起動用 MBR を検証する。
+kiosk-check:
+    @bash "{{justfile_directory()}}/tools/burn_brain_sd.sh" --check-image "{{kiosk_fw}}"
+
+# Linux ホストで PW-SH6 の起動用 microSD を作る。
+[positional-arguments]
+[no-cd]
+burn-sd device firmware:
+    @sudo NERVES_SERIAL_NUMBER="${NERVES_SERIAL_NUMBER:-}" bash "{{justfile_directory()}}/tools/burn_brain_sd.sh" "$1" "$2"
+
+# この作業コピーの System ビルド出力を削除する。
+local-clean: _check-output
+    @dir="{{brain_build_dir}}"; \
     case "$dir" in */o/brain|o/brain) ;; *) echo "Refusing cleanup outside a brain-specific o/brain path: $dir" >&2; exit 1 ;; esac; \
     if [[ "$dir" == "/" || "$dir" == "$PWD" || "$dir" == "$HOME" ]]; then echo "Refusing unsafe cleanup path: $dir" >&2; exit 1; fi; \
     if [[ -e "$dir" ]]; then \
@@ -60,3 +96,7 @@ local-clean:
     else \
       echo "No Brain Buildroot output at $dir"; \
     fi
+
+[private]
+_check-output:
+    @test ! -L o && test ! -L "{{brain_build_dir}}" || { echo "Refusing symlinked build output" >&2; exit 1; }

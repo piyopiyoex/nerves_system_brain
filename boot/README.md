@@ -71,7 +71,8 @@ A/B 更新で切り替わるのは rootfs で、両 slot が共有する kernel�
 
 - source: `brain-hackers/u-boot-brain` `e8fc0d0cf39d9cd06245ef1777d1cf54258e5cb6`
 - source archive SHA-256: `f54d7aba5db1d1a41b4c607643f302e9f902699129f68b02c9048d31f036ce46`
-- variants: `early-wdog` は早期 watchdog のみ、`reliable-boot` は早期 watchdog と eMMC/DMA 対策の patch series
+- variants: `early-wdog` は早期 watchdog のみ、`sd-first` は watchdog を使わず SD boot と DMA 停止を変更、
+  `reliable-boot` は早期 watchdog と eMMC/DMA 対策の patch series
 - output: packed loader、raw `u-boot.bin`、U-Boot defconfig / resolved config、固定 buildbrain release の Linux kernel/DTB、source/toolchain/patch/asset hash を記した `boot-manifest.txt`
 
 事前に `just local-build` で Buildroot toolchain を作り、`CROSS_COMPILE` に GCC 14.3.0 の prefix を設定する。
@@ -79,7 +80,10 @@ A/B 更新で切り替わるのは rootfs で、両 slot が共有する kernel�
 `BRAIN_BOOT_ASSET_DIR` で入力先を指定でき、script が kernel / DTB hash を再検査する。生成 script は既存ファイルを上書きせず、実機や SD を変更しない。
 
 ```sh
-CROSS_COMPILE="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" \
+CROSS_COMPILE="$PWD/o/brain/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" \
+  tools/build_experimental_boot_assets.sh sd-first "$PWD/o/pwsh6-sd-first"
+
+CROSS_COMPILE="$PWD/o/brain/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" \
   tools/build_experimental_boot_assets.sh reliable-boot "$PWD/o/pwsh6-reliable-boot"
 ```
 
@@ -88,7 +92,7 @@ CROSS_COMPILE="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host/opt/ext-toolchain/bin/arm-bui
 ```sh
 BRAIN_UBOOT_ARCHIVE=/tmp/u-boot-brain-e8fc0d0.tar.gz \
 BRAIN_BOOT_ASSET_DIR="$PWD/.nerves/reusable-system-artifact/boot" \
-CROSS_COMPILE="$NERVES_SYSTEM_BRAIN_BUILD_DIR/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" \
+CROSS_COMPILE="$PWD/o/brain/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" \
   tools/build_experimental_boot_assets.sh reliable-boot "$PWD/o/pwsh6-reliable-boot-rebuild"
 ```
 

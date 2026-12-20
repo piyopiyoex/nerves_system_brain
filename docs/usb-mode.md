@@ -38,7 +38,7 @@ imx28-pwsh6-host.dtb        # HOST 用の参照コピー
 imx28-pwsh6-peripheral.dtb  # NCM 用の参照コピー
 ```
 
-fresh burn では active DTB に HOST 用を配置する。したがって `mix burn` 直後の既定モードは HOST である。
+初回書き込みでは active DTB に HOST 用を配置する。
 モード切り替えは active `imx28-pwsh6.dtb` だけを置き換え、rootfs や firmware metadata は
 書き換えない。
 
@@ -62,8 +62,8 @@ partition を確認した上で、firmware に含まれる HOST / NCM DTB を ac
 
 `mix upload` による A/B rootfs 更新も active DTB は変更しない。そのため NCM / HOST の選択は remote update 後も維持される。
 
-対象 media に HOST / NCM の参照 DTB がない場合は task が失敗する。その場合は先に通常の
-`mix burn` で current firmware を書き込む。
+対象の microSD に HOST / NCM の参照 DTB がない場合は task が失敗する。その場合は先に
+`just burn-sd` で current firmware を書き込む。
 
 ## PW-SH6 上で切り替える
 

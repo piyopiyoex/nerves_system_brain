@@ -15,7 +15,7 @@ UBOOT_SLOT_SIZE=0x7a000
 usage()
 {
     printf 'Usage: %s VARIANT NEW_OUTPUT_DIR\n' "$0" >&2
-    printf 'Variants: early-wdog, reliable-boot\n' >&2
+    printf 'Variants: early-wdog, sd-first, reliable-boot\n' >&2
     exit 2
 }
 
@@ -29,6 +29,14 @@ case "$VARIANT" in
     early-wdog)
         patches=(
             "$REPO_ROOT/boot/uboot-patches/0001-pwsh6-early-wdog.patch"
+        )
+        ;;
+    sd-first)
+        patches=(
+            "$REPO_ROOT/boot/uboot-patches/reliable-boot/0004-brain-preboot-marks-oneshot.patch"
+            "$REPO_ROOT/boot/uboot-patches/reliable-boot/0005-brain-noemmc-oneshot.patch"
+            "$REPO_ROOT/boot/uboot-patches/reliable-boot/0006-sharp-quiesce-graceful-oneshot.patch"
+            "$REPO_ROOT/boot/uboot-patches/reliable-boot/0007-brain-reliable-boot-always-on.patch"
         )
         ;;
     reliable-boot)

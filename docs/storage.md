@@ -30,7 +30,7 @@ MIX_TARGET=brain mix burn --device /dev/sdX --task set-rootfs-ro.b
 
 この task は p1 の4 selector と `uEnv.txt`、sector 32-63 の one-shot boot state だけを更新する。p2/p3 rootfs と p4 のデータは書き換えない。`mix burn` の既定 `complete` task はカード全体を再初期化するため、この移行には使わない。task 実行後は SD を安全に取り外して boot し、`/proc/cmdline` と mount 状態を確認する。
 
-新規カードは `mix burn` の `complete` task が `ro` selector と `fresh` provisioning state を含めて初期化する。
+新規カードには [`just burn-sd`](getting-started.md#3-firmware-を-microsd-に書き込む) を使う。内部の `fwup complete` が `ro` selector と `fresh` provisioning state を設定する。
 
 ## p4 の初期化と mount failure
 

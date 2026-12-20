@@ -32,3 +32,17 @@ ln -sf ops.fw "${TARGET_DIR}/usr/share/fwup/revert.fw"
 # portable System artifact.
 rm -rf "${BINARIES_DIR}/fwup_include"
 cp -R "${NERVES_DEFCONFIG_DIR}/fwup_include" "${BINARIES_DIR}/fwup_include"
+
+# 標準 System archive が取り込む images に書き込み用のファイルを揃える。
+boot_dir="${BINARIES_DIR}/brain-boot"
+mkdir -p "$boot_dir"
+for asset in edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb \
+    uEnv.a.txt uEnv.b.txt uEnv.auto-a.txt uEnv.auto-b.txt; do
+    source="${NERVES_DEFCONFIG_DIR}/boot/$asset"
+    if [ ! -s "$source" ]; then
+        printf 'Missing boot asset: %s (run tools/fetch_boot_assets.sh)\n' "$source" >&2
+        exit 1
+    fi
+    install -m 0644 "$source" "$boot_dir/$asset"
+done
+install -m 0644 "${NERVES_DEFCONFIG_DIR}/fwup.conf" "${BINARIES_DIR}/fwup.conf"
