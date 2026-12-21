@@ -9,6 +9,7 @@ defmodule HelloKioskBrain.BatteryScreen do
   @grid 0x22304A
   @pct_c 0xFFA500
   @mv_c 0x5AB0FF
+  @selected_c 0xA7B0C0
   @px0 56
   @px1 796
   @py0 84
@@ -20,8 +21,9 @@ defmodule HelloKioskBrain.BatteryScreen do
   @list_y 354
   @row_h 23
   @rows 4
-  @btn24 {652, 44, 90, 30}
-  @btn6 {748, 44, 90, 30}
+  @btn24 {596, 44, 76, 30}
+  @btn12 {676, 44, 76, 30}
+  @btn6 {756, 44, 76, 30}
   @btn_up {800, 342, 46, 44}
   @btn_dn {800, 390, 46, 44}
   @gap_s 180
@@ -61,6 +63,9 @@ defmodule HelloKioskBrain.BatteryScreen do
     cond do
       in_rect?(x, y, @btn24) ->
         {:ok, %{bat | range: 86_400}}
+
+      in_rect?(x, y, @btn12) ->
+        {:ok, %{bat | range: 43_200}}
 
       in_rect?(x, y, @btn6) ->
         {:ok, %{bat | range: 21_600}}
@@ -117,6 +122,7 @@ defmodule HelloKioskBrain.BatteryScreen do
       Draw.line(536, 59, 558, 59, @mv_c),
       Draw.text(562, 59, :ml, :jp16, @dim, "電圧"),
       button(@btn24, "24時間", bat.range == 86_400),
+      button(@btn12, "12時間", bat.range == 43_200),
       button(@btn6, "6時間", bat.range == 21_600)
     ]
   end
@@ -132,7 +138,7 @@ defmodule HelloKioskBrain.BatteryScreen do
         x + div(w, 2),
         y + div(h, 2),
         :mc,
-        :jp16,
+        :jp12,
         if(selected?, do: 0x081020, else: @fg),
         label
       )
@@ -219,7 +225,11 @@ defmodule HelloKioskBrain.BatteryScreen do
   defp selected(%{sel: index}, events, t0, now) when is_integer(index) do
     case Enum.at(events, index) do
       {t, _, _} when t >= t0 ->
-        Draw.line(t_x(t, t0, now), @py0, t_x(t, t0, now), @mark_y + 9, @accent)
+        x = t_x(t, t0, now)
+
+        for y <- @py0..(@mark_y + 9)//8 do
+          Draw.line(x, y, x, min(y + 3, @mark_y + 9), @selected_c)
+        end
 
       _ ->
         []
