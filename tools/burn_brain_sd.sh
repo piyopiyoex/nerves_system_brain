@@ -10,6 +10,7 @@ fail()
 check_target()
 {
     local device=$1
+    local allow_mounted=${2:-}
     local transport
     local types
 
@@ -23,8 +24,27 @@ check_target()
     types=$(lsblk -nro TYPE -- "$device")
     [[ -z "$(sed '/^disk$/d; /^part$/d' <<< "$types")" ]] ||
         fail "カード上で使用中のデバイスがあります。"
-    [[ -z "$(lsblk -nro MOUNTPOINTS -- "$device" | tr -d '[:space:]')" ]] ||
-        fail "カードのパーティションをアンマウントしてください。"
+    if [[ "$allow_mounted" != allow-mounted ]]; then
+        [[ -z "$(lsblk -nro MOUNTPOINTS -- "$device" | tr -d '[:space:]')" ]] ||
+            fail "カードのパーティションをアンマウントできませんでした。"
+    fi
+}
+
+unmount_target()
+{
+    local device=$1
+    local partition
+    local -a partitions=()
+
+    mapfile -t partitions < <(
+        lsblk --raw --noheadings --paths --output NAME,TYPE -- "$device" |
+            awk '$2 == "part" { print $1 }'
+    )
+    for partition in "${partitions[@]}"; do
+        if [[ -n "$(lsblk -nro MOUNTPOINTS -- "$partition" | tr -d '[:space:]')" ]]; then
+            umount -- "$partition" || fail "カードのパーティションをアンマウントできませんでした。"
+        fi
+    done
 }
 
 # fwup が作った LBA の配置を確認し、p4 の終了 CHS の 3 バイトだけを補正する。
@@ -88,7 +108,7 @@ burn()
     device=$(realpath -e -- "$1")
     firmware=$(realpath -e -- "$2")
     [[ -f "$firmware" ]] || fail "firmware ファイルを指定してください。"
-    check_target "$device"
+    check_target "$device" allow-mounted
     [[ "$(fwup -m --metadata-key meta-platform -i "$firmware")" == brain ]] ||
         fail "Brain 向けの firmware を指定してください。"
     sectors=$(blockdev --getsz "$device")
@@ -103,25 +123,70 @@ burn()
     esac
     [[ "$(stat -Lc '%d:%i:%t:%T' -- "$device")" == "$identity" ]] ||
         fail "書き込み先が変更されました。"
-    check_target "$device"
+    check_target "$device" allow-mounted
     exec {card_fd}<>"$device"
-    fwup -a --verify-writes --no-eject -d "$device" -i "$firmware" -t complete
+    fwup -a --verify-writes --no-eject --unmount \
+        -d "$device" -i "$firmware" -t complete
     [[ "$(stat -Lc '%d:%i:%t:%T' -- "$device")" == "$identity" &&
         "$(blockdev --getsz "$device")" == "$sectors" ]] ||
         fail "書き込み中にカードが変更されました。"
+    unmount_target "$device"
     check_target "$device"
     fix_brain_mbr "/proc/$$/fd/$card_fd" "$sectors"
     exec {card_fd}>&-
     printf 'PW-SH6 MBR verified\n'
 }
 
+select_device()
+{
+    local output line device type transport removable bytes model choice index
+    local -a devices=() sizes=() models=()
+
+    output=$(lsblk --bytes --raw --noheadings --nodeps \
+        --output PATH,TYPE,TRAN,RM,SIZE,MODEL) ||
+        fail "microSD を調べられませんでした。"
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        read -r device type transport removable bytes model <<< "$line"
+        [[ "$type" == disk && ( "$transport" == usb || "$removable" == 1 ) ]] || continue
+        if (check_target "$device" allow-mounted) >/dev/null 2>&1; then
+            devices+=("$device")
+            sizes+=("$bytes")
+            models+=("${model:-不明}")
+        fi
+    done <<< "$output"
+
+    ((${#devices[@]} > 0)) ||
+        fail "書き込み可能な USB / リムーバブルディスクが見つかりません。microSD を接続してください。"
+
+    if ((${#devices[@]} == 1)); then
+        SELECTED_DEVICE=${devices[0]}
+        return
+    fi
+
+    printf '書き込み先の microSD を選んでください:\n'
+    for index in "${!devices[@]}"; do
+        printf '  %s) %s  %s  (%.1f GiB)\n' \
+            "$index" "${devices[index]}" "${models[index]}" \
+            "$(awk -v bytes="${sizes[index]}" 'BEGIN { print bytes / 1073741824 }')"
+    done
+    printf '番号: '
+    read -r choice
+    [[ "$choice" =~ ^[0-9]+$ ]] || fail "選択した番号が正しくありません。"
+    (( choice < ${#devices[@]} )) || fail "選択した番号が一覧にありません。"
+    SELECTED_DEVICE=${devices[choice]}
+}
+
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     set -euo pipefail
     if [[ "$#" == 2 && "$1" == --check-image ]]; then
         check_image "$2"
+    elif [[ "$#" == 2 && "$1" == --detect ]]; then
+        select_device
+        burn "$SELECTED_DEVICE" "$2"
     elif [[ "$#" == 2 ]]; then
         burn "$1" "$2"
     else
-        fail "使い方: $0 DEVICE FIRMWARE または $0 --check-image FIRMWARE"
+        fail "使い方: $0 [DEVICE|--detect] FIRMWARE または $0 --check-image FIRMWARE"
     fi
 fi

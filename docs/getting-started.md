@@ -3,7 +3,7 @@
 このガイドでは、PW-SH6 を microSD から起動し、付属の `hello_kiosk` アプリを表示します。
 System は Brain 上で動く OS です。firmware はその System とアプリをまとめた `.fw` ファイルです。まず PC 上で firmware を作り、microSD に書き込んで Brain を起動します。
 
-> **重要:** `just kiosk-burn` と `just burn-sd` は指定した microSD の内容を消去します。書き込み対象を確認してください。
+> **重要:** `just burn` と `just burn-sd` は microSD の内容を消去します。書き込み対象を確認してください。
 
 ## 用意するもの
 
@@ -39,6 +39,8 @@ just local-build
 
 ## 2. サンプルアプリの firmware を作る
 
+firmware だけを作る場合は次を実行します。microSD への書き込みは次の `just burn` にも含まれます。
+
 ```sh
 just kiosk-firmware
 ```
@@ -49,21 +51,23 @@ just kiosk-firmware
 
 ## 3. firmware を microSD に書き込む
 
-カードリーダーに microSD を挿し、PC がどのデバイスとして認識したか確認します。
+カードリーダーに microSD を挿します。接続先は `just burn` が検出し、選択後にパーティションをアンマウントします。
 
 ```sh
 lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS,MODEL
 ```
 
-容量や機器名で対象の microSD を確認し、マウント済みのパーティションをアンマウントします。分からないときはカードリーダーを抜き差しして表示の変化を確認してください。
+容量や機器名で対象の microSD を確認してください。分からないときはカードリーダーを抜き差しして表示の変化を確認します。
 
-たとえば一覧に `/dev/sdb` と `/dev/sdb1` が表示されたら、カード全体を示す `/dev/sdb` を使います。リポジトリのルートで実行します。
+リポジトリのルートで実行します。
 
 ```sh
-just kiosk-burn /dev/sdX
+just burn
 ```
 
-`/dev/sdX` は確認したデバイス名に置き換えてください。表示された書き込み先と容量を確認して `y` を入力します。`PW-SH6 MBR verified` と表示されたら取り外せます。別のアプリの firmware を書く場合は `just burn-sd /dev/sdX ファイル名.fw` を使います。PW-SH6 固有の補正については [Issue #64 の作業記録](worklog/20261220-nerves-artifact-build.md#p4-の終了-chs-の比較)を参照してください。
+`just burn` は `hello_kiosk` の firmware を作成し、USB またはリムーバブルディスクを候補として表示します。カードが複数ある場合は番号を選び、表示された対象と容量を確認して `y` を入力します。1枚だけのときも書き込み前に確認します。カードを明示する場合は `just burn /dev/sdX` を使います。選んだカードのパーティションは書き込み前に自動でアンマウントされます。`PW-SH6 MBR verified` と表示されたら取り外せます。
+
+Nerves 標準の `mix firmware.burn` は一般的な System で使えますが、PW-SH6 では起動に必要な MBR 補正と読み戻し確認を行うため、このリポジトリでは `just burn` を使います。別のアプリの firmware を書く場合は `just burn-sd /dev/sdX ファイル名.fw` を使います。補正の経緯は [Issue #64 の記録](worklog/20261220-nerves-artifact-build.md#p4-の終了-chs-の比較)を参照してください。
 
 初回書き込みで microSD の起動領域と slot A の rootfs を作ります。slot B は firmware upload が成功した後に有効になり、データ保存領域は初回起動時に初期化されます。USB モードは **HOST** です。書き込みと検証が完了したら、microSD を安全に取り外してください。
 
@@ -122,7 +126,7 @@ mix upload nerves.local
 
 `mix upload` は新しいアプリを microSD のもう一方の起動領域に送り、再起動します。新しいアプリが起動できないときは、前の領域に戻る仕組みがあります。データ保存領域は通常そのまま残ります。
 
-Linux、System、カーネル、Device Tree、U-Boot など端末の土台を変更した場合は、System を作り直して `mix firmware` と `just burn-sd` を実行してください。初回書き込みと同じ処理を行うため、必要なデータは事前に退避してください。
+Linux、System、カーネル、Device Tree、U-Boot など端末の土台を変更した場合は、System を作り直して `just burn` を実行してください。初回書き込みと同じ処理を行うため、必要なデータは事前に退避してください。
 
 更新の詳しい説明と復旧方法は[`mix upload` のガイド](mix-upload.md)を参照してください。
 
@@ -139,7 +143,7 @@ Linux、System、カーネル、Device Tree、U-Boot など端末の土台を変
 - **System のビルドで止まる:** `just local-info` を実行し、Erlang / Elixir の版が `.tool-versions` と合っているか確認します。[ローカル開発ガイド](local-build.md)も参照してください。
 - **PC が PW-SH6 を見つけない:** USB モード、ケーブル、USB Ethernet adapter、PC のネットワークアドレスを確認します。
 - **`mix upload` が失敗する:** PW-SH6 が起動していて、設定したユーザー名で `ssh "$NERVES_DEVICE_USER@nerves.local"` に接続できるか先に確認します。
-- **USB mode task が失敗する:** その microSD に `just burn-sd` で現在の firmware を書き込んでから再実行します。
+- **USB mode task が失敗する:** その microSD に `just burn` で firmware を書き直してから再実行します。
 - **純正 Brain が起動する:** 書き込み時に `PW-SH6 MBR verified` が表示されたことを確認し、電源を切ってカードを差し直してから Reset を押します。
 - **SD を作り直した後に SSH のホスト鍵が変わった:** 保存領域を初期化すると新しい鍵が作られます。接続先が自分の端末であることと、新しいホスト鍵を信頼できる経路で確認してから、PC 側の登録を更新してください。
 

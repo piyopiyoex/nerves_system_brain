@@ -63,16 +63,23 @@ kiosk-firmware:
     mix deps.get; \
     mix firmware
 
-# サンプル firmware を指定した microSD に書き込む。
+# サンプル firmware を作り、microSD を選んで書き込む（例: just burn /dev/sdX）。
 [positional-arguments]
-kiosk-burn device:
-    @just --justfile "{{justfile_directory()}}/Justfile" burn-sd "$1" "{{kiosk_fw}}"
+[no-cd]
+burn device="":
+    @device="${1:-}"; \
+    just kiosk-firmware; \
+    if [[ -n "$device" ]]; then \
+      sudo NERVES_SERIAL_NUMBER="${NERVES_SERIAL_NUMBER:-}" bash "{{justfile_directory()}}/tools/burn_brain_sd.sh" "$device" "{{kiosk_fw}}"; \
+    else \
+      sudo NERVES_SERIAL_NUMBER="${NERVES_SERIAL_NUMBER:-}" bash "{{justfile_directory()}}/tools/burn_brain_sd.sh" --detect "{{kiosk_fw}}"; \
+    fi
 
 # サンプル firmware を一時イメージに書き込み、起動用 MBR を検証する。
 kiosk-check:
     @bash "{{justfile_directory()}}/tools/burn_brain_sd.sh" --check-image "{{kiosk_fw}}"
 
-# Linux ホストで PW-SH6 の起動用 microSD を作る。
+# 別の firmware を Linux ホストで PW-SH6 の microSD に書き込む。
 [positional-arguments]
 [no-cd]
 burn-sd device firmware:
