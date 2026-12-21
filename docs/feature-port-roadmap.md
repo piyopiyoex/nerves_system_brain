@@ -117,7 +117,7 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 | P10 起動信頼性・boot bundle | F01/F02/F05 | 上記の P10 checklist と worklog を参照。300 回は安定候補の目標であり、移植先の実績ではない。 |
 | P11 read-only・電源断耐性 | F02/F03/F04 | 実装と host/build/実機 A/B 確認済み。p4 mount failure 時に自動 format せず保存不可を表示することと、物理電源断後の checksum・p4 保持を確認する。動作中リセットの結果は別に記録する。 |
 | P12 電池観測・接続回復 | F04/F06/F08/F14 | 残量推定・履歴画面は実装と host test 済み。予備 SD で時刻同期前後、5V イベント、再起動後の履歴を確認し、12時間表示と点線を追加する。回線4モード、誤 PSK、ドングルなし、5V 抜き差し、USB 再列挙と RTL8822BU の復旧を検証する。 |
-| P13 蓋・タッチ・表示・浅い待機 | F05/F07/F11/F19 | 蓋・タブレット状態取得とキー抑止は PR #67 で実装・実機確認済み。TouchWatch は host test / CI / firmware build を確認し、後続 OTA で slot A 起動・validation と `mode: :normal`, `kicks: 0` を確認した。固着注入と物理復旧は未確認。現在は PWM0 の完全消灯・復帰順序を移植し、sysfs / GPIO register を OTA 実機で確認。画面の完全消灯の目視確認を pending とする。次は同時読み取り、既存キーマップ・音声・BT/BLE、電源ボタン、5V 有無別復帰を順に検証する。 [TouchWatch](worklog/20261221-touch-watch.md)、[Backlight](worklog/20261221-backlight-off-restore.md) |
+| P13 蓋・タッチ・表示・浅い待機 | F05/F07/F11/F19 | 蓋・タブレット状態取得とキー抑止は PR #67 で実装・実機確認済み。TouchWatch は host test / CI / firmware build を確認し、後続 OTA で slot A 起動・validation と `mode: :normal`, `kicks: 0` を確認した。固着注入と物理復旧は未確認。PWM0 の完全消灯・復帰順序は PR #72 で main に統合し、OTA で slot A 起動と sysfs / GPIO register の遷移を確認済み。画面が目視で完全消灯することは未確認。PSWITCH 短押し standby 切替・2 秒長押し確認画面を実装し host test / Brain firmware build / OTA を確認済み。slot B / Valid、PowerButton 起動、Kiosk の状態遷移を IEx 通知模擬で確認した。物理ボタン操作と fallback は未確認。次は PSWITCH の物理操作、既存キーマップ・音声・BT/BLE、5V 有無別復帰を確認する。 [TouchWatch](worklog/20261221-touch-watch.md)、[Backlight](worklog/20261221-backlight-off-restore.md)、[PSWITCH](worklog/20261221-p13-power-button.md) |
 | P14 USB 周辺機器・センサー | F12/F13 | QR reader は独立 PR で実装、CI、OTA 起動を確認済み。scanner がないため実読み取りは未確認。ENV II/III/IV は parser、kernel module、firmware と no-adapter OTA 起動を確認済み。ENV hardware がないため、実読み値、機種判別と hot-swap は実機確認待ちとする。 [QR worklog](worklog/20261221-p14-qr-reader.md)、[ENV worklog](worklog/20261221-env-sensors.md) |
 | P15 充電制御 | F08/F09 | 電池仕様、温度、実電流、回路を確認し、根拠が揃った操作を実験構成に載せる。5V 再接続時の復帰、異常時の停止、実測値と推定値の表示を確認する。通常 firmware の有効化は別 ADR とする。 |
 | P16 STR と電池耐久 | F02/F04/F10/F11 | P13 の後、kernel/DTB/modules の整合を確認する。手動・アラーム起床、RTC の順序、給電別動作、画面・入力・USB・音声・回線復帰を通してから反復試験を行い、電流と失敗率を記録する。 |
@@ -137,7 +137,7 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 
 ### 次の実装順
 
-1. 蓋・タブレット検出とキー抑止は PR #67 で完了。TouchWatch は後続 firmware の slot A 起動と service status を確認したが固着時の復旧は未確認。PWM0 GPIO3_4 の完全消灯と復帰は backlight worklog に従って進める。電池画面の点線と P11 の保存不可表示は別のアプリ変更とする。
+1. 蓋・タブレット検出とキー抑止は PR #67 で完了。TouchWatch は後続 firmware の slot A 起動と service status を確認したが固着時の復旧は未確認。PWM0 GPIO3_4 の完全消灯・復帰は PR #72 で main に統合済み。PSWITCH は firmware build / OTA と IEx 通知模擬まで確認済み。物理短押し・長押しと fallback を確認する。電池画面の点線と P11 の保存不可表示は別のアプリ変更とする。
 2. P13 のタッチ・音声・表示と P14 の USB 周辺機器を候補 kernel で進める。P12 の電池表示と VintageNet の変更は実装を独立させ、RTL8822BU の復旧は対象アダプタの識別と patch の確認後に実機試験する。
 3. P18 の MIDI と動画はそれぞれ通常再生を先に実装する。P17 は既存 A/B を使って進める。P11 の物理電源断と P15 の充電試験は計測・復旧の準備が揃った時点で着手する。
 4. P16 の STR と途中再開は浅い待機と通常再生の検証後に進める。P19 の機種別検証は PW-SH6 の候補 bundle が再生成でき、復旧手順を確認できた段階で始める。
