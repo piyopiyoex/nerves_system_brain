@@ -83,12 +83,8 @@ PW-SH6 の USB 端子は、次のどちらか一方の役割で使います。
 - [`mix upload` による更新](mix-upload.md) — アプリ更新と復旧の手順。
 - [erlinit の設定](erlinit.md) — Linux 起動後の Erlang/Elixir 起動設定。
 - [実験機能移植の基本設計](feature-port-design.md) — System と Kiosk の責務、機能ごとの構成。
-- [機能移植ロードマップ](feature-port-roadmap.md) — 移植対象、実装順、検証状況。
-- [蓋・タブレット入力の作業記録](worklog/20261221-lid-tablet-mode.md) — P13 の実装と PW-SH6 検証状況。
-- [P13 OTA 検証記録](worklog/20261221-p13-ota-validation.md) — 統合 firmware の build と slot B 起動確認。
-- [P13 PSWITCH 検証記録](worklog/20261221-p13-power-button.md) — 短押し standby、2 秒長押し、実機確認範囲。
-- [有線 ENV センサーの移植記録](worklog/20261221-env-sensors.md) — CP2112 driver、ENV II/III/IV の検出と検証範囲。
+- [機能移植ロードマップ](feature-port-roadmap.md) — 現在の残作業と次の実装順。
+- [作業記録一覧](worklog/README.md) — 機能別の実装・検証記録と未確認事項。
 - [設計判断（ADR）](adr/README.md) — 採用した構成と理由。
 - [`hello_kiosk` の説明](../examples/hello_kiosk/README.md) — サンプルアプリの使い方。
 - [P13 総合検証ガイド](p13-validation.md) — 蓋・表示・浅い standby の検証と復旧。
-- [動画再生 worklog](worklog/20261222-video-playback.md) — ビルド時に選べる MP4/MJPEG 再生の実装・確認状況。
