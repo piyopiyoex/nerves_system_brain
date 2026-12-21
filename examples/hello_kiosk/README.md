@@ -17,7 +17,7 @@ PW-SH6 では固定 kernel での `mix burn`、デモ 8 種、USB 音声の再�
 
 - ホーム、タッチ・キー、デモ、BLE・有線 ENV センサー、音声、設定、電源メニュー。
 - 下部バーの「カメラ」はネットワークカメラの JPEG snapshot を表示する。設定と動作は [カメラモニタの作業記録](docs/worklog/20260926_ネットワークカメラモニタ基本設計.md) を参照。
-- デモ: MovingIcons、フライト、花火、おしゃべり時計、世界時計、プラネタリウム、お絵描きメモ、パパパの二重唱。動画は `BRAIN_DEMO_VIDEO=1` を指定した firmware で追加する。
+- デモ: MovingIcons、フライト、花火、おしゃべり時計、世界時計、プラネタリウム、お絵描きメモ、パパパの二重唱。動画と MIDI はそれぞれ `BRAIN_DEMO_VIDEO=1` / `BRAIN_DEMO_MIDI=1` を指定した firmware で追加する。
 - Wi-Fi 設定は VintageNet を使用する。USB HOST / NCM 切替は既存 System helper に委譲する。
 - USB audio は固定 kernel で実機確認済み。Bluetooth speaker と SwitchBot BLE は実験用 kernel での実機確認が残る。Bluetooth speaker と HCI USER scan は排他的。
 - メモ・設定は `/data/hello_kiosk/` に保存する。旧版の `/data/` 直下のファイルは初回にコピーする。
@@ -50,6 +50,8 @@ just burn
 firmware の作成だけを行う場合は、`just kiosk-firmware` を実行する。
 
 動画を含める firmware は `BRAIN_DEMO_VIDEO=1 just kiosk-firmware` で作る。素材は firmware に入れず、PW-SH6 の `/root/video/` に置く。MP4 と MJPEG の作成手順・対応形式は [動画再生 worklog](../../docs/worklog/20261222-video-playback.md) を参照。
+
+MIDI を含める firmware は `BRAIN_DEMO_MIDI=1 just kiosk-firmware` で作る。楽譜からの WAV/ETF 再生成手順、音源の出典と確認状況は [MIDI 再生 worklog](../../docs/worklog/20261222-midi-playback.md) を参照。動画と MIDI は独立して有効化でき、両方を指定することもできる。
 
 書き込み先の選び方は[初回セットアップガイド](../../docs/getting-started.md#3-firmware-を-microsd-に書き込む)を参照。
 
@@ -171,11 +173,13 @@ System を書き直す場合は `just local-build` と `just burn` を使う。�
 | `HelloKioskBrain.*Demo` | 各デモの描画・入力・状態 |
 | `HelloKioskBrain.CameraMonitor` | Atom Cam 2 の `/snapshot.jpg` を `:httpc` で取得し、persistent Erlang Port の `camera_viewer` へ 1 frame ずつ渡す。ACK 後に次 frame を取得して backpressure / retry / timing metrics を管理 |
 | `HelloKioskBrain.VideoDemo` | `BRAIN_DEMO_VIDEO=1` のとき `/root/video/` の MP4/MJPEG を helper Port で再生し、音声を `Audio` へ渡す |
+| `HelloKioskBrain.MidiDemo` | `BRAIN_DEMO_MIDI=1` のとき花のワルツを再生し、時刻付きノート列から鍵盤を描く |
 | `HelloKioskBrain.Display` | 旧・最小 KIOSK 画面（Kiosk に置換、参考として残置） |
 | `HelloKioskBrain.SshAuth` | NervesSSH 用の PW-SH6 固有 lightweight password callback（公開鍵認証 / IEx / exec / SFTP 自体は NervesSSH が担当） |
 
 補助バイナリ `devmem`（`/dev/mem` mmap R/W）は `src/devmem.c` から KIOSK の `Makefile` / `elixir_make` で ARMv5 向けに生成する。
 動画 helper `pxplay`, `vplay`, `ffmpeg` も `BRAIN_DEMO_VIDEO=1` の target build だけで生成する。動画再生は PXP と `/dev/fb0` を使うため、PW-SH6 以外での動作は対象外。
+MIDI の WAV/ETF も `BRAIN_DEMO_MIDI=1` の target build だけで `priv/audio/midi/` に staging する。
 ネットワークカメラ用の `camera_viewer` は `src/camera_viewer.c` から target build 時だけ生成する。CLI の local JPEG benchmark mode に加え、`{:packet, 4}` の persistent Erlang Port mode を持ち、libjpeg-turbo で JPEG を縮小 decode して RGB565 framebuffer へ一括転送する。
 LovyanGFX の取得・build・NIF は `lovyangfx_elixir` が担当する。
 

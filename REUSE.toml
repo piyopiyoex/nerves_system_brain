@@ -165,6 +165,21 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# MIDI score compiler and generated recording/timeline. The score is
+# transcribed from the public-domain source identified in the NOTICE files.
+[[annotations]]
+path = [
+  "examples/hello_kiosk/scripts/build_midi_assets.sh",
+  "examples/hello_kiosk/scripts/score_tools/build_midi.py",
+  "examples/hello_kiosk/scripts/score_tools/waltz_of_flowers/README.md",
+  "examples/hello_kiosk/scripts/score_tools/waltz_of_flowers/*.txt",
+  "examples/hello_kiosk/assets/midi/waltz_pd.wav",
+  "examples/hello_kiosk/assets/midi/waltz_pd.etf"
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
 # Project-generated keyboard cue, produced by gen_demo_audio.py --key-only.
 [[annotations]]
 path = ["examples/hello_kiosk/priv/audio/key.wav"]

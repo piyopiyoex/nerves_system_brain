@@ -21,6 +21,10 @@ PXPLAY_BIN = $(PRIV_DIR)/bin/pxplay
 VPLAY_SRC = src/vplay.c
 VPLAY_BIN = $(PRIV_DIR)/bin/vplay
 FFMPEG_BIN = $(PRIV_DIR)/bin/ffmpeg
+MIDI_ASSET_DIR = assets/midi
+MIDI_PRIV_DIR = $(PRIV_DIR)/audio/midi
+MIDI_PRIV_WAV = $(MIDI_PRIV_DIR)/waltz_pd.wav
+MIDI_PRIV_ETF = $(MIDI_PRIV_DIR)/waltz_pd.etf
 LOVYANGFX_TJPGD_DIR = deps/lovyangfx_elixir/c_src/vendor/lovyangfx/src/lgfx/utility
 
 # GNU make defines CC=cc / CXX=g++ by default, so select the target compilers
@@ -63,9 +67,19 @@ clean-video:
 	$(RM) $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN)
 endif
 
+ifeq ($(BRAIN_DEMO_MIDI),1)
+MIDI_ASSETS = $(MIDI_PRIV_WAV) $(MIDI_PRIV_ETF)
+else
+.PHONY: clean-midi
+all: clean-midi
+clean-midi:
+	$(RM) $(MIDI_PRIV_WAV) $(MIDI_PRIV_ETF)
+	@rmdir $(MIDI_PRIV_DIR) 2>/dev/null || true
+endif
+
 .PHONY: all clean FORCE
 
-all: $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(PSWATCH_BIN) $(TARGET_BINS) $(TARGET_MODULES) $(VIDEO_BINS)
+all: $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(PSWATCH_BIN) $(TARGET_BINS) $(TARGET_MODULES) $(VIDEO_BINS) $(MIDI_ASSETS)
 
 $(INPUT_SWITCHES_BIN): $(INPUT_SWITCHES_SRC) FORCE
 	@mkdir -p $(dir $@)
@@ -106,6 +120,14 @@ $(FFMPEG_BIN): scripts/build_ffmpeg.sh
 	@mkdir -p $(dir $@)
 	CC="$(CC)" AR="$(AR)" RANLIB="$(RANLIB)" STRIP="$(STRIP)" CROSSCOMPILE="$(CROSSCOMPILE)" NERVES_SDK_SYSROOT="$(NERVES_SDK_SYSROOT)" MIX_APP_PATH="$(MIX_APP_PATH)" scripts/build_ffmpeg.sh "$@"
 
+$(MIDI_PRIV_WAV): $(MIDI_ASSET_DIR)/waltz_pd.wav FORCE
+	@mkdir -p $(dir $@)
+	cp "$<" "$@"
+
+$(MIDI_PRIV_ETF): $(MIDI_ASSET_DIR)/waltz_pd.etf FORCE
+	@mkdir -p $(dir $@)
+	cp "$<" "$@"
+
 ifneq ($(strip $(BRAIN_KMOD_DIR)),)
 $(CDC_ACM_PRIV_MODULE): $(CDC_ACM_MODULE) FORCE
 	@test -s "$<" || { echo "Missing CDC-ACM module: $<" >&2; exit 1; }
@@ -119,6 +141,7 @@ $(HID_CP2112_PRIV_MODULE): $(HID_CP2112_MODULE) FORCE
 endif
 
 clean:
-	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(ENV4READ_BIN) $(PSWATCH_BIN) $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE)
+	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(ENV4READ_BIN) $(PSWATCH_BIN) $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE) $(MIDI_PRIV_WAV) $(MIDI_PRIV_ETF)
+	@rmdir $(MIDI_PRIV_DIR) 2>/dev/null || true
 
 FORCE:

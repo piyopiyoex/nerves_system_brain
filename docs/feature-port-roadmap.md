@@ -122,7 +122,7 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 | P15 充電制御 | F08/F09 | 電池仕様、温度、実電流、回路を確認し、根拠が揃った操作を実験構成に載せる。5V 再接続時の復帰、異常時の停止、実測値と推定値の表示を確認する。通常 firmware の有効化は別 ADR とする。 |
 | P16 STR と電池耐久 | F02/F04/F10/F11 | P13 の後、kernel/DTB/modules の整合を確認する。手動・アラーム起床、RTC の順序、給電別動作、画面・入力・USB・音声・回線復帰を通してから反復試験を行い、電流と失敗率を記録する。 |
 | P17 Nerves 方式の遠隔更新 | F16 | NervesHub 系と管理 HTTPS + fwup を比較して配信方式を決め、設定画面から確認・適用できるようにする。誤機種、検証失敗、通信断、容量不足、起動失敗からの rollback と、クリーンな配布 SD の初回起動を確認する。 |
-| P18 デモ拡充 | F15 | 動画を `feat/video-playback` に移植し、host build/test と PW-SH6 OTA で MP4/MJPEG/WAV・停止・standby 復帰を確認済み。通常 firmware から helper とカードを外す。動画 PR の CI を確認後、MIDI のノート表示・音声同期・履歴を別 PR で port する。両方とも素材の出典、再生成、ライセンス、CPU/RAM、firmware 容量、操作応答を記録する。 |
+| P18 デモ拡充 | F15 | 動画 PR #74 は main に統合済み。PW-SH6 OTA で MP4/MJPEG/WAV、停止、standby 復帰を確認し、通常 firmware から player helper を外した。`feat/midi-playback` では花のワルツのノート表示・音声同期・再生履歴・電池画面中の継続を実装し、PW-SH6 OTA で Kiosk 状態遷移、再生 Port、停止・履歴を確認済み。入力は IEx 模擬で、聴感・物理操作は未確認。CI と PR はこれから実施する。 |
 | P19 対応機種拡大 | F17/F18/F20 | PW-SH6 の機能を基準に PW-SH5・PW-SH7 の boot、キー、蓋、音声・USB、復旧を機種別に確認する。PW-SH1 は起動・DTB・音声を先に調査し、個別 bundle で検証する。 |
 
 ### ストレージ・電源断耐性の進捗
@@ -139,7 +139,7 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 
 1. 蓋・タブレット検出とキー抑止は PR #67 で完了。TouchWatch は後続 firmware の slot A 起動と service status を確認したが固着時の復旧は未確認。PWM0 GPIO3_4 の完全消灯・復帰は PR #72 で main に統合済み。PSWITCH は firmware build / OTA と IEx 通知模擬まで確認済み。物理短押し・長押しと fallback を確認する。電池画面の点線と P11 の保存不可表示は別のアプリ変更とする。
 2. P13 のタッチ・音声・表示と P14 の USB 周辺機器を候補 kernel で進める。P12 の電池表示と VintageNet の変更は実装を独立させ、RTL8822BU の復旧は対象アダプタの識別と patch の確認後に実機試験する。
-3. P18 の MIDI と動画はそれぞれ通常再生を先に実装する。P17 は既存 A/B を使って進める。P11 の物理電源断と P15 の充電試験は計測・復旧の準備が揃った時点で着手する。
+3. P18 の動画 PR #74 は統合済み。MIDI は `feat/midi-playback` の CI と PR を完了させる。P17 は既存 A/B を使って進める。P11 の物理電源断と P15 の充電試験は計測・復旧の準備が揃った時点で着手する。
 4. P16 の STR と途中再開は浅い待機と通常再生の検証後に進める。P19 の機種別検証は PW-SH6 の候補 bundle が再生成でき、復旧手順を確認できた段階で始める。
 
 ユーザーから共有された初回の実機情報は、PW-SH6、NCM の `usb0` 経由で SSH 接続可能、firmware `c4886733-0f26-5aac-d3e9-c1bfe6ba5b43`、slot A が Valid、時計未同期。設計時点では対象の起動情報として扱い、給電条件、SD、boot assets、各機能の状態は最初の実機確認で記録する。

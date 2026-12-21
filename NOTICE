@@ -10,7 +10,15 @@ nerves_system_brain contributors.
 The kiosk feature port includes code from kurokouji's hello_kiosk_brain
 at revision 4a28d18, licensed under Apache-2.0. The optional video player is
 ported from `origin/feature/lid-tablet-mode` at revision 9ebaac7, also
-licensed under Apache-2.0. The experimental Linux
+licensed under Apache-2.0. The optional MIDI demo is ported from the same
+repository at revisions 515d508, 197f8b6, 8fa5adb, and 854aee1, under
+Apache-2.0. Its score transcription is based on the public-domain Jurgenson
+edition of Tchaikovsky's Waltz of the Flowers, arranged for piano by Sergei
+Taneyev (IMSLP score 369135 / PMLP08586). The recording was rendered with
+GeneralUser GS v2.0.3 by S. Christian Collins; the SoundFont itself is not
+included. Its author permits publishing music recordings made with the
+SoundFont; see https://schristiancollins.com/generaluser.php and the included
+GeneralUser GS LICENSE.txt for its terms. The experimental Linux
 patches in boot/patches/ are licensed under GPL-2.0-only and include work
 by kurokouji and the Linux and brainux-audio contributors named in the
 patches. The kiosk demo data and audio have separate attribution in
