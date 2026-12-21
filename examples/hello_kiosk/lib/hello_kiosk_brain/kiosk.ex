@@ -26,6 +26,7 @@ defmodule HelloKioskBrain.Kiosk do
     Mixer,
     Native,
     PapapaDemo,
+    PowerButton,
     Pswitch,
     Recorder,
     TimeSignal,
@@ -167,6 +168,7 @@ defmodule HelloKioskBrain.Kiosk do
       startup_display_pending: standby_enabled,
       startup_input_ready: false,
       pswitch_ready: false,
+      posture_changed_at: nil,
       input_monitor: nil,
       swallow_touch: false,
       screen: :home,
@@ -247,6 +249,7 @@ defmodule HelloKioskBrain.Kiosk do
   def handle_info(:tick, st) do
     st = ensure_input_subscription(st)
     st = %{st | ticks: st.ticks + 1}
+    PowerButton.ensure_started()
     st = maybe_power_button(st)
     st = display_event(st, :tick)
 
@@ -318,6 +321,10 @@ defmodule HelloKioskBrain.Kiosk do
     if st.screen == :touch, do: paint(st)
     {:noreply, st}
   end
+
+  def handle_info({:pswitch, :short}, st), do: {:noreply, power_button_short(st)}
+
+  def handle_info({:pswitch, :long}, st), do: {:noreply, power_button_long(st)}
 
   # 時報デモ中のタッチはデモを終了して元の画面に戻る
   def handle_info({:display_switch, event}, st), do: {:noreply, display_event(st, event)}
@@ -971,23 +978,53 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
-  # 電源ボタン(PSWITCH)短押しを tick 毎にポーリング。押下 → 電源OFF確認画面。
+  # pswatch が停止しているときは、従来の PSWITCH IRQ latch を短押しとして扱う。
   defp maybe_power_button(%{startup_input_ready: false} = st) do
     %{st | pswitch_ready: false}
   end
 
-  # 同期完了時のクリアに失敗した場合は、成功するまで押下を通知しない。
-  defp maybe_power_button(%{pswitch_ready: false} = st) do
-    %{st | pswitch_ready: Pswitch.clear(st.devmem) == :ok}
+  defp maybe_power_button(st) do
+    cond do
+      PowerButton.alive?() ->
+        st
+
+      not st.pswitch_ready ->
+        %{st | pswitch_ready: Pswitch.clear(st.devmem) == :ok}
+
+      Pswitch.check_and_clear(st.devmem) ->
+        power_button_short(st)
+
+      true ->
+        st
+    end
   end
 
-  defp maybe_power_button(st) do
-    if Pswitch.check_and_clear(st.devmem) do
-      {st, consume} = display_activity(st)
-      if consume or st.screen == :confirm_off, do: st, else: open_confirm_off(st)
-    else
-      st
+  defp power_button_short(%{startup_input_ready: false} = st), do: st
+  defp power_button_short(%{standby: %{lid: :closed}} = st), do: st
+
+  defp power_button_short(st) do
+    now = System.monotonic_time(:millisecond)
+    posture_changed_at = Map.get(st, :posture_changed_at)
+
+    cond do
+      is_integer(posture_changed_at) and now - posture_changed_at < 1_500 ->
+        st
+
+      st.standby_enabled ->
+        display_event(st, :power_button)
+
+      true ->
+        {st, consume} = display_activity(st)
+        if consume or st.screen == :confirm_off, do: st, else: open_confirm_off(st)
     end
+  end
+
+  defp power_button_long(%{startup_input_ready: false} = st), do: st
+  defp power_button_long(%{standby: %{lid: :closed}} = st), do: st
+
+  defp power_button_long(st) do
+    st = display_event(st, :activity)
+    if st.screen == :confirm_off, do: st, else: open_confirm_off(st)
   end
 
   defp display_activity(st) do
@@ -998,15 +1035,22 @@ defmodule HelloKioskBrain.Kiosk do
     {display_event(st, :activity), consume}
   end
 
-  defp display_event(%{standby_enabled: false} = st, {:tablet, value}),
+  defp display_event(st, {:lid, _lid} = event) do
+    st = Map.put(st, :posture_changed_at, System.monotonic_time(:millisecond))
+    apply_display_event(st, event)
+  end
+
+  defp display_event(st, event), do: apply_display_event(st, event)
+
+  defp apply_display_event(%{standby_enabled: false} = st, {:tablet, value}),
     do: %{st | standby: %{st.standby | tablet: value}}
 
-  defp display_event(%{standby_enabled: false} = st, {:lid, lid}),
+  defp apply_display_event(%{standby_enabled: false} = st, {:lid, lid}),
     do: %{st | standby: %{st.standby | lid: lid}}
 
-  defp display_event(%{standby_enabled: false} = st, _), do: st
+  defp apply_display_event(%{standby_enabled: false} = st, _), do: st
 
-  defp display_event(st, event) do
+  defp apply_display_event(st, event) do
     next = HelloKioskBrain.Standby.event(st.standby, event, System.monotonic_time(:millisecond))
     previous = st.display_recovery
     desired = HelloKioskBrain.DisplayRecovery.desired_mode(next.mode, st.startup_display_pending)
