@@ -19,6 +19,7 @@ defmodule HelloKioskBrain.Application do
         [
           HelloKioskBrain.PowerLog,
           HelloKioskBrain.Battery,
+          HelloKioskBrain.TouchWatch,
           HelloKioskBrain.BrainClock,
           HelloKioskBrain.Input,
           HelloKioskBrain.SwitchBotScanner,
