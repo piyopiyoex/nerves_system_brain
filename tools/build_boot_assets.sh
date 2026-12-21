@@ -126,6 +126,27 @@ if [[ "$cdc_vermagic" != "$hid_vermagic" ]]; then
     exit 1
 fi
 
+# Build the resume module against this exact kernel's headers and symbols.
+str_module_src=$work/strres
+mkdir "$str_module_src"
+install -m 0644 "$REPO_ROOT/examples/hello_kiosk/src/str/Kbuild" \
+    "$REPO_ROOT/examples/hello_kiosk/src/str/strres_main.c" \
+    "$REPO_ROOT/examples/hello_kiosk/src/str/strres_asm.S" \
+    "$REPO_ROOT/examples/hello_kiosk/src/str/strres_soc.c" \
+    "$REPO_ROOT/examples/hello_kiosk/src/str/strres_soc.h" "$str_module_src/"
+"${kernel_make[@]}" M="$str_module_src" modules
+str_module=$str_module_src/strres.ko
+if [[ ! -s "$str_module" ]]; then
+    printf 'error: strres.ko was not built\n' >&2
+    exit 1
+fi
+str_vermagic=$(modinfo -F vermagic "$str_module")
+if [[ "$str_vermagic" != "$cdc_vermagic" ]]; then
+    printf 'error: STR module vermagic differs (%s vs %s)\n' \
+        "$str_vermagic" "$cdc_vermagic" >&2
+    exit 1
+fi
+
 mkdir "$work/release"
 # Reuse the repository's checksum-verified stock release files when present.
 # The fetcher will verify their hashes and request the release only if this
@@ -145,6 +166,7 @@ ncm_dtb=$bundle/imx28-pwsh6-peripheral.dtb
 mkdir -p "$bundle/kmod"
 install -m 0644 "$cdc_acm_module" "$bundle/kmod/cdc-acm.ko"
 install -m 0644 "$hid_cp2112_module" "$bundle/kmod/hid-cp2112.ko"
+install -m 0644 "$str_module" "$bundle/kmod/strres.ko"
 if [[ $(fdtget "$host_dtb" "$USB0" dr_mode) != host ]]; then
     printf 'error: unexpected USB0 mode in the compiled PW-SH6 DTB\n' >&2
     exit 1
@@ -186,9 +208,10 @@ done
 install -m 0644 "$bundle/edsh6exe.bin" "$bundle/zImage" "$bundle/imx28-pwsh6.dtb" \
     "$bundle/imx28-pwsh6-peripheral.dtb" "$stage/"
 mkdir -p "$stage/kmod"
-install -m 0644 "$bundle/kmod/cdc-acm.ko" "$bundle/kmod/hid-cp2112.ko" "$stage/kmod/"
+install -m 0644 "$bundle/kmod/cdc-acm.ko" "$bundle/kmod/hid-cp2112.ko" \
+    "$bundle/kmod/strres.ko" "$stage/kmod/"
 (cd "$stage" && sha256sum edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb \
-    kmod/cdc-acm.ko kmod/hid-cp2112.ko > SHA256SUMS)
+    kmod/cdc-acm.ko kmod/hid-cp2112.ko kmod/strres.ko > SHA256SUMS)
 # Publish the complete bundle, not a partially copied directory.
 mv -T --no-clobber -- "$stage" "$OUTPUT_DIR"
 if [[ -d "$stage" ]]; then

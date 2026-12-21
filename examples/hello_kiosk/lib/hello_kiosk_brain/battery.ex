@@ -89,6 +89,14 @@ defmodule HelloKioskBrain.Battery do
   @doc "電池電圧(mV)を今すぐ読む(ポーリングを待たない)。読めなければ nil。Charger の休止電圧測定用。"
   def read_mv_now, do: read_iio_battery_mv()
 
+  @doc "外部5Vの有無を今すぐ読む。LRADC が読めなければ nil。"
+  def on_5v_now do
+    case read_iio_vdd5_mv() do
+      mv when is_integer(mv) -> mv >= @vdd5_present_mv
+      _ -> nil
+    end
+  end
+
   @impl true
   def init(_) do
     devmem = ensure_devmem()

@@ -27,6 +27,7 @@
 | [0014](0014-rootfsを読み取り専用にしてp4初期化を保護する.md) | rootfs と p4 の電源断リスクをどう抑えるか | rootfs を `ro` にし、明示的 provisioning state がある場合だけ p4 を format する |
 | [0015](0015-checkout-local-build.md) | 出力先をどう分離するか | checkout 内の `o/brain` に固定する |
 | [0016](0016-charge-controlは明示opt-inにする.md) | 充電制御をいつ有効にするか | 通常 build は読み取り専用とし、PMU 書き込みは明示 opt-in にする |
+| [0017](0017-strは明示opt-inと専用boot-assetsを要求する.md) | STR の kernel と電源条件をどう守るか | pinned kernel module、実機 flag、電池駆動確認を要求する |
 
 これらは現在の採用判断であり、表にある標準化候補を自動的な TODO にはしない。
 各 ADR の「再評価条件」に該当したときに見直す。

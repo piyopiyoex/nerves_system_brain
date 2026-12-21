@@ -51,7 +51,9 @@ NCM 用 DTB は同一の HOST 用 DTB から生成し、USB0 の `dr_mode` だ�
 実験用 build script は `CONFIG_KEYBOARD_GPIO=y` を確認し、固定 Linux source から生成した HOST DTB に入力ノードを追加する。
 NCM DTB はその結果を複製して USB0 の `dr_mode` だけを変更する。GPIO controller は DT alias から解決する。
 CDC ACM は `CONFIG_USB_ACM=m` として同じ kernel build で `cdc-acm.ko` を生成し、bundle の `kmod/` に含める。
-この module は `6.1.70-pwsh6-port` kernel 用であり、別 kernel へ流用しない。通常の boot bundle には適用されず、QR 対応 firmware を作るときだけ `BRAIN_KMOD_DIR` に bundle の `kmod` directory を指定して app 内へ梱包する。
+STR の `strres.ko` も同じ Linux source と `Module.symvers` に対して構築し、vermagic を照合する。
+これらの module は `6.1.70-pwsh6-port` kernel 専用で、別 kernel へ流用しない。通常の boot bundle には適用されず、対応する app firmware を作る場合だけ `BRAIN_KMOD_DIR` に bundle の `kmod` directory を指定して app 内へ梱包する。
+STR helper はさらに `BRAIN_STR=1` が必要である。実行時には `/root/str_enabled` がある場合にだけ module を読み込み、電池駆動を新しく確認できた場合だけ STR に入る。
 `BRAIN_KERNEL_GIT_DIR` には pinned revision を含む既存 Linux checkout、`BRAIN_KERNEL_ARCHIVE` には検証対象の source archive を指定できる。
 既定では checksum 検証済み archive をユーザー cache に保存する。
 
@@ -70,6 +72,8 @@ A/B OTA は共有 boot partition を変更しないため、device の kernel ve
 
 ```sh
 BRAIN_KMOD_DIR="$PWD/o/pwsh6-port-boot/kmod" just upload
+# STR を含める実験 firmware (rootfs の package flag だけでは STR は有効にならない)
+BRAIN_KMOD_DIR="$PWD/o/pwsh6-port-boot/kmod" BRAIN_STR=1 just firmware
 ```
 
 `BRAIN_BOOT_DIR` を生成先の絶対パスに設定して `examples/hello_kiosk` で `MIX_TARGET=brain mix firmware` を実行する。

@@ -189,6 +189,7 @@ defmodule HelloKioskBrain.Kiosk do
       startup_input_ready: false,
       pswitch_ready: false,
       posture_changed_at: nil,
+      str_resumed_ms: nil,
       input_monitor: nil,
       swallow_touch: false,
       screen: :home,
@@ -1200,6 +1201,9 @@ defmodule HelloKioskBrain.Kiosk do
     posture_changed_at = Map.get(st, :posture_changed_at)
 
     cond do
+      str_resume_press?(st, now) ->
+        st
+
       is_integer(posture_changed_at) and now - posture_changed_at < 1_500 ->
         st
 
@@ -1212,12 +1216,28 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
-  defp power_button_long(%{startup_input_ready: false} = st), do: st
-  defp power_button_long(%{standby: %{lid: :closed}} = st), do: st
-
   defp power_button_long(st) do
-    st = display_event(st, :activity)
-    if st.screen == :confirm_off, do: st, else: open_confirm_off(st)
+    cond do
+      not st.startup_input_ready ->
+        st
+
+      st.standby.lid == :closed ->
+        st
+
+      str_resume_press?(st, System.monotonic_time(:millisecond)) ->
+        st
+
+      true ->
+        st = display_event(st, :activity)
+        if st.screen == :confirm_off, do: st, else: open_confirm_off(st)
+    end
+  end
+
+  defp str_resume_press?(st, now) do
+    case Map.get(st, :str_resumed_ms) do
+      resumed when is_integer(resumed) -> now - resumed < 3_000
+      _ -> false
+    end
   end
 
   defp display_activity(st) do
@@ -1244,6 +1264,7 @@ defmodule HelloKioskBrain.Kiosk do
   defp apply_display_event(%{standby_enabled: false} = st, _), do: st
 
   defp apply_display_event(st, event) do
+    previous_mode = st.standby.mode
     next = HelloKioskBrain.Standby.event(st.standby, event, System.monotonic_time(:millisecond))
     previous = st.display_recovery
     desired = HelloKioskBrain.DisplayRecovery.desired_mode(next.mode, st.startup_display_pending)
@@ -1283,7 +1304,43 @@ defmodule HelloKioskBrain.Kiosk do
       end
 
     if recovery.applied == :active and previous.applied != :active, do: paint(st)
-    st
+
+    if previous_mode != :standby and next.mode == :standby do
+      maybe_enter_str(st)
+    else
+      st
+    end
+  end
+
+  defp maybe_enter_str(st) do
+    on_5v = HelloKioskBrain.Battery.on_5v_now()
+
+    cond do
+      not HelloKioskBrain.Str.allowed?(HelloKioskBrain.Str.enabled?(), on_5v) ->
+        st
+
+      true ->
+        case HelloKioskBrain.Str.suspend(st.devmem) do
+          {:ok, seconds, clock, wake_source} ->
+            Logger.info(
+              "Str: resumed seconds=#{inspect(seconds)} source=#{wake_source} clock=#{inspect(clock)}"
+            )
+
+            resumed = display_event(st, :activity)
+            %{resumed | str_resumed_ms: System.monotonic_time(:millisecond)}
+
+          {:error, reason, seconds, clock, wake_source} ->
+            Logger.warning(
+              "Str: suspend failed reason=#{inspect(reason)} seconds=#{inspect(seconds)} source=#{wake_source} clock=#{inspect(clock)}"
+            )
+
+            st
+        end
+    end
+  rescue
+    error ->
+      Logger.warning("Str: suspend skipped: #{inspect(error)}")
+      st
   end
 
   @doc "P13 の要求状態・適用状態・直近のエラーを取得する。"

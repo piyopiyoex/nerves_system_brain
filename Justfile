@@ -125,9 +125,9 @@ app-check: app-clean
 
 # 共有 source tree に生成された native helper だけを削除する。
 app-clean:
-    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/ldmod examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches examples/hello_kiosk/priv/bin/env4read examples/hello_kiosk/priv/bin/pswatch examples/hello_kiosk/priv/bin/pxplay examples/hello_kiosk/priv/bin/vplay examples/hello_kiosk/priv/bin/ffmpeg examples/hello_kiosk/priv/kmod/cdc-acm.ko examples/hello_kiosk/priv/kmod/hid-cp2112.ko examples/hello_kiosk/priv/audio/midi/waltz_pd.wav examples/hello_kiosk/priv/audio/midi/waltz_pd.etf
+    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/ldmod examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches examples/hello_kiosk/priv/bin/env4read examples/hello_kiosk/priv/bin/pswatch examples/hello_kiosk/priv/bin/pxplay examples/hello_kiosk/priv/bin/vplay examples/hello_kiosk/priv/bin/ffmpeg examples/hello_kiosk/priv/kmod/cdc-acm.ko examples/hello_kiosk/priv/kmod/hid-cp2112.ko examples/hello_kiosk/priv/kmod/strres.ko examples/hello_kiosk/priv/audio/midi/waltz_pd.wav examples/hello_kiosk/priv/audio/midi/waltz_pd.etf
 
-# 実験用 kernel、HOST/NCM DTB、同じ kernel 用 CDC-ACM module を作る。
+# 実験用 kernel、HOST/NCM DTB、同一 kernel 用 module を作る。
 boot-build output:
     @CROSS_COMPILE="{{brain_build_dir}}/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" tools/build_boot_assets.sh "{{output}}"
 
@@ -138,6 +138,7 @@ firmware: kiosk-firmware
 upload-preflight:
     @if [[ -n "${BRAIN_BOOT_DIR:-}" ]]; then echo "Use a separately provisioned SD card for custom boot assets" >&2; exit 1; fi
     @if [[ -n "${BRAIN_KMOD_DIR:-}" ]]; then for module in cdc-acm.ko hid-cp2112.ko; do if [[ ! -s "${BRAIN_KMOD_DIR}/$module" ]]; then echo "BRAIN_KMOD_DIR must contain a non-empty $module" >&2; exit 1; fi; done; fi
+    @if [[ "${BRAIN_STR:-0}" == "1" ]]; then if [[ -z "${BRAIN_KMOD_DIR:-}" || ! -s "${BRAIN_KMOD_DIR}/strres.ko" ]]; then echo "BRAIN_STR=1 requires BRAIN_KMOD_DIR/strres.ko" >&2; exit 1; fi; fi
 
 # ローカル System と PWM 対応 firmware を使って実機へ upload する。
 [positional-arguments]
