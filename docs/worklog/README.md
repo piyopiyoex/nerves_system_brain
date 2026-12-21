@@ -22,3 +22,4 @@
 | [2026-12-19](20261219-p13-otp-recovery-test.md) | P13 Input 購読復旧のホストテスト |
 | [2026-12-19](20261219-p13-final-review.md) | P13 統合レビュー・PSWITCH 同期境界 |
 | [2026-12-19](20261219-p13-validation-plan.md) | P13 設計・検証手順の集約 |
+| [2026-12-21](20261221-p13-ota-validation.md) | P13 統合 firmware build と OTA 検証 |

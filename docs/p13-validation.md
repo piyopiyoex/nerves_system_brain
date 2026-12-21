@@ -5,11 +5,13 @@
 
 ## 1. 現在の証拠
 
-- 基本 standby、キー・タッチ・短押しによる復帰、保存輝度 4 の再起動後の復元は旧 firmware で実機確認済み。[実機記録](worklog/20261219-p13-hardware-validation.md) を参照。
-- 実験用 `o/pwsh6-p13-lid-v2` の生成成功ログあり。checksum 照合結果は未取得。
-- 最新の統合実装の formatter、ExUnit、firmware build、実機試験は未確認。旧 firmware の成功を引き継いで合格扱いしない。
+- 旧 firmware での基本 standby、キー・タッチ・短押しによる復帰、保存輝度 4 の再起動後の復元は[実機記録](worklog/20261219-p13-hardware-validation.md)を参照。
+- 2026-12-21 の統合実装で `mise exec -- just app-check`（56件）、`mise exec -- just check-license`、`mise exec -- just firmware` が成功した。
+- 生成した firmware（SHA-256: `0edffd05e5d5e04b517ccd1eecfaf069fb984ffa5319df51e796581acec2ac67`）を NCM 経由で `172.31.85.213` へ OTA upload した。PW-SH6（シリアル `d459321de09c20f2`）は slot B、UUID `225105f7-87be-5354-fc39-f0078e08d06c`、Valid で起動し、38 applications started を確認した。
+- 起動後の IEx で `Kiosk.display_status()` は `enabled: true`、`lid: :open`、`tablet: false`、`startup_input_ready: true`、`startup_display_pending: false`、`desired: :dimmed`、`recovery.applied: :dimmed`、`recovery.error: nil`。`Input.posture()` は `:open`、Backlight は level 5、取得値 1 だった。
+- 今回の OTA 後に確認したのは正常起動と開蓋時の統合状態まで。全姿勢遷移、キー・タッチ復帰、繰り返し耐久の未実施分は下表に残す。
 
-## 2. ホスト側の検証（後日実施）
+## 2. ホスト側の再検証
 
 リポジトリ root から実行する。各段階が失敗したら次へ進まない。
 
@@ -21,25 +23,25 @@ just app-check
 
 formatter の差分があれば `just app-format` 後に内容を確認して再試験する。Input restart test は実 Supervisor と Input を使うが、Kiosk callback は直接呼び出す。自動クラッシュ復旧全体を保証するものではない。
 
-既存の実験 bundle を確認する（再生成する場合は未使用の出力先を指定する）。
+実験用 kernel / DTB bundle を使う場合は別の予備カードに限る。既存 bundle の整合性を確認するときは次を使う。
 
 ```sh
 bash -c 'cd o/pwsh6-p13-lid-v2 && sha256sum -c SHA256SUMS'
 ```
 
-4 ファイルの OK を確認する。checksum は転送・保存時の整合性確認であり、GPIO の実機適合性を証明しない。
+4 ファイルの OK を確認する。checksum は転送・保存時の整合性確認であり、GPIO の実機適合性を証明しない。通常の A/B OTA は共有 boot 領域を更新しないため、この bundle を取り込むときは別途 microSD へ書き込む。
 
 ```sh
-env BRAIN_BOOT_DIR="$PWD/o/pwsh6-p13-lid-v2" just firmware
+just firmware
 ```
 
-ARM helper の build と firmware 生成結果を記録する。build した firmware に実験用 bundle が含まれることを確認してから書き込む。
+ARM helper の build と firmware 生成結果を記録する。P13 の通常 OTA では `BRAIN_BOOT_DIR` を指定しない。
 
-## 3. 予備 microSD への導入
+## 3. 実験用 kernel / DTB の導入
 
-[初回セットアップ](getting-started.md) の microSD 書き込み・USB モード手順に従う。既存の正常起動カードを保管し、データをバックアップする。書き込み対象は予備 microSD のみとし、eMMC や PC のディスクを選ばない。上記で生成した firmware を使用し、通常 bundle で再生成しない。
+P13 の backlight / standby / input 統合はアプリ側のため、通常は `just upload` で確認する。カーネルや DTB を変更した bundle を試す場合だけ、[初回セットアップ](getting-started.md)に従って予備 microSD へ導入する。正常起動カードは保管し、書き込み対象に eMMC や PC のディスクを選ばない。
 
-共有 p1 の kernel/DTB は通常の A/B upload では置換できない。実験用 bundle を導入する目的で `just upload` を使わない。起動不能時は電源を切り、正常起動カードに戻す。
+共有 p1 の kernel / DTB は通常の A/B upload では置換できない。実験用 boot bundle を導入する目的で `just upload` を使わない。起動不能時は電源を切り、正常起動カードに戻す。
 
 ## 4. 実機の観測
 
