@@ -16,6 +16,12 @@ ENV4READ_SRC = src/env4read.c
 ENV4READ_BIN = $(PRIV_DIR)/bin/env4read
 PSWATCH_SRC = src/pswatch.c
 PSWATCH_BIN = $(PRIV_DIR)/bin/pswatch
+PXPLAY_SRC = src/pxplay.c
+PXPLAY_BIN = $(PRIV_DIR)/bin/pxplay
+VPLAY_SRC = src/vplay.c
+VPLAY_BIN = $(PRIV_DIR)/bin/vplay
+FFMPEG_BIN = $(PRIV_DIR)/bin/ffmpeg
+LOVYANGFX_TJPGD_DIR = deps/lovyangfx_elixir/c_src/vendor/lovyangfx/src/lgfx/utility
 
 # GNU make defines CC=cc / CXX=g++ by default, so select the target compilers
 # explicitly when the legacy release path supplies CROSSCOMPILE. Command-line CC/CXX
@@ -45,9 +51,21 @@ TARGET_BINS += $(ENV4READ_BIN)
 TARGET_MODULES += $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE)
 endif
 
+ifeq ($(BRAIN_DEMO_VIDEO),1)
+ifeq ($(strip $(NERVES_SDK_SYSROOT)),)
+$(error BRAIN_DEMO_VIDEO=1 requires a Brain target build with NERVES_SDK_SYSROOT)
+endif
+VIDEO_BINS = $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN)
+else
+.PHONY: clean-video
+all: clean-video
+clean-video:
+	$(RM) $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN)
+endif
+
 .PHONY: all clean FORCE
 
-all: $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(PSWATCH_BIN) $(TARGET_BINS) $(TARGET_MODULES)
+all: $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(PSWATCH_BIN) $(TARGET_BINS) $(TARGET_MODULES) $(VIDEO_BINS)
 
 $(INPUT_SWITCHES_BIN): $(INPUT_SWITCHES_SRC) FORCE
 	@mkdir -p $(dir $@)
@@ -75,6 +93,19 @@ $(PSWATCH_BIN): $(PSWATCH_SRC)
 	@mkdir -p $(dir $@)
 	$(CC) -Os -static -Wall -Wextra $< -o $@
 
+$(PXPLAY_BIN): $(PXPLAY_SRC)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Os -Wall -Wextra -I$(NERVES_SDK_SYSROOT)/usr/include $< -o $@ $(LDFLAGS)
+
+$(VPLAY_BIN): $(VPLAY_SRC) $(LOVYANGFX_TJPGD_DIR)/lgfx_tjpgd.c $(LOVYANGFX_TJPGD_DIR)/lgfx_tjpgd.h
+	@mkdir -p $(dir $@)
+	@test -s "$(LOVYANGFX_TJPGD_DIR)/lgfx_tjpgd.c" || { echo "Missing pinned LovyanGFX TJpgDec source: $(LOVYANGFX_TJPGD_DIR)" >&2; exit 1; }
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Os -Wall -Wextra -I$(LOVYANGFX_TJPGD_DIR) $(VPLAY_SRC) $(LOVYANGFX_TJPGD_DIR)/lgfx_tjpgd.c -o $@ $(LDFLAGS)
+
+$(FFMPEG_BIN): scripts/build_ffmpeg.sh
+	@mkdir -p $(dir $@)
+	CC="$(CC)" AR="$(AR)" RANLIB="$(RANLIB)" STRIP="$(STRIP)" CROSSCOMPILE="$(CROSSCOMPILE)" NERVES_SDK_SYSROOT="$(NERVES_SDK_SYSROOT)" MIX_APP_PATH="$(MIX_APP_PATH)" scripts/build_ffmpeg.sh "$@"
+
 ifneq ($(strip $(BRAIN_KMOD_DIR)),)
 $(CDC_ACM_PRIV_MODULE): $(CDC_ACM_MODULE) FORCE
 	@test -s "$<" || { echo "Missing CDC-ACM module: $<" >&2; exit 1; }
@@ -88,6 +119,6 @@ $(HID_CP2112_PRIV_MODULE): $(HID_CP2112_MODULE) FORCE
 endif
 
 clean:
-	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(ENV4READ_BIN) $(PSWATCH_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE)
+	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(ENV4READ_BIN) $(PSWATCH_BIN) $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE)
 
 FORCE:

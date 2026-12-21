@@ -40,6 +40,12 @@ hello_kiosk_brain-*.tar
 /priv/bin/camera_viewer
 /priv/bin/input_switches
 /priv/bin/env4read
+/priv/bin/pswatch
+/priv/bin/pxplay
+/priv/bin/vplay
+/priv/bin/ffmpeg
+/build/
+/.cache/
 /priv/kmod/cdc-acm.ko
 /priv/kmod/hid-cp2112.ko
 
