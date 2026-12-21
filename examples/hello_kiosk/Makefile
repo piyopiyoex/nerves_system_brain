@@ -12,6 +12,8 @@ INPUT_SWITCHES_SRC = src/input_switches.c
 INPUT_SWITCHES_BIN = $(PRIV_DIR)/bin/input_switches
 CAMERA_VIEWER_SRC = src/camera_viewer.c
 CAMERA_VIEWER_BIN = $(PRIV_DIR)/bin/camera_viewer
+ENV4READ_SRC = src/env4read.c
+ENV4READ_BIN = $(PRIV_DIR)/bin/env4read
 
 # GNU make defines CC=cc / CXX=g++ by default, so select the target compilers
 # explicitly when the legacy release path supplies CROSSCOMPILE. Command-line CC/CXX
@@ -35,7 +37,10 @@ endif
 ifneq ($(strip $(BRAIN_KMOD_DIR)),)
 CDC_ACM_MODULE = $(BRAIN_KMOD_DIR)/cdc-acm.ko
 CDC_ACM_PRIV_MODULE = $(PRIV_DIR)/kmod/cdc-acm.ko
-TARGET_MODULES += $(CDC_ACM_PRIV_MODULE)
+HID_CP2112_MODULE = $(BRAIN_KMOD_DIR)/hid-cp2112.ko
+HID_CP2112_PRIV_MODULE = $(PRIV_DIR)/kmod/hid-cp2112.ko
+TARGET_BINS += $(ENV4READ_BIN)
+TARGET_MODULES += $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE)
 endif
 
 .PHONY: all clean FORCE
@@ -60,14 +65,23 @@ $(CAMERA_VIEWER_BIN): $(CAMERA_VIEWER_SRC)
 		$(CAMERA_VIEWER_SRC) -o $(CAMERA_VIEWER_BIN) \
 		$(LDFLAGS) $(CAMERA_VIEWER_LDFLAGS) -ljpeg
 
+$(ENV4READ_BIN): $(ENV4READ_SRC)
+	@mkdir -p $(dir $@)
+	$(CC) -Os -static -Wall -Wextra $< -o $@
+
 ifneq ($(strip $(BRAIN_KMOD_DIR)),)
 $(CDC_ACM_PRIV_MODULE): $(CDC_ACM_MODULE) FORCE
 	@test -s "$<" || { echo "Missing CDC-ACM module: $<" >&2; exit 1; }
 	@mkdir -p $(dir $@)
 	cp "$<" "$@"
+
+$(HID_CP2112_PRIV_MODULE): $(HID_CP2112_MODULE) FORCE
+	@test -s "$<" || { echo "Missing CP2112 module: $<" >&2; exit 1; }
+	@mkdir -p $(dir $@)
+	cp "$<" "$@"
 endif
 
 clean:
-	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(CDC_ACM_PRIV_MODULE)
+	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(ENV4READ_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE)
 
 FORCE:

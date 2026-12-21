@@ -179,6 +179,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = ["brain-hackers/linux-brain contributors", "PW-SH6 kernel patch authors (see patch headers)"]
 SPDX-License-Identifier = "GPL-2.0-only"
 
+# External CP2112 module build glue and kernel driver compatibility patch.
+[[annotations]]
+path = ["examples/hello_kiosk/src/hid_cp2112/*"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["Silicon Labs / Linux kernel contributors", "2026 nerves_system_brain contributors"]
+SPDX-License-Identifier = "GPL-2.0-only"
+
 # Experimental U-Boot patch series derived from the SH6 reliability work.
 [[annotations]]
 path = ["boot/uboot-patches/**/*.patch", "boot/uboot-patches/*.patch"]

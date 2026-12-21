@@ -1,0 +1,66 @@
+--- hid-cp2112.c.orig
++++ hid-cp2112.c
+@@ -1071,6 +1071,7 @@
+ 	}
+ }
+ 
++#ifdef CONFIG_GPIOLIB_IRQCHIP
+ static void cp2112_gpio_irq_ack(struct irq_data *d)
+ {
+ }
+@@ -1245,13 +1246,16 @@
+ 	.flags = IRQCHIP_MASK_ON_SUSPEND | IRQCHIP_IMMUTABLE,
+ 	GPIOCHIP_IRQ_RESOURCE_HELPERS,
+ };
++#endif
+ 
+ static int cp2112_probe(struct hid_device *hdev, const struct hid_device_id *id)
+ {
+ 	struct cp2112_device *dev;
+ 	u8 buf[3];
+ 	struct cp2112_smbus_config_report config;
++#ifdef CONFIG_GPIOLIB_IRQCHIP
+ 	struct gpio_irq_chip *girq;
++#endif
+ 	int ret;
+ 
+ 	dev = devm_kzalloc(&hdev->dev, sizeof(*dev), GFP_KERNEL);
+@@ -1329,8 +1333,7 @@
+ 	dev->adap.algo_data	= dev;
+ 	dev->adap.dev.parent	= &hdev->dev;
+ 	snprintf(dev->adap.name, sizeof(dev->adap.name),
+-		 "CP2112 SMBus Bridge on hidraw%d",
+-		 ((struct hidraw *)hdev->hidraw)->minor);
++		 "CP2112 SMBus Bridge on %s", dev_name(&hdev->dev));
+ 	dev->hwversion = buf[2];
+ 	init_waitqueue_head(&dev->wait);
+ 
+@@ -1355,6 +1358,7 @@
+ 	dev->gc.can_sleep		= 1;
+ 	dev->gc.parent			= &hdev->dev;
+ 
++#ifdef CONFIG_GPIOLIB_IRQCHIP
+ 	girq = &dev->gc.irq;
+ 	gpio_irq_chip_set_chip(girq, &cp2112_gpio_irqchip);
+ 	/* The event comes from the outside so no parent handler */
+@@ -1366,6 +1370,7 @@
+ 	girq->threaded = true;
+ 
+ 	INIT_DELAYED_WORK(&dev->gpio_poll_worker, cp2112_gpio_poll_callback);
++#endif
+ 
+ 	ret = gpiochip_add_data(&dev->gc, dev);
+ 	if (ret < 0) {
+@@ -1405,10 +1410,12 @@
+ 	sysfs_remove_group(&hdev->dev.kobj, &cp2112_attr_group);
+ 	i2c_del_adapter(&dev->adap);
+ 
++#ifdef CONFIG_GPIOLIB_IRQCHIP
+ 	if (dev->gpio_poll) {
+ 		dev->gpio_poll = false;
+ 		cancel_delayed_work_sync(&dev->gpio_poll_worker);
+ 	}
++#endif
+ 
+ 	for (i = 0; i < ARRAY_SIZE(dev->desc); i++) {
+ 		gpiochip_unlock_as_irq(&dev->gc, i);

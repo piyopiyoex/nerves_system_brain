@@ -25,6 +25,7 @@ defmodule HelloKioskBrain.Application do
           HelloKioskBrain.BtSpeaker,
           HelloKioskBrain.Audio,
           HelloKioskBrain.QrReader,
+          HelloKioskBrain.Env4,
           HelloKioskBrain.TimeSignal,
           HelloKioskBrain.WifiConfig,
           HelloKioskBrain.CameraMonitor,
