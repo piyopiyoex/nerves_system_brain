@@ -29,9 +29,9 @@ defmodule HelloKioskBrain.PowerLog do
   def event(kind, text),
     do: GenServer.cast(__MODULE__, {:event, System.os_time(:second), mono(), kind, text})
 
-  @doc "画面表示用の履歴とイベントを返す。"
-  def snapshot do
-    GenServer.call(__MODULE__, :snapshot, 2_000)
+  @doc "画面表示用の履歴とイベントを返す。timeout は省略時に2秒。"
+  def snapshot(timeout \\ 2_000) do
+    GenServer.call(__MODULE__, :snapshot, timeout)
   catch
     :exit, _ -> %{hist: [], events: []}
   end

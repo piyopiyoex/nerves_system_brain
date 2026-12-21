@@ -117,7 +117,7 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 | P10 起動信頼性・boot bundle | F01/F02/F05 | 上記の P10 checklist と worklog を参照。300 回は安定候補の目標であり、移植先の実績ではない。 |
 | P11 read-only・電源断耐性 | F02/F03/F04 | 実装と host/build/実機 A/B 確認済み。p4 mount failure 時に自動 format せず保存不可を表示することと、物理電源断後の checksum・p4 保持を確認する。動作中リセットの結果は別に記録する。 |
 | P12 電池観測・接続回復 | F04/F06/F08/F14 | 残量推定・履歴画面は実装と host test 済み。予備 SD で時刻同期前後、5V イベント、再起動後の履歴を確認し、12時間表示と点線を追加する。回線4モード、誤 PSK、ドングルなし、5V 抜き差し、USB 再列挙と RTL8822BU の復旧を検証する。 |
-| P13 蓋・タッチ・表示・浅い待機 | F05/F07/F11/F19 | 蓋・タブレット状態取得とキー抑止は PR #67 で実装・実機確認済み。次は backlight 制御と浅い standby を分離して PR 化し、タッチ/電圧同時読み取り、既存キーマップ・音声・BT/BLE、電源ボタン、5V 有無別復帰を順に検証する。 |
+| P13 蓋・タッチ・表示・浅い待機 | F05/F07/F11/F19 | 蓋・タブレット状態取得とキー抑止は PR #67 で実装・実機確認済み。TouchWatch は移植し、host test と firmware build、OTA の fwup 完了まで確認したが、reset 後は旧 slot B の firmware が起動していた。新 firmware の起動と入力は未確認。PW-SH6 での固着再現も未実施。次は backlight 制御と浅い standby を分離して PR 化し、タッチ/電圧同時読み取り、既存キーマップ・音声・BT/BLE、電源ボタン、5V 有無別復帰を順に検証する。 [TouchWatch worklog](worklog/20261221-touch-watch.md) |
 | P14 USB 周辺機器・センサー | F12/F13 | QR reader は独立 PR で実装、CI、OTA 起動を確認済み。scanner がないため実読み取りは未確認。ENV II/III/IV は parser、kernel module、firmware と no-adapter OTA 起動を確認済み。ENV hardware がないため、実読み値、機種判別と hot-swap は実機確認待ちとする。 [QR worklog](worklog/20261221-p14-qr-reader.md)、[ENV worklog](worklog/20261221-env-sensors.md) |
 | P15 充電制御 | F08/F09 | 電池仕様、温度、実電流、回路を確認し、根拠が揃った操作を実験構成に載せる。5V 再接続時の復帰、異常時の停止、実測値と推定値の表示を確認する。通常 firmware の有効化は別 ADR とする。 |
 | P16 STR と電池耐久 | F02/F04/F10/F11 | P13 の後、kernel/DTB/modules の整合を確認する。手動・アラーム起床、RTC の順序、給電別動作、画面・入力・USB・音声・回線復帰を通してから反復試験を行い、電流と失敗率を記録する。 |

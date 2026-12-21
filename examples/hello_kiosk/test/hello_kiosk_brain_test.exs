@@ -118,7 +118,7 @@ defmodule HelloKioskBrainTest do
     PowerLog.event("5V", "USB, connected\nverified")
 
     assert %{hist: [{_time1, 4_139, 93, "5V"}, {_time2, 4_100, nil, "不明"}], events: events} =
-             PowerLog.snapshot()
+             PowerLog.snapshot(10_000)
 
     assert {_, "5V", "USB  connected verified"} = hd(events)
     assert File.read!(Path.join(root, "power_history.csv")) =~ "4139"
