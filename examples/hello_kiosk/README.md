@@ -34,19 +34,20 @@ PW-SH6 では固定 kernel での `mix burn`、デモ 8 種、USB 音声の再�
 [初回セットアップガイド](../../docs/getting-started.md) を参照。
 
 先にリポジトリルートで `just local-setup` と `just local-build` を実行し、Buildroot の出力を用意する。
-その後、このディレクトリで `just local-env` が設定するローカル System を使って firmware を構築する。
+その後、リポジトリルートまたはこのディレクトリから `just burn` を実行する。
 
 Erlang / Elixir のバージョンは `.tool-versions` で固定している。mise / asdf など任意の
 バージョンマネージャーで事前にインストールし、以降は通常の Mix task として実行する。
 
 ```sh
-eval "$(just local-env)"
+# キー操作音を再生成するときだけ実行
+python3 scripts/gen_demo_audio.py --key-only
 
-mix deps.get
-python3 scripts/gen_demo_audio.py --key-only  # キー操作音を再生成するとき
-mix firmware
-just burn-sd /dev/sdX _build/brain_dev/nerves/images/hello_kiosk_brain.fw
+# firmware の作成と microSD 書き込み
+just burn
 ```
+
+firmware の作成だけを行う場合は、`just kiosk-firmware` を実行する。
 
 書き込み先の選び方は[初回セットアップガイド](../../docs/getting-started.md#3-firmware-を-microsd-に書き込む)を参照。
 
@@ -97,7 +98,7 @@ peer DHCP を管理し、USB host では `VintageNetEthernet` が `eth0` を DHC
 blank SD にまとめて配置できる。p4 は初回起動時に `/root` へ mount され、`/data -> root` を通して
 NervesSSH host key と application data を A/B slot から独立して保持する。
 
-一度 `just burn-sd` で書き込んだ後は、application の更新に `mix upload` を使える。
+一度 `just burn` で書き込んだ後は、application の更新に `mix upload` を使える。
 
 ```sh
 mix firmware
@@ -107,7 +108,7 @@ mix upload nerves.local
 `mix upload` は inactive rootfs slot だけを更新し、shared boot partition の USB mode と p4 の data は維持する。
 新 slot は one-shot で起動し、StartupGuard が全 OTP application の起動後に validate する。startup が完了しなければ
 Erlang heart の再起動後に旧 slot へ戻る。
-`just burn-sd` は p4 も再初期化する。kernel / DTB / boot loader を変更した場合は `just burn-sd` を使用する。詳細は
+`just burn` は p4 も再初期化する。kernel / DTB / boot loader を変更した場合は `just burn` を使用する。詳細は
 [`docs/mix-upload.md`](../../docs/mix-upload.md) を参照する。
 
 実験用 U-Boot の早期 watchdog を使う firmware は、build 時に `BRAIN_KIOSK_UBOOT_WDOG=1` を明示する。
@@ -135,7 +136,7 @@ System / toolchain package の公開後は version dependency へ置き換え、
 
 ## 実機デバッグ補助
 
-System を書き直す場合は `mix firmware` と `just burn-sd` を使う。実機の状態確認には次の helper を利用できる。
+System を書き直す場合は `just local-build` と `just burn` を使う。実機の状態確認には次の helper を利用できる。
 
 ```sh
 ./scripts/screenshot.sh        # 実機 LCD をリモートで PNG 取得

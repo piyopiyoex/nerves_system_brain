@@ -25,7 +25,7 @@ PW-SH6 はメモリや CPU の性能が限られた機器です。PC 向けの�
 
 ## 動かす前に
 
-> **注意:** `just kiosk-burn` と `just burn-sd` は指定した microSD の内容を消去します。書き込み先を確認してください。
+> **注意:** `just burn` と `just burn-sd` は microSD の内容を消去します。書き込み先を確認してください。
 >
 > 本プロジェクトは開発・検証中です。手順と動作結果は、特定の PW-SH6 個体や周辺機器で確認したものです。動作を保証するものではありません。電子辞書の改造は自己責任で行ってください。
 
@@ -38,12 +38,11 @@ System とアプリを順にビルドしてから、アプリの firmware を mi
 just local-setup
 just local-build
 
-# サンプルアプリの firmware を作る
-just kiosk-firmware
-
-# microSD を接続して、書き込み先を確認してから実行する
-just kiosk-burn /dev/sdX
+# firmware を作って microSD に書き込む
+just burn
 ```
+
+カードが1枚なら確認して書き込み、複数なら一覧から選びます。カードを指定する場合は `just burn /dev/sdX` を使います。
 
 System build の出力は checkout 内の `o/brain` に置きます。外部の共有ビルド出力は使用しません。初回の System build には時間がかかります。普段アプリだけを変更するときは、アプリの `mix firmware` と `mix upload` を使います。System や起動ファイルを変更した場合は、手順が異なるため[更新ガイド](docs/mix-upload.md)を確認してください。
 

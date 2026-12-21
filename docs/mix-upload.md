@@ -6,15 +6,8 @@ slot を切り替えても `/data` を保持する。
 
 ## 前提
 
-`mix upload` を使う microSD は、[初回セットアップガイド](getting-started.md#3-firmware-を-microsd-に書き込む)に沿って `just burn-sd` で作成しておく。
+`mix upload` を使う microSD は、[初回セットアップガイド](getting-started.md#3-firmware-を-microsd-に書き込む)に沿って `just burn` で作成しておく。
 旧 layout は p1 + p2 の2 partition だけなので、そのまま remote update しない。
-
-```sh
-cd examples/hello_kiosk
-export MIX_TARGET=brain
-mix firmware
-just burn-sd /dev/sdX _build/brain_dev/nerves/images/hello_kiosk_brain.fw
-```
 
 fresh burn の layout は次のとおり。
 

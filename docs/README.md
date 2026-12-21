@@ -53,7 +53,7 @@ System が担当するもの:
 |---|---|
 | OS/System を初回に作る、Buildroot の設定を変える | リポジトリの `just local-*` コマンド |
 | アプリのコードを変えて firmware を作る | `mix firmware` |
-| 初めて microSD を準備する、System を更新する | `just burn-sd` |
+| 初めて microSD を準備する、System を更新する | `just burn` |
 | 起動済み端末へアプリを更新する | `mix upload` |
 | USB を PC 直結用または周辺機器用に切り替える | `brain-usb-mode`、または `mix burn --task` |
 
@@ -70,7 +70,7 @@ PW-SH6 の USB 端子は、次のどちらか一方の役割で使います。
 
 ## 更新の考え方
 
-最初の `just burn-sd` は microSD に起動領域、OS、アプリ、データ領域を作ります。カード上のデータは消去されます。
+最初の `just burn` は firmware を作成してから microSD に起動領域、OS、アプリ、データ領域を書き込みます。カード上のデータは消去されます。
 
 起動後にアプリだけを変更した場合は `mix upload` で非稼働側の領域へ転送します。起動に失敗した場合に備え、前のアプリへ戻れる仕組みがあります。詳しくは[`mix upload` による更新](mix-upload.md)を参照してください。
 

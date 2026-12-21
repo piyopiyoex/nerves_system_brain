@@ -27,8 +27,9 @@ p3 に空の ext4 を入れる試験、p4 を事前に初期化する試験で�
 
 ## 書き込み手順と検証範囲
 
-`just burn-sd` は Linux ホストで `fwup complete --verify-writes` を実行してから、Brain の MBR と各パーティションの LBA を確認し、p4 の終了 CHS を補正して読み戻す。使い方は[初回セットアップガイド](../getting-started.md#3-firmware-を-microsd-に書き込む)を参照。
+`just burn` は Linux ホストで `fwup complete --verify-writes` を実行してから、Brain の MBR と各パーティションの LBA を確認し、p4 の終了 CHS を補正して読み戻す。使い方は[初回セットアップガイド](../getting-started.md#3-firmware-を-microsd-に書き込む)を参照。別の firmware を書く場合は `just burn-sd` を使う。
 
 - ホスト試験では、既存 System artifact と Nerves 2.0.0-pre.14 で作った新しい firmware（UUID `78823c86-7284-5149-0e47-146790b4b5c9`）を予備 SD と同容量のイメージに書き込んだ。fwup の検証が通り、補正後の MBR は CHS の 3 バイトだけが異なり、p3 は未フォーマットのままだった。`tools/check_fwup.sh` は fwup 1.16.0 と 1.17.2 で通過した。
 - 同じ firmware を `just burn-sd` で別の予備 SD に書き込んだ。`fwup` の書き込み検証と `PW-SH6 MBR verified` を確認した。ホストでは p2 が ext4、p3 と p4 が未フォーマットだった。このカードを PW-SH6 に挿して Reset すると Nerves が起動した。正常 SD の内容を複製せず、firmware の新規書き込みから起動までを確認できた。
 - 書き込み処理を Bash に整理した後も、上記 firmware の一時イメージへの書き込み、MBR の補正と読み戻し、slot A のファイルシステムをホスト上で確認した。
+- `just burn` で firmware を作成し、正常 SD の内容を複製していない新しい予備 SD に書き込んだ。`fwup` の書き込み検証と `PW-SH6 MBR verified` を確認し、ホストから p1 が FAT32、p2 が ext4、p3 と p4 が未フォーマットであることを確認した。PW-SH6 に挿して Reset すると Nerves が起動し、NCM mode への切替後の再起動でも SSH 接続できた。`Firmware: Valid (A)`、`hello_kiosk_brain 0.1.0 - slot-mind`、firmware UUID `c4886733-0f26-5aac-d3e9-c1bfe6ba5b43` を確認した。

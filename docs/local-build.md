@@ -38,7 +38,7 @@ sudo apt-get install --yes \
 mise install
 ```
 
-`mix firmware` と `just burn-sd` には、Nerves が使う `fwup` も必要です。対応 OS ごとの導入方法は
+`mix firmware` と `just burn` には、Nerves が使う `fwup` も必要です。対応 OS ごとの導入方法は
 [Nerves のインストールガイド](https://nerves.hexdocs.pm/installation.html)を参照してください。
 
 Buildroot の source download cache (`$HOME/.nerves/dl`) は引き続き利用できる。

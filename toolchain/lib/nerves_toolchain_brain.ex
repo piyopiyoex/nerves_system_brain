@@ -3,8 +3,6 @@ defmodule NervesToolchainBrain do
 
   use Nerves.Package.Platform
 
-  alias Nerves.Artifact
-
   @impl Nerves.Package.Platform
   def bootstrap(_package), do: :ok
 
@@ -39,12 +37,12 @@ defmodule NervesToolchainBrain do
 
   @impl Nerves.Artifact.BuildRunner
   def clean(package) do
-    _ = Artifact.Cache.delete(package)
+    _ = File.rm_rf(cached_artifact_path(package))
     :ok
   end
 
   defp archive_reusable_toolchain(package, toolchain_path, options) do
-    name = Keyword.get(options, :name, Artifact.download_name(package) <> Artifact.ext(package))
+    name = Keyword.get(options, :name, "#{package.app}-#{package.version}.tar.xz")
     archive_path = options |> Keyword.get(:path, File.cwd!()) |> Path.expand() |> Path.join(name)
     source_name = Path.basename(toolchain_path)
     archive_root = Atom.to_string(package.app)
@@ -87,5 +85,9 @@ defmodule NervesToolchainBrain do
     if File.dir?(Path.join(path, "bin")) do
       path
     end
+  end
+
+  defp cached_artifact_path(package) do
+    Path.join(Nerves.Paths.artifact_dir(), "#{package.app}-#{package.version}")
   end
 end

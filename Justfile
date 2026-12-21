@@ -53,26 +53,39 @@ local-env: _check-output
     NERVES_SYSTEM="{{brain_build_dir}}" NERVES_TOOLCHAIN="{{brain_build_dir}}/host" MIX_TARGET=brain mix eval 'NervesSystemBrain.Platform.prepare_local_artifact!()' >/dev/null; \
     printf 'export MIX_TARGET=brain\nsource %q %q\nexport NERVES_TOOLCHAIN=%q\nexport NERVES_SYSTEM=%q\n' "$system_dir/deps/nerves_system_br/scripts/nerves-env-helper.sh" "{{brain_build_dir}}" "{{brain_build_dir}}/host" "$system_dir/.nerves/reusable-system-artifact"
 
-# ローカル System でサンプルアプリの開発用 firmware を作る。
+# ローカル System を使い、依存の lock が変わったときだけ取得して firmware を作る。
 kiosk-firmware:
     @brain_env="$(just --justfile "{{justfile_directory()}}/Justfile" local-env)"; \
     cd "{{kiosk_dir}}"; \
     set +u; eval "$brain_env"; set -u; \
     unset MIX_BUILD_PATH; \
     export MIX_ENV=dev MIX_BUILD_ROOT="{{kiosk_dir}}/_build"; \
-    mix deps.get; \
+    deps_stamp="_build/brain_dev/.deps-lock.sha256"; \
+    deps_hash="$(sha256sum mix.lock | awk '{print $1}')"; \
+    if [[ ! -d deps/nerves || ! -f "$deps_stamp" || "$(cat "$deps_stamp")" != "$deps_hash" ]]; then \
+      mix deps.get; \
+      mkdir -p "$(dirname "$deps_stamp")"; \
+      sha256sum mix.lock | awk '{print $1}' > "$deps_stamp"; \
+    fi; \
     mix firmware
 
-# サンプル firmware を指定した microSD に書き込む。
+# サンプル firmware を作り、microSD を選んで書き込む（例: just burn /dev/sdX）。
 [positional-arguments]
-kiosk-burn device:
-    @just --justfile "{{justfile_directory()}}/Justfile" burn-sd "$1" "{{kiosk_fw}}"
+[no-cd]
+burn device="":
+    @device="${1:-}"; \
+    just kiosk-firmware; \
+    if [[ -n "$device" ]]; then \
+      sudo NERVES_SERIAL_NUMBER="${NERVES_SERIAL_NUMBER:-}" bash "{{justfile_directory()}}/tools/burn_brain_sd.sh" "$device" "{{kiosk_fw}}"; \
+    else \
+      sudo NERVES_SERIAL_NUMBER="${NERVES_SERIAL_NUMBER:-}" bash "{{justfile_directory()}}/tools/burn_brain_sd.sh" --detect "{{kiosk_fw}}"; \
+    fi
 
 # サンプル firmware を一時イメージに書き込み、起動用 MBR を検証する。
 kiosk-check:
     @bash "{{justfile_directory()}}/tools/burn_brain_sd.sh" --check-image "{{kiosk_fw}}"
 
-# Linux ホストで PW-SH6 の起動用 microSD を作る。
+# 別の firmware を Linux ホストで PW-SH6 の microSD に書き込む。
 [positional-arguments]
 [no-cd]
 burn-sd device firmware:
