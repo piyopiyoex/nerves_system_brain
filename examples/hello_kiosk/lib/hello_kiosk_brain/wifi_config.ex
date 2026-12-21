@@ -18,6 +18,8 @@ defmodule HelloKioskBrain.WifiConfig do
   use GenServer
   require Logger
 
+  alias HelloKioskBrain.NetMode
+
   # nerves_pack provides these on target.
   @compile {:no_warn_undefined, [VintageNet, VintageNet.Persistence]}
 
@@ -166,7 +168,11 @@ defmodule HelloKioskBrain.WifiConfig do
   end
 
   defp current_config do
-    {:ok, VintageNet.get_configuration(@ifname)}
+    if NetMode.enabled?(:wifi) do
+      {:ok, VintageNet.get_configuration(@ifname)}
+    else
+      NetMode.interface_config(@ifname)
+    end
   rescue
     e -> {:error, {:vintage_net_unavailable, Exception.message(e)}}
   catch
@@ -183,6 +189,22 @@ defmodule HelloKioskBrain.WifiConfig do
         Map.put(Map.get(old, :vintage_net_wifi) || %{}, :networks, profiles)
       )
 
+    cond do
+      NetMode.busy?() ->
+        {:error, :busy}
+
+      NetMode.enabled?(:wifi) ->
+        start_active_update(old, config, target)
+
+      true ->
+        case persist_config(config) do
+          :ok -> {:saved, "Wi-Fi 設定を保存しました (現在は無効です)"}
+          {:error, _} -> {:error, :save_failed}
+        end
+    end
+  end
+
+  defp start_active_update(old, config, target) do
     present? = File.exists?("/sys/class/net/#{@ifname}")
 
     case apply_config(config) do
@@ -213,6 +235,9 @@ defmodule HelloKioskBrain.WifiConfig do
     Process.send_after(self(), :verify, delay)
     {:reply, :ok, %{state | result: {:pending, label}, pending: pending}}
   end
+
+  defp reply_to_edit({:saved, message}, state),
+    do: {:reply, :ok, %{state | result: {:ok, message}, pending: nil}}
 
   defp reply_to_edit({:error, _} = error, state), do: {:reply, error, state}
 
@@ -249,6 +274,17 @@ defmodule HelloKioskBrain.WifiConfig do
     _ -> restore(pending, "保存に失敗しました")
   catch
     :exit, _ -> restore(pending, "保存に失敗しました")
+  end
+
+  defp persist_config(config) do
+    case VintageNet.Persistence.call(:save, [@ifname, config]) do
+      :ok -> :ok
+      _ -> {:error, :save_failed}
+    end
+  rescue
+    _ -> {:error, :save_failed}
+  catch
+    :exit, _ -> {:error, :save_failed}
   end
 
   defp restore(pending, message) do

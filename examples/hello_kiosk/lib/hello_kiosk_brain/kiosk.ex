@@ -14,6 +14,8 @@ defmodule HelloKioskBrain.Kiosk do
   日本語は efont/IPA ゴシック(jp8〜jp40)。
   """
   use GenServer
+
+  alias HelloKioskBrain.NetMode
   require Logger
 
   alias HelloKioskBrain.{
@@ -107,10 +109,11 @@ defmodule HelloKioskBrain.Kiosk do
   @clk_apply {220, 392, 180, 60}
   @clk_cancel {460, 392, 180, 60}
   # 設定画面の「Wi-Fi」行(ボタン)と、Wi-Fi ダイアログの部品(2 つの入力欄 + 画面キーボード 5 行 + ボタン 3 つ)
-  @set_wifi_btn {196, 138, 600, 36}
-  @set_chg_btn {196, 186, 600, 36}
-  @set_update_btn {196, 186, 600, 36}
-  @set_update_chg_btn {196, 234, 600, 36}
+  @set_wifi_btn {196, 134, 600, 36}
+  @set_net_btn {196, 178, 600, 36}
+  @set_chg_btn {196, 222, 600, 36}
+  @set_update_btn {196, 222, 600, 36}
+  @set_update_chg_btn {196, 266, 600, 36}
   @update_action_btn {332, 364, 190, 52}
   @update_rollback_btn {584, 364, 220, 52}
   @chg_steps [50, 80, 120, 200, 300]
@@ -899,6 +902,20 @@ defmodule HelloKioskBrain.Kiosk do
       st.screen == :settings and in_rect?(x, y, @set_wifi_btn) ->
         Audio.touch()
         repaint(%{st | screen: :wifi_list, set_msg: nil})
+
+      st.screen == :settings and in_rect?(x, y, @set_net_btn) ->
+        Audio.touch()
+
+        case NetMode.set(NetMode.next_mode(NetMode.mode())) do
+          :ok ->
+            repaint(%{st | set_msg: nil})
+
+          {:error, :busy} ->
+            repaint(%{st | set_msg: {:error, "接続モードを変更中です"}})
+
+          {:error, reason} ->
+            repaint(%{st | set_msg: {:error, "接続モードを変更できません: #{inspect(reason)}"}})
+        end
 
       st.screen == :settings and Charger.control_available?() and in_rect?(x, y, @set_chg_btn) ->
         Audio.touch()
@@ -2292,12 +2309,12 @@ defmodule HelloKioskBrain.Kiosk do
 
   # --- 設定画面と時計ダイアログ ---
 
-  # 設定画面: ホームの「ディスプレイ」行と同じ見た目のボタン行(今は「時計」だけ。設定項目はここに足していく)
+  # 設定画面: 時計・ネットワーク・充電・firmware の操作行
   defp settings_screen(st) do
     {x, y, w, h} = @set_clock_btn
     {clock, _col} = clock_label()
     {update_x, update_y, update_w, update_h} = update_btn()
-    message_y = if Charger.control_available?(), do: 298, else: 250
+    message_y = if Charger.control_available?(), do: 314, else: 270
 
     [
       header("設定"),
@@ -2307,7 +2324,14 @@ defmodule HelloKioskBrain.Kiosk do
       Draw.rframe(x, y, w, h, 8, @tab_off),
       Draw.text(x + 14, y + div(h, 2), :ml, :jp20, @ok, clock),
       Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >"),
-      Draw.text(50, 138 + div(h, 2), :ml, :jp20, @dim, "Wi-Fi"),
+      Draw.text(
+        50,
+        elem(@set_wifi_btn, 1) + div(elem(@set_wifi_btn, 3), 2),
+        :ml,
+        :jp20,
+        @dim,
+        "Wi-Fi"
+      ),
       Draw.rframe(
         elem(@set_wifi_btn, 0),
         elem(@set_wifi_btn, 1),
@@ -2316,15 +2340,23 @@ defmodule HelloKioskBrain.Kiosk do
         8,
         @tab_off
       ),
-      Draw.text(elem(@set_wifi_btn, 0) + 14, 138 + div(h, 2), :ml, :jp20, @ok, wifi_row_text()),
+      Draw.text(
+        elem(@set_wifi_btn, 0) + 14,
+        elem(@set_wifi_btn, 1) + div(elem(@set_wifi_btn, 3), 2),
+        :ml,
+        :jp20,
+        @ok,
+        wifi_row_text()
+      ),
       Draw.text(
         elem(@set_wifi_btn, 0) + elem(@set_wifi_btn, 2) - 10,
-        138 + div(h, 2),
+        elem(@set_wifi_btn, 1) + div(elem(@set_wifi_btn, 3), 2),
         :mr,
         :jp16,
         @accent,
         "設定 >"
       ),
+      network_mode_row(),
       chg_row(),
       Draw.text(50, update_y + div(update_h, 2), :ml, :jp20, @dim, "ファームウェア"),
       Draw.rframe(update_x, update_y, update_w, update_h, 8, @tab_off),
@@ -2350,9 +2382,20 @@ defmodule HelloKioskBrain.Kiosk do
         :ml,
         :jp16,
         @dim,
-        "時計と Wi-Fi の設定、署名済み Nerves firmware の確認・更新を行います。"
+        "時計、Wi-Fi 接続先・接続モード、署名済み Nerves firmware を設定します。"
       ),
       settings_msgs(st)
+    ]
+  end
+
+  defp network_mode_row do
+    {x, y, w, h} = @set_net_btn
+
+    [
+      Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "接続モード"),
+      Draw.rframe(x, y, w, h, 8, @tab_off),
+      Draw.text(x + 14, y + div(h, 2), :ml, :jp20, @ok, NetMode.row_text()),
+      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "切替 >")
     ]
   end
 
@@ -2666,18 +2709,18 @@ defmodule HelloKioskBrain.Kiosk do
 
   # 設定画面の下部に出す結果(時計の設定結果、Wi-Fi の保存・接続確認の結果)
   defp settings_msgs(st) do
-    offset = if Charger.control_available?(), do: 48, else: 0
+    offset = if Charger.control_available?(), do: 44, else: 0
 
     [
       case st.set_msg do
-        {:ok, text} -> Draw.text(50, 290 + offset, :ml, :jp20, @ok, text)
-        {:error, text} -> Draw.text(50, 290 + offset, :ml, :jp20, @warn, text)
+        {:ok, text} -> Draw.text(50, 310 + offset, :ml, :jp20, @ok, text)
+        {:error, text} -> Draw.text(50, 310 + offset, :ml, :jp20, @warn, text)
         _ -> []
       end,
       case HelloKioskBrain.WifiConfig.result() do
-        {:ok, text} -> Draw.text(50, 330 + offset, :ml, :jp20, @ok, text)
-        {:pending, text} -> Draw.text(50, 330 + offset, :ml, :jp20, @accent, text)
-        {:error, text} -> Draw.text(50, 330 + offset, :ml, :jp20, @warn, text)
+        {:ok, text} -> Draw.text(50, 350 + offset, :ml, :jp20, @ok, text)
+        {:pending, text} -> Draw.text(50, 350 + offset, :ml, :jp20, @accent, text)
+        {:error, text} -> Draw.text(50, 350 + offset, :ml, :jp20, @warn, text)
         _ -> []
       end
     ]

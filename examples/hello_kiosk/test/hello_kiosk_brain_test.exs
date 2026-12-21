@@ -273,8 +273,8 @@ defmodule HelloKioskBrainTest do
 
   test "restores known settings from a legacy file containing unknown keys" do
     assert HelloKioskBrain.Mixer.parse_settings(
-             "%{vol: 7, bl: 3, route: :headphone, chg: 1, unknown_legacy_flag: 5}"
-           ) == %{vol: 7, bl: 3, route: :headphone, chg: 1}
+             "%{vol: 7, bl: 3, route: :headphone, chg: 1, net_mode: 2, unknown_legacy_flag: 5}"
+           ) == %{vol: 7, bl: 3, route: :headphone, chg: 1, net_mode: 2}
 
     assert HelloKioskBrain.Mixer.parse_settings("%{vol: System.system_time()}") == %{}
   end
