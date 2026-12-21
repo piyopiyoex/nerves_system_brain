@@ -4,7 +4,9 @@
 
 ## 決定
 
-STR と分離し、Kiosk の状態機械で減光・消灯・復帰を制御する。既存の PWM sysfs と PSWITCH を利用する。Linux EV_SW を入力境界とし、未確認の GPIO は操作しない。保存輝度と一時輝度を分離する。
+STR と分離し、Kiosk の状態機械で減光・消灯・復帰を制御する。既存の PWM sysfs と PSWITCH を利用する。Linux EV_SW を入力境界とし、保存輝度と一時輝度を分離する。
+
+PWM0 調光は実験用 DTB と `BRAIN_KIOSK_PWM=1` の両方で明示的に有効化する。移植元の PW-SH6 実機では PWM0 が GPIO3_16 と GPIO3_4 に出力され、sysfs brightness 0 だけでは残光が残るため、消灯時だけ GPIO3_4 を LOW にする。復帰時は GPIO3_4 を HIGH にして PWM を再開してから保存済みの MUX / DOE / DOUT を復元する。移植先での完全消灯と復帰後の調光は独立して実機確認する。
 
 ## 影響
 
