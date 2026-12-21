@@ -4,6 +4,8 @@
 PRIV_DIR         = $(MIX_APP_PATH)/priv
 DEVMEM_SRC       = src/devmem.c
 DEVMEM_BIN       = $(PRIV_DIR)/bin/devmem
+INPUT_SWITCHES_SRC = src/input_switches.c
+INPUT_SWITCHES_BIN = $(PRIV_DIR)/bin/input_switches
 CAMERA_VIEWER_SRC = src/camera_viewer.c
 CAMERA_VIEWER_BIN = $(PRIV_DIR)/bin/camera_viewer
 
@@ -26,9 +28,13 @@ CAMERA_VIEWER_LDFLAGS  += -L$(NERVES_SDK_SYSROOT)/usr/lib \
 TARGET_BINS += $(CAMERA_VIEWER_BIN)
 endif
 
-.PHONY: all clean
+.PHONY: all clean FORCE
 
-all: $(DEVMEM_BIN) $(TARGET_BINS)
+all: $(DEVMEM_BIN) $(INPUT_SWITCHES_BIN) $(TARGET_BINS)
+
+$(INPUT_SWITCHES_BIN): $(INPUT_SWITCHES_SRC) FORCE
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Os -Wall -Wextra $< -o $@ $(LDFLAGS)
 
 $(DEVMEM_BIN): $(DEVMEM_SRC)
 	@mkdir -p $(dir $(DEVMEM_BIN))
@@ -41,4 +47,6 @@ $(CAMERA_VIEWER_BIN): $(CAMERA_VIEWER_SRC)
 		$(LDFLAGS) $(CAMERA_VIEWER_LDFLAGS) -ljpeg
 
 clean:
-	$(RM) $(DEVMEM_BIN) $(CAMERA_VIEWER_BIN)
+	$(RM) $(DEVMEM_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN)
+
+FORCE:

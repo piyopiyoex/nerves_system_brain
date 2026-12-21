@@ -47,6 +47,11 @@ BU26154 と USB Bluetooth（Classic、LE、Realtek RTL8761BU）を組み込み�
 RTL8761BU の firmware は System の rootfs に含まれる。
 音声 codec は I2C0 を使い、PWM0 とピンを共有する I2C1 は PW-SH6 の DTB で無効にする。
 NCM 用 DTB は同一の HOST 用 DTB から生成し、USB0 の `dr_mode` だけを変更する。
+蓋スイッチは GPIO0_6 を `SW_LID`、GPIO0_7 を `SW_TABLET_MODE` として公開する。
+実験用 build script は `CONFIG_KEYBOARD_GPIO=y` を確認し、固定 Linux source から生成した HOST DTB に入力ノードを追加する。
+NCM DTB はその結果を複製して USB0 の `dr_mode` だけを変更する。GPIO controller は DT alias から解決する。
+`BRAIN_KERNEL_GIT_DIR` には pinned revision を含む既存 Linux checkout、`BRAIN_KERNEL_ARCHIVE` には検証対象の source archive を指定できる。
+既定では checksum 検証済み archive をユーザー cache に保存する。
 
 System のローカルビルド後に、リポジトリのルートから次のコマンドを実行する。
 ビルドには GCC、make、bison、flex、OpenSSL の開発ヘッダ、dtc、curl、unzip が必要。
