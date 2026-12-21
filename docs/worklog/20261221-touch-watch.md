@@ -25,10 +25,12 @@ write の成功を確認してから復旧要求を数え、`/data/hello_kiosk/t
 - `mise exec -- just app-check`: 成功。doctest 1件を含む74件。候補判定、同一状態を2回要求する条件、IRQ count の変化による解除、CPU 列の合算、必要な IRQ line が欠けた場合を確認した。
 - `BRAIN_KMOD_DIR=/tmp/brain-env-sensors-20261221/kmod mise exec -- just firmware`: 成功。firmware UUID は `9fc139c5-02ba-5dab-14c2-07a170d070c9` (`observe-resist`)。
 - 同 firmware の `mix upload` は `172.31.85.213` に対して fwup の `Success!` まで完了し、出力は `Upgrading rootfs slot A`。
+- upload 完了後、既存の `PowerLog` 永続化テストが2秒の `snapshot/0` timeout で CI 上のみ失敗した。`snapshot/0` の既定 timeout は保ち、sync write の完了を待つ test では `snapshot(10_000)` を使うようにした。ローカル `app-check` は再度74件成功。
 
 ## 実機で未確認
 
-- upload 後、host に USB network interface が現れず、`ssh 172.31.85.213` は timeout した。読み取り時点の `/sys/class/net` に `usb0` はなく、`lsusb` に PW-SH6 gadget も見えなかった。
-- そのため新 slot の起動、TouchWatch の IEx status、画面・物理キー・タッチの動作は未確認。FW 書き込みの成功を app 起動成功とは扱わない。
+- upload 直後は host に USB network interface が現れず、SSH に再接続できなかった。ユーザーが Brain を reset した後に NCM と SSH が戻った。
+- reset 後の banner は旧 firmware UUID `be8698f1-fb26-5a4b-2dfc-4f8bb17019ce`、slot B Valid、38 applications started。`Nerves.Runtime.firmware_slots()` は `%{active: "b", next: "b"}` で、`HelloKioskBrain.TouchWatch` はロードされていなかった。slot A に書いた候補 firmware が現在動作していないことは確認したが、原因 (candidate boot failure か slot 選択状態か) は未特定。
+- そのため TouchWatch を含む firmware の起動、service status、画面・物理キー・タッチ動作は未確認。fwup 書き込み成功を app 起動成功とは扱わない。
 - 固着状態を意図的に作る試験は行っていない。復旧 write が物理タッチを復帰させることと、実機での偽陽性率も未確認。
 - driver source の競合経路を確認したが、PW-SH6 上で ADC read とタッチ IRQ の競合・停止を再現してはいない。
