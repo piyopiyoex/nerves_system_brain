@@ -1,5 +1,8 @@
 import Config
 
+# ホストでは既存の udevd に任せ、NervesUEvent の警告を出さない。
+config :nerves_uevent, manage_udev: false
+
 config :nerves_runtime,
   kv_backend:
     {Nerves.Runtime.KVBackend.InMemory,
