@@ -9,6 +9,11 @@ hello_kiosk_brain — NOTICE / クレジット
   https://archive.org/details/ilflautomagicoop00moza/page/n193/mode/1up
   https://kv.mozarteum.at/en/work/finale-pa-pa-pa-7232
 
+  MIDI デモ「花のワルツ」: チャイコフスキー作曲、タネーエフ編曲の Jurgenson 版ピアノ譜
+  (IMSLP #369135 / PMLP08586、パブリックドメイン)から採譜。譜面 PDF の 134〜143 ページ。
+  GeneralUser GS v2.0.3 (S. Christian Collins) で録音を生成。SoundFont は同梱しない。
+  録音の公開については https://schristiancollins.com/generaluser.php と配布物内の LICENSE.txt を参照。
+
 ■ 合成二重唱と効果音
   二重唱の伴奏・終止は本プロジェクトの編曲。旋律、伴奏、操作音、時報のビープとチャイム、花火の効果音は波形合成。
   旧デモを手元の素材から再現する場合は、その音源・編曲・音声の提供者の利用条件とクレジットを確認してください。

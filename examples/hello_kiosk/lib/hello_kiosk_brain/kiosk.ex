@@ -31,6 +31,7 @@ defmodule HelloKioskBrain.Kiosk do
     Recorder,
     TimeSignal,
     TimeSpeaker,
+    MidiDemo,
     UsbMode,
     VideoDemo
   }
@@ -236,12 +237,16 @@ defmodule HelloKioskBrain.Kiosk do
     talk: HelloKioskBrain.TalkDemo,
     world: HelloKioskBrain.WorldDemo,
     stars: HelloKioskBrain.StarDemo,
-    memo: HelloKioskBrain.MemoDemo
+    memo: HelloKioskBrain.MemoDemo,
+    midi: MidiDemo
   }
   # 「デモ」の選択画面の「クレジット」ボタン(歌声 CC BY 3.0 などの表示)
   @credit_btn {664, 388, 168, 40}
   @demo_card_w 262
   @demo_card_h 100
+  @demo_compact_cols 4
+  @demo_compact_w 196
+  @demo_compact_h 82
   @body_every 5
   @chime_tries 5
 
@@ -260,6 +265,7 @@ defmodule HelloKioskBrain.Kiosk do
     PowerButton.ensure_started()
     st = maybe_power_button(st)
     st = display_event(st, :tick)
+    st = background_anim_tick(st)
 
     # 時報デモが始まったら 5 Hz で再描画(秒の小数まで表示して音と見比べられるように)
     if Process.get(:demo_ticking) != true and HelloKioskBrain.TimeSignal.demo_clock() != nil do
@@ -420,6 +426,12 @@ defmodule HelloKioskBrain.Kiosk do
       when tag in [:audio_file_started, :audio_file_done] do
     s = if function_exported?(m, :event, 2), do: m.event(msg, s), else: s
     {:noreply, %{st | anim: %{mod: m, s: s}}}
+  end
+
+  def handle_info({tag, _} = msg, %{bg_anim: %{mod: m, s: s}} = st)
+      when tag in [:audio_file_started, :audio_file_done] do
+    s = if function_exported?(m, :event, 2), do: m.event(msg, s), else: s
+    {:noreply, Map.put(st, :bg_anim, %{mod: m, s: s})}
   end
 
   # 動画: クレジット表示後に Port を起動し、MP4 内の音声 FIFO は既存 Audio に渡す。
@@ -827,6 +839,12 @@ defmodule HelloKioskBrain.Kiosk do
 
   # パパパの二重唱: 音量キー(29/114)以外のキーで止めて選択画面へ(音量キーは曲の途中でも効く)
   defp on_key(%{screen: :papapa} = st, code) when code not in [29, 114], do: go(st, :demo_menu)
+  # MIDI 中はキー 15 から電池画面へ移り、再生を続ける。
+  defp on_key(%{screen: :anim, anim: %{mod: MidiDemo}} = st, 15) do
+    Audio.touch()
+    go(st, :battery)
+  end
+
   defp on_key(%{screen: :video} = st, code) when code not in [29, 114], do: go(st, :demo_menu)
   defp on_key(%{screen: :camera} = st, _code), do: go(st, :home)
   defp on_key(%{screen: :credits} = st, _code), do: go(st, :demo_menu)
@@ -1126,6 +1144,13 @@ defmodule HelloKioskBrain.Kiosk do
         {:standby, :video} ->
           %{video_stop(st) | screen: :demo_menu}
 
+        {:standby, :anim} when st.anim.mod == MidiDemo ->
+          MidiDemo.stop(st.anim.s)
+          %{st | screen: :demo_menu, anim: nil}
+
+        {:standby, :battery} ->
+          stop_background_anim(st)
+
         _ ->
           st
       end
@@ -1176,6 +1201,11 @@ defmodule HelloKioskBrain.Kiosk do
   defp open_confirm_off(%{screen: :anim, anim: %{mod: m, s: s}} = st) do
     if function_exported?(m, :stop, 1), do: m.stop(s)
     open_confirm_off(%{st | screen: :home, anim: nil})
+  end
+
+  defp open_confirm_off(%{bg_anim: %{mod: m, s: s}} = st) do
+    if function_exported?(m, :stop, 1), do: m.stop(s)
+    open_confirm_off(Map.put(st, :bg_anim, nil))
   end
 
   defp open_confirm_off(st) do
@@ -1310,6 +1340,28 @@ defmodule HelloKioskBrain.Kiosk do
     CameraMonitor.disable()
     go(%{st | screen: :home}, scr)
   end
+
+  # MIDI の再生位置を保ったまま電池画面へ移る。再生 Port は Kiosk の所有のまま。
+  defp go(%{screen: :anim, anim: %{mod: MidiDemo}} = st, :battery) do
+    anim = st.anim
+    st = st |> Map.put(:anim, nil) |> Map.put(:bg_anim, anim) |> Map.put(:screen, :home)
+    go(st, :battery)
+  end
+
+  # 電池画面からデモタブへ戻ると、同じ MIDI 表示を再開する。
+  defp go(%{screen: :battery, bg_anim: %{mod: m, s: s}} = st, :demo_menu) do
+    s = if function_exported?(m, :resume, 1), do: m.resume(s), else: s
+
+    st =
+      st |> Map.put(:screen, :anim) |> Map.put(:anim, %{mod: m, s: s}) |> Map.put(:bg_anim, nil)
+
+    paint(st)
+    send(self(), :anim_tick)
+    {:noreply, st}
+  end
+
+  defp go(%{bg_anim: %{mod: _m, s: _s}} = st, scr) when scr != :battery,
+    do: go(stop_background_anim(st), scr)
 
   defp go(%{screen: :anim, anim: %{mod: m, s: s}} = st, scr) when scr != :anim do
     if function_exported?(m, :stop, 1), do: m.stop(s)
@@ -2284,28 +2336,51 @@ defmodule HelloKioskBrain.Kiosk do
 
   # --- 「デモ」の選択画面 ---
 
-  # 選択の移動(3 列の格子。i == n は「クレジット」ボタン)
-  defp demo_move(i, n, 103) when i == n, do: n - 1
-  defp demo_move(i, _n, 103), do: if(i >= 3, do: i - 3, else: i)
-  defp demo_move(i, n, 108) when i < n, do: if(i + 3 < n, do: i + 3, else: n)
-  defp demo_move(i, n, 105) when i == n, do: n - 1
-  defp demo_move(i, _n, 105), do: if(rem(i, 3) > 0, do: i - 1, else: i)
-  defp demo_move(i, n, 106) when i < n - 1 and rem(i, 3) < 2, do: i + 1
-  defp demo_move(i, n, 106) when i == n - 1, do: n
-  defp demo_move(i, _n, _), do: i
+  # 9 枚までは 3 列、動画と MIDI を同時に有効にしたときは 4 列で配置する。
+  defp demo_columns(n), do: if(n > 9, do: @demo_compact_cols, else: 3)
 
-  defp demo_card_rect(i),
+  defp demo_card_rect(i), do: demo_card_rect(i, length(demo_cards()))
+
+  defp demo_card_rect(i, n) when n > 9 do
+    {16 + rem(i, @demo_compact_cols) * (@demo_compact_w + 12),
+     50 + div(i, @demo_compact_cols) * (@demo_compact_h + 10), @demo_compact_w, @demo_compact_h}
+  end
+
+  defp demo_card_rect(i, _n),
     do:
       {16 + rem(i, 3) * (@demo_card_w + 15), 50 + div(i, 3) * (@demo_card_h + 12), @demo_card_w,
        @demo_card_h}
 
+  # 選択の移動(i == n は「クレジット」ボタン)。
+  defp demo_move(i, n, code) do
+    cols = demo_columns(n)
+
+    cond do
+      code == 103 and i == n -> n - 1
+      code == 103 and i >= cols -> i - cols
+      code == 108 and i < n -> if(i + cols < n, do: i + cols, else: n)
+      code == 105 and i == n -> n - 1
+      code == 105 and rem(i, cols) > 0 -> i - 1
+      code == 106 and i == n - 1 -> n
+      code == 106 and i < n - 1 and rem(i, cols) < cols - 1 -> i + 1
+      true -> i
+    end
+  end
+
   defp demo_menu(st) do
     sel = Map.get(st, :demo_sel, 0)
     card_defs = demo_cards()
+    compact = length(card_defs) > 9
+    title_font = if compact, do: :jp20, else: :jp24
+    desc_font = if compact, do: :jp12, else: :jp16
+    text_x = if compact, do: 12, else: 16
+    title_y = if compact, do: 27, else: 30
+    desc_y = if compact, do: 52, else: 64
+    desc_pitch = if compact, do: 16, else: 20
 
     cards =
       for {c, i} <- Enum.with_index(card_defs) do
-        {x, y, w, h} = demo_card_rect(i)
+        {x, y, w, h} = demo_card_rect(i, length(card_defs))
         ok = demo_available?(c.id)
 
         [
@@ -2319,9 +2394,23 @@ defmodule HelloKioskBrain.Kiosk do
           ),
           Draw.rrect(x, y, w, h, 12, @panel),
           Draw.rframe(x, y, w, h, 12, if(ok, do: c.color, else: @tab_off)),
-          Draw.text(x + 16, y + 30, :ml, :jp24, if(ok, do: c.color, else: @dim), c.title),
+          Draw.text(
+            x + text_x,
+            y + title_y,
+            :ml,
+            title_font,
+            if(ok, do: c.color, else: @dim),
+            c.title
+          ),
           for {line, j} <- Enum.with_index(c.desc) do
-            Draw.text(x + 16, y + 64 + j * 20, :ml, :jp16, if(ok, do: @fg, else: @dim), line)
+            Draw.text(
+              x + text_x,
+              y + desc_y + j * desc_pitch,
+              :ml,
+              desc_font,
+              if(ok, do: @fg, else: @dim),
+              line
+            )
           end,
           if(ok,
             do: Draw.text(x + w - 12, y + h - 14, :mr, :jp16, @accent, ">"),
@@ -2403,6 +2492,7 @@ defmodule HelloKioskBrain.Kiosk do
 
   defp demo_available?(:papapa), do: PapapaDemo.available?()
   defp demo_available?(:video), do: video_demo_enabled?() and VideoDemo.available?()
+  defp demo_available?(:midi), do: midi_demo_enabled?() and MidiDemo.available?()
   defp demo_available?(_), do: true
 
   defp demo_start(st, :moving_icons) do
@@ -2439,6 +2529,20 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  defp demo_start(st, :midi) do
+    if midi_demo_enabled?() and MidiDemo.available?() do
+      Audio.touch()
+      m = MidiDemo
+      Code.ensure_loaded(m)
+      st = %{st | screen: :anim, anim: %{mod: m, s: m.init(System.monotonic_time(:millisecond))}}
+      paint(st)
+      send(self(), :anim_tick)
+      {:noreply, st}
+    else
+      {:noreply, st}
+    end
+  end
+
   # フライトデモ: 描画ループ(:flight_tick)は 1 コマ描いたらすぐ次を予約する(送る先はメールボックスの末尾なので、
   # タッチなど先に届いたメッセージは 1 コマごとに処理される)
   defp demo_start(st, :flight) do
@@ -2468,14 +2572,20 @@ defmodule HelloKioskBrain.Kiosk do
   defp demo_start(st, _), do: {:noreply, st}
 
   defp demo_cards do
-    if video_demo_enabled?() do
-      @demo_cards ++ [%{id: :video, title: "動画", desc: ["/root/video の動画を再生"], color: 0xFFD27F}]
-    else
-      @demo_cards
-    end
+    cards =
+      if midi_demo_enabled?() do
+        @demo_cards ++ [%{id: :midi, title: "MIDI 再生", desc: ["花のワルツ(約7分)"], color: 0x7FD8FF}]
+      else
+        @demo_cards
+      end
+
+    if video_demo_enabled?(),
+      do: cards ++ [%{id: :video, title: "動画", desc: ["MP4 / MJPEG"], color: 0xFFD27F}],
+      else: cards
   end
 
   defp video_demo_enabled?, do: Application.get_env(:hello_kiosk_brain, :video_demo, false)
+  defp midi_demo_enabled?, do: Application.get_env(:hello_kiosk_brain, :midi_demo, false)
 
   defp video_credit(info) do
     credits =
@@ -2513,6 +2623,23 @@ defmodule HelloKioskBrain.Kiosk do
 
     %{st | anim: %{mod: m, s: s}}
   end
+
+  defp background_anim_tick(%{bg_anim: %{mod: m, s: s}} = st) do
+    if function_exported?(m, :bg, 2) do
+      Map.put(st, :bg_anim, %{mod: m, s: m.bg(s, System.monotonic_time(:millisecond))})
+    else
+      st
+    end
+  end
+
+  defp background_anim_tick(st), do: st
+
+  defp stop_background_anim(%{bg_anim: %{mod: m, s: s}} = st) do
+    if function_exported?(m, :stop, 1), do: m.stop(s)
+    Map.put(st, :bg_anim, nil)
+  end
+
+  defp stop_background_anim(st), do: st
 
   defp flight_tick(%{flight: %{sim: sim}} = st) do
     now = System.monotonic_time(:millisecond)
