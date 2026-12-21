@@ -50,6 +50,8 @@ NCM 用 DTB は同一の HOST 用 DTB から生成し、USB0 の `dr_mode` だ�
 蓋スイッチは GPIO0_6 を `SW_LID`、GPIO0_7 を `SW_TABLET_MODE` として公開する。
 実験用 build script は `CONFIG_KEYBOARD_GPIO=y` を確認し、固定 Linux source から生成した HOST DTB に入力ノードを追加する。
 NCM DTB はその結果を複製して USB0 の `dr_mode` だけを変更する。GPIO controller は DT alias から解決する。
+CDC ACM は `CONFIG_USB_ACM=m` として同じ kernel build で `cdc-acm.ko` を生成し、bundle の `kmod/` に含める。
+この module は `6.1.70-pwsh6-port` kernel 用であり、別 kernel へ流用しない。通常の boot bundle には適用されず、QR 対応 firmware を作るときだけ `BRAIN_KMOD_DIR` に bundle の `kmod` directory を指定して app 内へ梱包する。
 `BRAIN_KERNEL_GIT_DIR` には pinned revision を含む既存 Linux checkout、`BRAIN_KERNEL_ARCHIVE` には検証対象の source archive を指定できる。
 既定では checksum 検証済み archive をユーザー cache に保存する。
 
@@ -61,6 +63,13 @@ System のローカルビルド後に、リポジトリのルートから次の�
 mix brain.system.build
 tools/build_boot_assets.sh "$PWD/o/pwsh6-port-boot"
 BRAIN_BOOT_DIR="$PWD/o/pwsh6-port-boot" tools/check_fwup.sh
+```
+
+QR reader 用 module は、上の build が作成した bundle を使って app firmware のみに追加する。
+A/B OTA は共有 boot partition を変更しないため、device の kernel version と module vermagic が一致することを先に確認する。
+
+```sh
+BRAIN_KMOD_DIR="$PWD/o/pwsh6-port-boot/kmod" just upload
 ```
 
 `BRAIN_BOOT_DIR` を生成先の絶対パスに設定して `examples/hello_kiosk` で `MIX_TARGET=brain mix firmware` を実行する。
