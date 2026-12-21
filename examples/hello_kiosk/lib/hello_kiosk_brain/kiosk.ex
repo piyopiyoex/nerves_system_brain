@@ -29,6 +29,7 @@ defmodule HelloKioskBrain.Kiosk do
     PowerButton,
     Pswitch,
     Recorder,
+    SelfUpdate,
     TimeSignal,
     TimeSpeaker,
     MidiDemo,
@@ -105,6 +106,9 @@ defmodule HelloKioskBrain.Kiosk do
   @clk_cancel {460, 392, 180, 60}
   # 設定画面の「Wi-Fi」行(ボタン)と、Wi-Fi ダイアログの部品(2 つの入力欄 + 画面キーボード 5 行 + ボタン 3 つ)
   @set_wifi_btn {196, 138, 600, 36}
+  @set_update_btn {196, 186, 600, 36}
+  @update_action_btn {332, 364, 190, 52}
+  @update_rollback_btn {584, 364, 220, 52}
   @wf_ssid_box {17, 36, 820, 46}
   @wf_pw_box {17, 88, 820, 46}
   @wf_kb_x 17
@@ -145,6 +149,7 @@ defmodule HelloKioskBrain.Kiosk do
     unbind_fbcon()
 
     HelloKioskBrain.QrReader.subscribe(self())
+    SelfUpdate.subscribe(self())
 
     case Native.init_display() do
       :ok -> :ok
@@ -212,7 +217,7 @@ defmodule HelloKioskBrain.Kiosk do
   @chime_retry_ms 2_000
 
   # 毎秒の再描画でヘッダだけ描き直す画面と、本体まで全面再描画する間隔(秒)
-  @header_only_screens [:home, :touch, :spare2, :settings, :demo_menu, :battery]
+  @header_only_screens [:home, :touch, :spare2, :settings, :demo_menu, :battery, :fw]
   # 毎秒の再描画をしない画面(入力中の画面を勝手に描き直さない / デモは自前で更新する)
   @no_tick_screens [:wifi_dialog, :papapa, :credits, :flight, :anim, :camera, :video]
   # 「デモ」の選択画面のカード(増やすときはここに足す)。id は開始時の動作: :moving_icons / :papapa
@@ -333,6 +338,12 @@ defmodule HelloKioskBrain.Kiosk do
     Audio.touch()
     st = %{st | qr_history: Enum.take([text | st.qr_history], 4)}
     if st.screen == :touch, do: paint(st)
+    {:noreply, st}
+  end
+
+  def handle_info({:firmware_update, :changed}, %{screen: screen} = st)
+      when screen in [:settings, :fw] do
+    paint(st)
     {:noreply, st}
   end
 
@@ -750,6 +761,53 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  defp on_touch(%{screen: :fw} = st, x, y) do
+    if y >= @h - @tab_h do
+      case bar_index_at(x) do
+        nil -> {:noreply, st}
+        idx -> bar_action(st, Enum.at(@bar, idx))
+      end
+    else
+      if in_rect?(x, y, @update_action_btn) do
+        Audio.touch()
+
+        case SelfUpdate.status().phase do
+          :available -> SelfUpdate.download()
+          :ready -> SelfUpdate.apply_now()
+          phase when phase in [:checking, :downloading, :verifying, :applying, :rebooting] -> :ok
+          _ -> SelfUpdate.check()
+        end
+
+        {:noreply, st}
+      else
+        status = SelfUpdate.status()
+
+        if status.rollback_available and in_rect?(x, y, @update_rollback_btn) do
+          Audio.touch()
+          go(st, :fw_rollback_confirm)
+        else
+          {:noreply, st}
+        end
+      end
+    end
+  end
+
+  defp on_touch(%{screen: :fw_rollback_confirm} = st, x, y) do
+    cond do
+      in_rect?(x, y, @confirm_yes) ->
+        Audio.touch()
+        SelfUpdate.rollback()
+        go(st, :fw)
+
+      in_rect?(x, y, @confirm_no) ->
+        Audio.touch()
+        go(st, :fw)
+
+      true ->
+        {:noreply, st}
+    end
+  end
+
   defp on_touch(st, x, y) do
     cond do
       y >= @h - @tab_h ->
@@ -805,6 +863,10 @@ defmodule HelloKioskBrain.Kiosk do
       st.screen == :settings and in_rect?(x, y, @set_wifi_btn) ->
         Audio.touch()
         repaint(%{st | screen: :wifi_list, set_msg: nil})
+
+      st.screen == :settings and in_rect?(x, y, @set_update_btn) ->
+        Audio.touch()
+        go(st, :fw)
 
       st.screen == :settings ->
         {:noreply, st}
@@ -894,6 +956,9 @@ defmodule HelloKioskBrain.Kiosk do
 
   # Wi-Fi 一覧画面のキー=閉じて設定へ
   defp on_key(%{screen: :wifi_list} = st, _code), do: go(%{st | set_msg: nil}, :settings)
+
+  defp on_key(%{screen: :fw} = st, _code), do: go(st, :settings)
+  defp on_key(%{screen: :fw_rollback_confirm} = st, _code), do: go(st, :fw)
 
   # Wi-Fi ダイアログの物理キー: 英字・数字・「-」「.」・空白・削除(14)・Enter(28、入力欄の切替)。他のキーは無視
   defp on_key(%{screen: :wifi_dialog, wf: wf} = st, code) do
@@ -1410,6 +1475,7 @@ defmodule HelloKioskBrain.Kiosk do
           :spare2 -> "音声デモ"
           :touch -> "タッチ/キー"
           :settings -> "設定"
+          :fw -> "ファームウェアの更新"
           :demo_menu -> "デモ"
           :battery -> "電池"
         end
@@ -1431,6 +1497,9 @@ defmodule HelloKioskBrain.Kiosk do
           Draw.clear(@bg),
           Draw.text(div(@w, 2), div(@h, 2), :mc, :jp32, @fg, "再起動します…")
         ])
+
+      :fw_rollback_confirm ->
+        Native.render([Draw.clear(@bg), firmware_rollback_confirm_screen()])
 
       :powering_off ->
         Native.render([Draw.clear(@bg), powering_off()])
@@ -1500,6 +1569,9 @@ defmodule HelloKioskBrain.Kiosk do
 
             :settings ->
               settings_screen(st)
+
+            :fw ->
+              firmware_update_screen()
 
             :demo_menu ->
               demo_menu(st)
@@ -2203,16 +2275,194 @@ defmodule HelloKioskBrain.Kiosk do
         @accent,
         "設定 >"
       ),
-      Draw.text(50, 206, :ml, :jp16, @dim, "時計: ネットにつながらなくても、日付・時刻を手動で合わせられます(日本時間)。"),
+      Draw.text(50, 186 + div(h, 2), :ml, :jp20, @dim, "ファームウェア"),
+      Draw.rframe(
+        elem(@set_update_btn, 0),
+        elem(@set_update_btn, 1),
+        elem(@set_update_btn, 2),
+        elem(@set_update_btn, 3),
+        8,
+        @tab_off
+      ),
+      Draw.text(
+        elem(@set_update_btn, 0) + 14,
+        186 + div(h, 2),
+        :ml,
+        :jp20,
+        @ok,
+        firmware_update_row_text()
+      ),
+      Draw.text(
+        elem(@set_update_btn, 0) + elem(@set_update_btn, 2) - 10,
+        186 + div(h, 2),
+        :mr,
+        :jp16,
+        @accent,
+        "確認 >"
+      ),
+      Draw.text(50, 250, :ml, :jp16, @dim, "時計と Wi-Fi の設定、署名済み Nerves firmware の確認・更新を行います。"),
+      settings_msgs(st)
+    ]
+  end
+
+  defp firmware_update_row_text do
+    status = SelfUpdate.status()
+
+    case status.phase do
+      :checking -> "更新を確認中…"
+      :available -> "新しい版 #{status.manifest["seq"]} を確認済み"
+      :downloading -> "firmware を取得中…"
+      :verifying -> "firmware を検証中…"
+      :ready -> "版 #{status.manifest["seq"]} を適用できます"
+      :applying -> "inactive slot に書き込み中…"
+      :rebooting -> "再起動中…"
+      :error -> "確認できません: #{String.slice(status.msg || "", 0, 28)}"
+      _ -> if(is_binary(status.url), do: "更新を確認", else: "配信先未設定")
+    end
+  end
+
+  defp firmware_update_screen do
+    status = SelfUpdate.status()
+    current = status.current || %{slot: "?", version: "不明"}
+
+    [
+      header("ファームウェアの更新"),
+      Draw.text(50, 66, :ml, :jp24, @accent, "ファームウェアの更新"),
+      Draw.line(50, 88, @w - 50, 88, @panel),
+      Draw.text(50, 124, :ml, :jp20, @dim, "現在"),
+      Draw.text(196, 124, :ml, :jp20, @fg, "#{current.version}  slot #{current.slot}"),
+      Draw.text(50, 168, :ml, :jp20, @dim, "状態"),
+      update_status_text(status),
+      update_manifest_text(status),
+      update_progress(status),
+      update_action_button(status),
+      update_rollback_button(status),
+      Draw.text(50, 312, :ml, :jp16, @dim, "署名と機種を確認してから inactive slot に書き込みます。"),
+      Draw.text(50, 334, :ml, :jp16, @dim, "適用後は再起動し、起動確認が通った firmware を確定します。")
+    ]
+  end
+
+  defp update_status_text(%{phase: :checking}),
+    do: Draw.text(196, 168, :ml, :jp20, @accent, "更新を確認しています…")
+
+  defp update_status_text(%{phase: :downloading}),
+    do: Draw.text(196, 168, :ml, :jp20, @accent, "firmware を取得しています…")
+
+  defp update_status_text(%{phase: :verifying}),
+    do: Draw.text(196, 168, :ml, :jp20, @accent, "署名済み firmware を検証しています…")
+
+  defp update_status_text(%{phase: :applying}),
+    do: Draw.text(196, 168, :ml, :jp20, @accent, "inactive slot に書き込んでいます…")
+
+  defp update_status_text(%{phase: :rebooting}),
+    do: Draw.text(196, 168, :ml, :jp20, @ok, "再起動します…")
+
+  defp update_status_text(%{phase: :latest}),
+    do: Draw.text(196, 168, :ml, :jp20, @ok, "最新の firmware です")
+
+  defp update_status_text(%{phase: :ready}),
+    do: Draw.text(196, 168, :ml, :jp20, @ok, "更新内容を確認し、適用できます")
+
+  defp update_status_text(%{phase: :available} = status) do
+    Draw.text(196, 168, :ml, :jp20, @ok, "新しい版 #{status.manifest["seq"]} を確認しました")
+  end
+
+  defp update_status_text(%{phase: :error, msg: message}),
+    do: Draw.text(196, 168, :ml, :jp16, @warn, String.slice(message || "更新を確認できません", 0, 60))
+
+  defp update_status_text(_), do: Draw.text(196, 168, :ml, :jp20, @dim, "確認ボタンを押してください")
+
+  defp update_manifest_text(%{manifest: %{"firmware" => firmware} = manifest}) do
+    [
       Draw.text(
         50,
-        232,
+        218,
         :ml,
         :jp16,
         @dim,
-        "Wi-Fi: 接続先(SSID・パスワード)を追加・変更・削除できます。つながらなければ元に自動で戻ります。"
+        "配信版 #{firmware["version"]}  /  #{firmware["platform"]}-#{firmware["architecture"]}"
       ),
-      settings_msgs(st)
+      Draw.text(50, 246, :ml, :jp16, @fg, String.slice(manifest["notes"] || "", 0, 86))
+    ]
+  end
+
+  defp update_manifest_text(_), do: []
+
+  defp update_progress(%{progress: %{percent: percent}}) when is_integer(percent) do
+    [
+      Draw.rframe(50, 280, 754, 20, 6, @tab_off),
+      Draw.rect(54, 284, div(746 * min(max(percent, 0), 100), 100), 12, @accent),
+      Draw.text(824, 290, :mr, :jp16, @fg, "#{percent}%")
+    ]
+  end
+
+  defp update_progress(%{progress: %{waiting: left}}),
+    do: Draw.text(50, 286, :ml, :jp16, @accent, "ネットワークを待っています: あと約 #{left} 秒")
+
+  defp update_progress(_), do: []
+
+  defp update_action_button(%{phase: phase})
+       when phase in [:checking, :downloading, :verifying, :applying, :rebooting] do
+    update_button("処理中…", false)
+  end
+
+  defp update_action_button(%{phase: :available}), do: update_button("ダウンロード", true)
+  defp update_action_button(%{phase: :ready}), do: update_button("更新して再起動", true)
+  defp update_action_button(_), do: update_button("更新を確認", true)
+
+  defp update_rollback_button(%{rollback_available: true}),
+    do: update_button(@update_rollback_btn, "前の版へ戻す", true)
+
+  defp update_rollback_button(_), do: []
+
+  defp update_button(label, enabled) do
+    {x, y, w, h} = @update_action_btn
+
+    update_button({x, y, w, h}, label, enabled)
+  end
+
+  defp update_button({x, y, w, h}, label, enabled) do
+    [
+      Draw.rect(x, y, w, h, if(enabled, do: @tab_off, else: @panel)),
+      Draw.text(x + div(w, 2), y + div(h, 2), :mc, :jp20, if(enabled, do: @fg, else: @dim), label)
+    ]
+  end
+
+  defp firmware_rollback_confirm_screen do
+    [
+      header("ファームウェアの更新"),
+      Draw.text(div(@w, 2), 132, :mc, :jp28, @warn, "前の firmware に戻しますか?"),
+      Draw.text(div(@w, 2), 188, :mc, :jp20, @fg, "inactive slot を選択して再起動します。"),
+      Draw.rect(
+        elem(@confirm_yes, 0),
+        elem(@confirm_yes, 1),
+        elem(@confirm_yes, 2),
+        elem(@confirm_yes, 3),
+        @warn
+      ),
+      Draw.text(
+        elem(@confirm_yes, 0) + div(elem(@confirm_yes, 2), 2),
+        elem(@confirm_yes, 1) + div(elem(@confirm_yes, 3), 2),
+        :mc,
+        :jp24,
+        @bg,
+        "戻して再起動"
+      ),
+      Draw.rect(
+        elem(@confirm_no, 0),
+        elem(@confirm_no, 1),
+        elem(@confirm_no, 2),
+        elem(@confirm_no, 3),
+        @tab_off
+      ),
+      Draw.text(
+        elem(@confirm_no, 0) + div(elem(@confirm_no, 2), 2),
+        elem(@confirm_no, 1) + div(elem(@confirm_no, 3), 2),
+        :mc,
+        :jp24,
+        @fg,
+        "キャンセル"
+      )
     ]
   end
 

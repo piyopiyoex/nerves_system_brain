@@ -49,7 +49,7 @@
 
 ## 遠隔更新・対応機種
 
-- 移植元の `SelfUpdate` から、更新確認、版と対象機種の表示、進捗、失敗理由の表示という操作を引き継ぐ。NervesHub 系と管理 HTTPS 配信を比較し、選んだ配信方式を fwup と Nerves.Runtime の A/B validation に接続する。未確定版の起動失敗、誤機種、検証失敗、通信断、容量不足時の復旧を確認する。新規カード配布には再生成できるクリーンなイメージを用意する。 [A/B 更新仕様](mix-upload.md)
+- 移植元の `SelfUpdate` から、設定画面での更新確認、版・対象機種・進捗・失敗理由の表示を引き継ぐ。配信は署名済み manifest と標準 Nerves `.fw` の HTTPS とする。公開鍵、対象機種、platform、architecture、firmware UUID と SHA-256 を確認した後、既存 `fwup` `upgrade` task で inactive slot に書き、StartupGuard の validation に接続する。通信前に時計・回線、取得・適用前に給電または残量と保存領域を確認する。HTTPS の証明書検証には Buildroot の CA bundle を使う。配信先は `/root/fw_url` で変更できる。実装と検証範囲は [P17 worklog](worklog/20261222-in-app-firmware-update.md)、A/B 更新仕様は [mix-upload](mix-upload.md) を参照。
 - PW-SH5・PW-SH7 は DTB、キー、蓋、USB 役割、音声と初回起動を機種ごとに記録する。PW-SH7 は移植元の実機 DTB と kernel source のキー定義の差を解消してから bundle を生成する。PW-SH1 は専用の起動・音声調査から始める。機種追加は既存の PW-SH6 用成果物と識別できる形で配布する。
 
 ## 検証記録

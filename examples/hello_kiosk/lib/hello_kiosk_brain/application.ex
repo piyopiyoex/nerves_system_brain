@@ -29,6 +29,7 @@ defmodule HelloKioskBrain.Application do
           HelloKioskBrain.Env4,
           HelloKioskBrain.TimeSignal,
           HelloKioskBrain.WifiConfig,
+          HelloKioskBrain.SelfUpdate,
           HelloKioskBrain.CameraMonitor,
           HelloKioskBrain.KioskLauncher,
           HelloKioskBrain.BootLoop
