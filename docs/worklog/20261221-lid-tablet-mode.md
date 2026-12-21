@@ -22,6 +22,8 @@
 - 実験用 boot bundle `o/pwsh6-lid-tablet-mode-boot` を生成し、4ファイルの SHA-256 を照合した。HOST/NCM 両 DTB の node、GPIO、switch code、debounce を script で検証し、NCM の USB0 mode が peripheral であることを確認した。
 - ARM 向け `input_switches` helper と LovyanGFX NIF を確認し、`BRAIN_BOOT_DIR` を指定した `just kiosk-firmware` が成功した。NIF は ARM EABI5、firmware は `hello_kiosk_brain.fw` 53 MiB。
 - host test と PW-SH6 実機操作は未実施。DTB 書き込み、再起動、実機状態の変更は行っていない。
+- 2026-12-21 JST に NCM SSH/IEx から読み取り確認。firmware UUID `c4886733-0f26-5aac-d3e9-c1bfe6ba5b43`、active slot A / Valid、root は `/dev/mmcblk1p2`。入力は `brain-kbd-gpio` event0 と `mxs-lradc-ts` event1 のみで、`brain-lid` / EV_SW はない。
+- 稼働中の SD では p1 の boot assets が A/B rollback の対象外。candidate boot bundle の実機確認には別 SD で起動する必要がある。
 
 ## 残り
 
