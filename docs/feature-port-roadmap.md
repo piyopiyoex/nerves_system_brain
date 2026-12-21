@@ -1,6 +1,6 @@
 # PW-SH6 機能移植ロードマップ
 
-更新日 2026-12-21。`hello_kiosk_brain` の実験成果をコミュニティ System に取り込む。
+更新日 2026-12-22。`hello_kiosk_brain` の実験成果をコミュニティ System に取り込む。
 現行の比較基準は、移植元の `origin/feature/lid-tablet-mode` の `9ebaac7` と、移植先 `main` の `4db3474`。
 全候補を移植対象とし、動画・MIDI はビルド時に選択できるデモとして実装する。
 構成と責務は [基本設計](feature-port-design.md)、従来の移植記録は [2026-11-30 作業記録](worklog/20261130-feature-port.md) を参照。
@@ -26,7 +26,7 @@ P0〜P8 は従来の移植記録を保持し、新しい実験成果の比較・
 - main 基準でデモ 8 種、矢印キーでのデモ選択、手書きメモ、再起動メニュー、Wi-Fi 設定と接続失敗時の切り戻し、音声・録音、BLE センサー表示を取り込んだ。feature branch の待機機能は P13・P16 で扱う。
 - SSH 接続・ファイル転送、USB の役割切り替え、Wi-Fi 接続の管理と再接続は NervesSSH、System の USB 切り替え、VintageNet を使用する。デバッグ用の状態表示と Kiosk の再起動は IEx から実行できる。
 - 機体の再起動と通常の終了レポートは PR #49・#50 で導入した設定を使う。Kiosk は前回の終了レポートとクラッシュダンプをデータ領域に保存する。実機では異常終了後に物理リセットが必要だった例がある。 [実機検証記録](worklog/20261130-feature-port.md#予備-sd-での実機追試)
-- 機体の外部給電と電池の状態を表示する。充電電流の設定は P15 の計測・検証を経て追加する。
+- 機体の外部給電と電池の状態を表示する。P15 の充電制御コードと設定画面は実験 build に限って有効とし、通常 build は読み取り専用にする ([ADR 0016](adr/0016-charge-controlは明示opt-inにする.md))。
 
 ## 実機検証の順序
 
@@ -67,7 +67,7 @@ RTC 書き込みは明示的に有効化した firmware で実機確認する。
 | F06 | 給電切替、USB/Wi-Fi 復旧、回線選択 | VintageNet / example | P12。VintageNet に統合 |
 | F07 | 蓋・タブレット、電源ボタン、減光・消灯 | System / example | P13。蓋検出とキー抑止から着手 |
 | F08 | 電池推定・状態・履歴グラフ | example / hardware API | P12/P15。基礎を実装済み、実機追試と表示の追加 |
-| F09 | 充電制御、4.2 V 系統、熱保護 | hardware / System | P15。計測結果を基に実験構成を作成 |
+| F09 | 充電制御、4.2 V 系統、熱保護 | hardware / System | P15 の制御ロジックを実装。温度・電流・回路の確認後に実験機で有効化 |
 | F10 | STR / RTC 起床 / 復帰 | kernel / hardware API | P16。対応 kernel と `strres` を確認 |
 | F11 | CPU 低負荷・低消費電力 | example / System | P13/P16。描画・監視頻度の最適化から着手 |
 | F12 | USB QR reader (CDC ACM) | System / example | P14。機器識別と hotplug を追加 |
@@ -119,7 +119,7 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 | P12 電池観測・接続回復 | F04/F06/F08/F14 | 残量推定・履歴画面と battery history の24/12/6時間レンジ・選択イベント点線を実装。host test と OTA 起動を確認し、IEx で時間範囲の選択値と点線描画 command を確認した。物理タッチと表示の目視、予備 SD の時刻同期前後・5V event・再起動後履歴は未確認。回線4モード、誤 PSK、ドングルなし、5V 抜き差し、USB 再列挙と RTL8822BU の復旧も引き続き検証待ち。 [worklog](worklog/20261222-p12-battery-history.md) |
 | P13 蓋・タッチ・表示・浅い待機 | F05/F07/F11/F19 | 蓋・タブレット状態取得とキー抑止は PR #67 で実装・実機確認済み。TouchWatch は host test / CI / firmware build を確認し、後続 OTA で slot A 起動・validation と `mode: :normal`, `kicks: 0` を確認した。固着注入と物理復旧は未確認。PWM0 の完全消灯・復帰順序は PR #72 で main に統合し、OTA で slot A 起動と sysfs / GPIO register の遷移を確認済み。画面が目視で完全消灯することは未確認。PSWITCH 短押し standby 切替・2 秒長押し確認画面を実装し host test / Brain firmware build / OTA を確認済み。slot B / Valid、PowerButton 起動、Kiosk の状態遷移を IEx 通知模擬で確認した。物理ボタン操作と fallback は未確認。次は PSWITCH の物理操作、既存キーマップ・音声・BT/BLE、5V 有無別復帰を確認する。 [TouchWatch](worklog/20261221-touch-watch.md)、[Backlight](worklog/20261221-backlight-off-restore.md)、[PSWITCH](worklog/20261221-p13-power-button.md) |
 | P14 USB 周辺機器・センサー | F12/F13 | QR reader は独立 PR で実装、CI、OTA 起動を確認済み。scanner がないため実読み取りは未確認。ENV II/III/IV は parser、kernel module、firmware と no-adapter OTA 起動を確認済み。ENV hardware がないため、実読み値、機種判別と hot-swap は実機確認待ちとする。 [QR worklog](worklog/20261221-p14-qr-reader.md)、[ENV worklog](worklog/20261221-env-sensors.md) |
-| P15 充電制御 | F08/F09 | 電池仕様、温度、実電流、回路を確認し、根拠が揃った操作を実験構成に載せる。5V 再接続時の復帰、異常時の停止、実測値と推定値の表示を確認する。通常 firmware の有効化は別 ADR とする。 |
+| P15 充電制御 | F08/F09 | `ChargerPolicy`、HW_POWER adapter、50 / 80 / 120 / 200 / 300 mA の設定画面を実装。`BRAIN_KIOSK_CHARGER_CONTROL=1` の明示 opt-in build 以外は読み取り専用。host test 98 件成功。PW-SH6 で電池 3512 mV、5V あり、charge register `0x00010000` を読み取り、PMU 書き込みなし。電池温度・実電流・回路の確認と充電動作の実機試験は未実施。 [worklog](worklog/20261222-charging-control.md) |
 | P16 STR と電池耐久 | F02/F04/F10/F11 | P13 の後、kernel/DTB/modules の整合を確認する。手動・アラーム起床、RTC の順序、給電別動作、画面・入力・USB・音声・回線復帰を通してから反復試験を行い、電流と失敗率を記録する。 |
 | P17 Nerves 方式の遠隔更新 | F16 | 署名済み manifest と HTTPS 配信を選択。設定画面、Ed25519 / 機種 / metadata / SHA-256 検証、A/B inactive slot 適用、手動 rollback、配布スクリプトを実装。PW-SH6 で bounded streaming、サイズ超過の拒否、署名済み seq 2 の適用・再起動・確定を確認し、CI 全件成功後 PR #76 を main に統合済み。production signing key による配信、通信断・容量不足・起動失敗の注入は未確認。 [worklog](worklog/20261222-in-app-firmware-update.md) |
 | P18 デモ拡充 | F15 | 動画 PR #74 と MIDI PR #75 は main に統合済み。PW-SH6 OTA で MP4/MJPEG/WAV、停止、standby 復帰、MIDI の Kiosk 状態遷移・再生 Port・停止・履歴を確認済み。MIDI の入力は IEx 模擬で、聴感・物理操作は未確認。 |
@@ -139,7 +139,7 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 
 1. 蓋・タブレット検出とキー抑止は PR #67 で完了。TouchWatch は後続 firmware の slot A 起動と service status を確認したが固着時の復旧は未確認。PWM0 GPIO3_4 の完全消灯・復帰は PR #72 で main に統合済み。PSWITCH は firmware build / OTA と IEx 通知模擬まで確認済み。物理短押し・長押しと fallback を確認する。P11 の保存不可表示は別のアプリ変更とする。
 2. P13 のタッチ・音声・表示と P14 の USB 周辺機器を候補 kernel で進める。P12 の電池表示と VintageNet の変更は実装を独立させ、RTL8822BU の復旧は対象アダプタの識別と patch の確認後に実機試験する。
-3. P17 は署名付き HTTPS 配信と既存 A/B slot を使う。P18 の動画 PR #74 と MIDI PR #75 は main に統合済み。P11 の物理電源断と P15 の充電試験は計測・復旧の準備が揃った時点で着手する。
+3. P17 は署名付き HTTPS 配信と既存 A/B slot を使う。P18 の動画 PR #74 と MIDI PR #75 は main に統合済み。P15 の制御コードは既定無効で実装した。充電の実機試験と P11 の物理電源断試験は計測・復旧の準備が揃ってから行う。
 4. P16 の STR と途中再開は浅い待機と通常再生の検証後に進める。P19 の機種別検証は PW-SH6 の候補 bundle が再生成でき、復旧手順を確認できた段階で始める。
 
 ユーザーから共有された初回の実機情報は、PW-SH6、NCM の `usb0` 経由で SSH 接続可能、firmware `c4886733-0f26-5aac-d3e9-c1bfe6ba5b43`、slot A が Valid、時計未同期。設計時点では対象の起動情報として扱い、給電条件、SD、boot assets、各機能の状態は最初の実機確認で記録する。

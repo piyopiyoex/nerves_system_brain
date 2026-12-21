@@ -6,6 +6,7 @@
 | 日付 | テーマ |
 | --- | --- |
 | [2026-12-20](20261220-nerves-artifact-build.md) | Nerves 2 の System ビルドと PW-SH6 の SD 起動 |
+| [2026-12-22](20261222-charging-control.md) | P15 充電制御の移植と既定無効化 |
 | [2026-12-19](20261219-restore-standard-nerves-build.md) | System build の分離 |
 | [2026-12-16](20261216-local-build-workflow.md) | ローカル System 開発ワークフローの整備 |
 | [2026-09-20](20260920-nerves-standard-flow-investigation.md) | Nerves 標準開発フローへの移行可能性調査 |

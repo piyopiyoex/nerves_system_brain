@@ -26,6 +26,7 @@
 | [0013](0013-feature-port-boundaries.md) | 実験成果をどう統合するか | System と example の責務を分け、段階的に検証する |
 | [0014](0014-rootfsを読み取り専用にしてp4初期化を保護する.md) | rootfs と p4 の電源断リスクをどう抑えるか | rootfs を `ro` にし、明示的 provisioning state がある場合だけ p4 を format する |
 | [0015](0015-checkout-local-build.md) | 出力先をどう分離するか | checkout 内の `o/brain` に固定する |
+| [0016](0016-charge-controlは明示opt-inにする.md) | 充電制御をいつ有効にするか | 通常 build は読み取り専用とし、PMU 書き込みは明示 opt-in にする |
 
 これらは現在の採用判断であり、表にある標準化候補を自動的な TODO にはしない。
 各 ADR の「再評価条件」に該当したときに見直す。

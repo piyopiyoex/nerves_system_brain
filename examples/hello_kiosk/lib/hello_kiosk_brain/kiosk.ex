@@ -19,6 +19,8 @@ defmodule HelloKioskBrain.Kiosk do
   alias HelloKioskBrain.{
     Audio,
     CameraMonitor,
+    Charger,
+    ChargerPolicy,
     Draw,
     FlightDemo,
     Input,
@@ -106,9 +108,17 @@ defmodule HelloKioskBrain.Kiosk do
   @clk_cancel {460, 392, 180, 60}
   # 設定画面の「Wi-Fi」行(ボタン)と、Wi-Fi ダイアログの部品(2 つの入力欄 + 画面キーボード 5 行 + ボタン 3 つ)
   @set_wifi_btn {196, 138, 600, 36}
+  @set_chg_btn {196, 186, 600, 36}
   @set_update_btn {196, 186, 600, 36}
+  @set_update_chg_btn {196, 234, 600, 36}
   @update_action_btn {332, 364, 190, 52}
   @update_rollback_btn {584, 364, 220, 52}
+  @chg_steps [50, 80, 120, 200, 300]
+  @chg_btn_w 130
+  @chg_btn_gap 20
+  @chg_btn_y 110
+  @chg_btn_h 80
+  @chg_toggle {277, 300, 300, 60}
   @wf_ssid_box {17, 36, 820, 46}
   @wf_pw_box {17, 88, 820, 46}
   @wf_kb_x 17
@@ -219,7 +229,7 @@ defmodule HelloKioskBrain.Kiosk do
   # 毎秒の再描画でヘッダだけ描き直す画面と、本体まで全面再描画する間隔(秒)
   @header_only_screens [:home, :touch, :spare2, :settings, :demo_menu, :battery, :fw]
   # 毎秒の再描画をしない画面(入力中の画面を勝手に描き直さない / デモは自前で更新する)
-  @no_tick_screens [:wifi_dialog, :papapa, :credits, :flight, :anim, :camera, :video]
+  @no_tick_screens [:wifi_dialog, :chg_dialog, :papapa, :credits, :flight, :anim, :camera, :video]
   # 「デモ」の選択画面のカード(増やすときはここに足す)。id は開始時の動作: :moving_icons / :papapa
   @demo_cards [
     %{
@@ -637,6 +647,32 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  # 充電電流ダイアログ。PMU を操作できるのは明示的な実験ビルドだけ。
+  defp on_touch(%{screen: :chg_dialog} = st, x, y) do
+    step =
+      Enum.find(Enum.with_index(@chg_steps), fn {_ma, i} -> in_rect?(x, y, chg_btn_rect(i)) end)
+
+    cond do
+      step != nil ->
+        {ma, _} = step
+        safe_charger(fn -> Charger.set_current_ma(ma) end)
+        Audio.touch()
+        repaint(st)
+
+      in_rect?(x, y, @chg_toggle) ->
+        on = match?(%{enabled: true}, chg_status())
+        safe_charger(fn -> Charger.set_enabled(not on) end)
+        Audio.touch()
+        repaint(st)
+
+      in_rect?(x, y, @vol_close) ->
+        go(st, :settings)
+
+      true ->
+        {:noreply, st}
+    end
+  end
+
   # 切替結果画面(エラー時)はタップでホームへ
   # 時計ダイアログ: 年月日時分を [+]/[-] で調整 →「設定する」で適用(Linux 時刻のみ)、「キャンセル」で戻る
   defp on_touch(%{screen: :clock_dialog} = st, x, y) do
@@ -864,7 +900,11 @@ defmodule HelloKioskBrain.Kiosk do
         Audio.touch()
         repaint(%{st | screen: :wifi_list, set_msg: nil})
 
-      st.screen == :settings and in_rect?(x, y, @set_update_btn) ->
+      st.screen == :settings and Charger.control_available?() and in_rect?(x, y, @set_chg_btn) ->
+        Audio.touch()
+        repaint(%{st | screen: :chg_dialog, set_msg: nil})
+
+      st.screen == :settings and in_rect?(x, y, update_btn()) ->
         Audio.touch()
         go(st, :fw)
 
@@ -950,6 +990,11 @@ defmodule HelloKioskBrain.Kiosk do
 
   # 時計ダイアログのキー=キャンセル(設定画面へ戻る。誤操作で時刻を変えない)
   defp on_key(%{screen: :clock_dialog} = st, _code), do: go(%{st | set_msg: nil}, :settings)
+
+  defp on_key(%{screen: :chg_dialog} = st, code) when code in [29, 114],
+    do: chg_step(%{st | last_key: code}, if(code == 29, do: 1, else: -1))
+
+  defp on_key(%{screen: :chg_dialog} = st, _code), do: go(st, :settings)
 
   # 削除の確認画面のキー=キャンセル(編集画面へ戻る。誤操作で削除しない)
   defp on_key(%{screen: :wifi_del_confirm} = st, _code), do: go(st, :wifi_dialog)
@@ -1518,6 +1563,9 @@ defmodule HelloKioskBrain.Kiosk do
 
       :bl_dialog ->
         Native.render([Draw.clear(@bg), bl_dialog()])
+
+      :chg_dialog ->
+        Native.render([Draw.clear(@bg), chg_dialog()])
 
       :clock_dialog ->
         Native.render([Draw.clear(@bg), clock_dialog(st)])
@@ -2248,6 +2296,8 @@ defmodule HelloKioskBrain.Kiosk do
   defp settings_screen(st) do
     {x, y, w, h} = @set_clock_btn
     {clock, _col} = clock_label()
+    {update_x, update_y, update_w, update_h} = update_btn()
+    message_y = if Charger.control_available?(), do: 298, else: 250
 
     [
       header("設定"),
@@ -2275,34 +2325,175 @@ defmodule HelloKioskBrain.Kiosk do
         @accent,
         "設定 >"
       ),
-      Draw.text(50, 186 + div(h, 2), :ml, :jp20, @dim, "ファームウェア"),
-      Draw.rframe(
-        elem(@set_update_btn, 0),
-        elem(@set_update_btn, 1),
-        elem(@set_update_btn, 2),
-        elem(@set_update_btn, 3),
-        8,
-        @tab_off
-      ),
+      chg_row(),
+      Draw.text(50, update_y + div(update_h, 2), :ml, :jp20, @dim, "ファームウェア"),
+      Draw.rframe(update_x, update_y, update_w, update_h, 8, @tab_off),
       Draw.text(
-        elem(@set_update_btn, 0) + 14,
-        186 + div(h, 2),
+        update_x + 14,
+        update_y + div(update_h, 2),
         :ml,
         :jp20,
         @ok,
         firmware_update_row_text()
       ),
       Draw.text(
-        elem(@set_update_btn, 0) + elem(@set_update_btn, 2) - 10,
-        186 + div(h, 2),
+        update_x + update_w - 10,
+        update_y + div(update_h, 2),
         :mr,
         :jp16,
         @accent,
         "確認 >"
       ),
-      Draw.text(50, 250, :ml, :jp16, @dim, "時計と Wi-Fi の設定、署名済み Nerves firmware の確認・更新を行います。"),
+      Draw.text(
+        50,
+        message_y,
+        :ml,
+        :jp16,
+        @dim,
+        "時計と Wi-Fi の設定、署名済み Nerves firmware の確認・更新を行います。"
+      ),
       settings_msgs(st)
     ]
+  end
+
+  defp update_btn do
+    if Charger.control_available?(), do: @set_update_chg_btn, else: @set_update_btn
+  end
+
+  defp chg_row do
+    if Charger.control_available?() do
+      {x, y, w, h} = @set_chg_btn
+      {text, color} = chg_row_text()
+
+      [
+        Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "充電"),
+        Draw.rframe(x, y, w, h, 8, @tab_off),
+        Draw.text(x + 14, y + div(h, 2), :ml, :jp20, color, text),
+        Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >")
+      ]
+    else
+      []
+    end
+  end
+
+  defp chg_row_text do
+    case chg_status() do
+      nil -> {"不明(充電制御が動いていません)", @dim}
+      %{enabled: false} -> {"OFF(充電しません)", @dim}
+      %{ma: ma} = status -> {"#{ma} mA ・ " <> chg_state_text(status), @ok}
+    end
+  end
+
+  defp chg_state_text(%{charging: true}), do: "充電中"
+
+  defp chg_state_text(_status) do
+    case safe_battery() do
+      %{mv: mv, on_5v: true} when is_integer(mv) ->
+        if mv >= ChargerPolicy.stop_mv(),
+          do: "満充電",
+          else: "待機(#{Float.round(ChargerPolicy.start_mv() / 1000, 2)} V 以下で開始)"
+
+      %{on_5v: true} ->
+        "待機(#{Float.round(ChargerPolicy.start_mv() / 1000, 2)} V 以下で開始)"
+
+      _ ->
+        "待機(5V なし)"
+    end
+  end
+
+  defp chg_status, do: safe_charger(fn -> Charger.status() end)
+
+  defp safe_charger(fun) do
+    fun.()
+  rescue
+    _ -> nil
+  catch
+    _, _ -> nil
+  end
+
+  defp chg_btn_rect(i) do
+    n = length(@chg_steps)
+    x0 = div(@w - (n * @chg_btn_w + (n - 1) * @chg_btn_gap), 2)
+    {x0 + i * (@chg_btn_w + @chg_btn_gap), @chg_btn_y, @chg_btn_w, @chg_btn_h}
+  end
+
+  defp chg_step(st, dir) do
+    current =
+      case chg_status(),
+        do: (
+          %{ma: ma} -> ma
+          _ -> 80
+        )
+
+    index = Enum.find_index(@chg_steps, &(&1 >= current)) || length(@chg_steps) - 1
+    index = if dir > 0 and Enum.at(@chg_steps, index) > current, do: index - 1, else: index
+    current_ma = Enum.at(@chg_steps, max(0, min(length(@chg_steps) - 1, index + dir)))
+    safe_charger(fn -> Charger.set_current_ma(current_ma) end)
+    Audio.touch()
+    repaint(st)
+  end
+
+  defp chg_dialog do
+    status = chg_status()
+    current = if status, do: status.ma, else: nil
+    {tx, ty, tw, th} = @chg_toggle
+    {cx, cy, cw, ch} = @vol_close
+    enabled = match?(%{enabled: true}, status)
+
+    [
+      Draw.text(div(@w, 2), 54, :mc, :jp32, @fg, "充電電流"),
+      Enum.with_index(@chg_steps)
+      |> Enum.map(fn {ma, index} ->
+        {x, y, w, h} = chg_btn_rect(index)
+        selected = ma == current
+
+        [
+          Draw.rrect(x, y, w, h, 10, if(selected, do: @accent, else: @tab_off)),
+          Draw.text(
+            x + div(w, 2),
+            y + div(h, 2) - 10,
+            :mc,
+            :jp32,
+            if(selected, do: @bg, else: @fg),
+            "#{ma}"
+          ),
+          Draw.text(
+            x + div(w, 2),
+            y + div(h, 2) + 22,
+            :mc,
+            :jp16,
+            if(selected, do: @bg, else: @dim),
+            "mA"
+          )
+        ]
+      end),
+      Draw.text(div(@w, 2), 224, :mc, :jp20, @fg, chg_dialog_info(status)),
+      Draw.text(div(@w, 2), 258, :mc, :jp16, @warn, "電池温度と実充電電流は監視しません。実験ビルドでのみ使用してください。"),
+      Draw.rrect(tx, ty, tw, th, 10, if(enabled, do: @ok, else: @tab_off)),
+      Draw.text(
+        tx + div(tw, 2),
+        ty + div(th, 2),
+        :mc,
+        :jp24,
+        if(enabled, do: @bg, else: @fg),
+        "充電制御: " <> if(enabled, do: "ON", else: "OFF")
+      ),
+      Draw.rrect(cx, cy, cw, ch, 10, @tab_off),
+      Draw.text(cx + div(cw, 2), cy + div(ch, 2), :mc, :jp24, @fg, "閉じる")
+    ]
+  end
+
+  defp chg_dialog_info(nil), do: "充電制御の状態を読めません"
+
+  defp chg_dialog_info(status) do
+    voltage =
+      case safe_battery() do
+        %{mv: mv} when is_integer(mv) -> "電池 #{Float.round(mv / 1000, 2)} V ・ "
+        _ -> ""
+      end
+
+    state = if status.enabled, do: chg_state_text(status), else: "OFF"
+    voltage <> state
   end
 
   defp firmware_update_row_text do
@@ -2475,16 +2666,18 @@ defmodule HelloKioskBrain.Kiosk do
 
   # 設定画面の下部に出す結果(時計の設定結果、Wi-Fi の保存・接続確認の結果)
   defp settings_msgs(st) do
+    offset = if Charger.control_available?(), do: 48, else: 0
+
     [
       case st.set_msg do
-        {:ok, text} -> Draw.text(50, 290, :ml, :jp20, @ok, text)
-        {:error, text} -> Draw.text(50, 290, :ml, :jp20, @warn, text)
+        {:ok, text} -> Draw.text(50, 290 + offset, :ml, :jp20, @ok, text)
+        {:error, text} -> Draw.text(50, 290 + offset, :ml, :jp20, @warn, text)
         _ -> []
       end,
       case HelloKioskBrain.WifiConfig.result() do
-        {:ok, text} -> Draw.text(50, 330, :ml, :jp20, @ok, text)
-        {:pending, text} -> Draw.text(50, 330, :ml, :jp20, @accent, text)
-        {:error, text} -> Draw.text(50, 330, :ml, :jp20, @warn, text)
+        {:ok, text} -> Draw.text(50, 330 + offset, :ml, :jp20, @ok, text)
+        {:pending, text} -> Draw.text(50, 330 + offset, :ml, :jp20, @accent, text)
+        {:error, text} -> Draw.text(50, 330 + offset, :ml, :jp20, @warn, text)
         _ -> []
       end
     ]

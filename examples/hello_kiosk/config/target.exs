@@ -77,6 +77,9 @@ config :hello_kiosk_brain,
   backlight_enabled: System.get_env("BRAIN_KIOSK_PWM") == "1",
   video_demo: System.get_env("BRAIN_DEMO_VIDEO") == "1",
   midi_demo: System.get_env("BRAIN_DEMO_MIDI") == "1",
+  # PMU charge register writes remain disabled unless a developer explicitly
+  # opts into this experimental hardware control.
+  charger_control_enabled: System.get_env("BRAIN_KIOSK_CHARGER_CONTROL") == "1",
   rtc_writes_enabled: System.get_env("BRAIN_KIOSK_RTC") == "1",
   kiosk_start_delay_ms: 3_000,
   camera_monitor: [

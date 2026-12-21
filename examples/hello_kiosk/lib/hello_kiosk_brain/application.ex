@@ -19,6 +19,9 @@ defmodule HelloKioskBrain.Application do
         [
           HelloKioskBrain.PowerLog,
           HelloKioskBrain.Battery,
+          {HelloKioskBrain.Charger,
+           hardware_control_enabled:
+             Application.get_env(:hello_kiosk_brain, :charger_control_enabled, false)},
           HelloKioskBrain.TouchWatch,
           HelloKioskBrain.BrainClock,
           HelloKioskBrain.Input,
