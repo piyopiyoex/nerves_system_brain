@@ -103,6 +103,38 @@ if [[ ! -s "$cdc_acm_module" ]]; then
     exit 1
 fi
 
+# Build the CP2112 I2C bridge driver as an external module. The kernel config
+# omits HIDRAW and GPIOLIB_IRQCHIP, so use the small compatibility patch before
+# building this module against the exact kernel tree and Module.symvers.
+hid_module_src=$work/hid-cp2112
+mkdir "$hid_module_src"
+install -m 0644 "$src/drivers/hid/hid-cp2112.c" "$src/drivers/hid/hid-ids.h" \
+    "$REPO_ROOT/examples/hello_kiosk/src/hid_cp2112/Kbuild" "$hid_module_src/"
+(cd "$hid_module_src" && patch --batch --forward -p0 \
+    < "$REPO_ROOT/examples/hello_kiosk/src/hid_cp2112/brain.patch")
+"${kernel_make[@]}" M="$hid_module_src" modules
+hid_cp2112_module=$hid_module_src/hid-cp2112.ko
+if [[ ! -s "$hid_cp2112_module" ]]; then
+    printf 'error: hid-cp2112.ko was not built\n' >&2
+    exit 1
+fi
+cdc_vermagic=$(modinfo -F vermagic "$cdc_acm_module")
+hid_vermagic=$(modinfo -F vermagic "$hid_cp2112_module")
+if [[ "$cdc_vermagic" != "$hid_vermagic" ]]; then
+    printf 'error: kernel module vermagic differs (%s vs %s)\n' \
+        "$cdc_vermagic" "$hid_vermagic" >&2
+    exit 1
+fi
+
+mkdir "$work/release"
+# Reuse the repository's checksum-verified stock release files when present.
+# The fetcher will verify their hashes and request the release only if this
+# local set is incomplete or differs from the pinned release.
+for asset in edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb; do
+    if [[ -s "$REPO_ROOT/boot/$asset" ]]; then
+        install -m 0644 "$REPO_ROOT/boot/$asset" "$work/release/$asset"
+    fi
+done
 "$REPO_ROOT/tools/fetch_boot_assets.sh" "$work/release"
 bundle=$work/bundle
 mkdir "$bundle"
@@ -112,6 +144,7 @@ host_dtb=$bundle/imx28-pwsh6.dtb
 ncm_dtb=$bundle/imx28-pwsh6-peripheral.dtb
 mkdir -p "$bundle/kmod"
 install -m 0644 "$cdc_acm_module" "$bundle/kmod/cdc-acm.ko"
+install -m 0644 "$hid_cp2112_module" "$bundle/kmod/hid-cp2112.ko"
 if [[ $(fdtget "$host_dtb" "$USB0" dr_mode) != host ]]; then
     printf 'error: unexpected USB0 mode in the compiled PW-SH6 DTB\n' >&2
     exit 1
@@ -153,8 +186,9 @@ done
 install -m 0644 "$bundle/edsh6exe.bin" "$bundle/zImage" "$bundle/imx28-pwsh6.dtb" \
     "$bundle/imx28-pwsh6-peripheral.dtb" "$stage/"
 mkdir -p "$stage/kmod"
-install -m 0644 "$bundle/kmod/cdc-acm.ko" "$stage/kmod/cdc-acm.ko"
-(cd "$stage" && sha256sum edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb kmod/cdc-acm.ko > SHA256SUMS)
+install -m 0644 "$bundle/kmod/cdc-acm.ko" "$bundle/kmod/hid-cp2112.ko" "$stage/kmod/"
+(cd "$stage" && sha256sum edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb \
+    kmod/cdc-acm.ko kmod/hid-cp2112.ko > SHA256SUMS)
 # Publish the complete bundle, not a partially copied directory.
 mv -T --no-clobber -- "$stage" "$OUTPUT_DIR"
 if [[ -d "$stage" ]]; then

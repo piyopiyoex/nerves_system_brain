@@ -2830,12 +2830,11 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
-  # 予備1: SwitchBot BLE センサ画面。hello_kiosk_raspad3 の F10(SensorScreen)を参考に、
-  # USB ドングル(hci0)から受信した 温湿度計(最大3)/ 気圧計piyo2 / 開閉 / 人感 を
-  # 3列×2行のカードで表示。未受信/未初期化時は「受信待ち」。毎秒再描画で更新。
-  @sw_cardw 266
+  # 予備1: SwitchBot BLE センサと有線 ENV センサを4列×2行で表示する。
+  # 未受信の枠も固定して「--」を表示し、毎秒再描画で更新する。
+  @sw_cardw 198
   @sw_cardh 175
-  @sw_cols [16, 294, 572]
+  @sw_cols [16, 224, 432, 640]
 
   defp sensor_screen do
     s = HelloKioskBrain.SwitchBotScanner.get_sensors()
@@ -2845,26 +2844,17 @@ defmodule HelloKioskBrain.Kiosk do
         do: {"BLE受信 ON", @ok},
         else: {"BLE初期化待ち", @warn}
 
-    none? = s.meters == [] and is_nil(s.pressure) and is_nil(s.contact) and is_nil(s.motion)
+    m = fn i -> Enum.at(s.meters, i) end
 
-    body =
-      if none? do
-        [
-          Draw.text(div(@w, 2), 240, :mc, :jp32, @dim, "SwitchBot 受信待ち…"),
-          Draw.text(div(@w, 2), 290, :mc, :jp20, @dim, "(BLEドングルの初期化を確認中)")
-        ]
-      else
-        m = fn i -> Enum.at(s.meters, i) end
-
-        [
-          meter_card(col(0), 78, m.(0), "温湿度計1"),
-          meter_card(col(1), 78, m.(1), "温湿度計2"),
-          meter_card(col(2), 78, m.(2), "温湿度計3"),
-          pressure_card(col(0), 260, s.pressure),
-          contact_card(col(1), 260, s.contact),
-          motion_card(col(2), 260, s.motion)
-        ]
-      end
+    body = [
+      meter_card(col(0), 78, m.(0), "温湿度計1"),
+      meter_card(col(1), 78, m.(1), "温湿度計2"),
+      meter_card(col(2), 78, m.(2), "温湿度計3"),
+      env4_card(col(3), 78, HelloKioskBrain.Env4.get()),
+      pressure_card(col(0), 260, s.pressure),
+      contact_card(col(1), 260, s.contact),
+      motion_card(col(2), 260, s.motion)
+    ]
 
     [
       header("BLEセンサ"),
@@ -2899,6 +2889,18 @@ defmodule HelloKioskBrain.Kiosk do
       Draw.text(x + 14, y + 74, :ml, :jp32, @fg, "#{fmt(d.temperature)} 度"),
       Draw.text(x + 14, y + 116, :ml, :jp24, @ok, "湿度 #{fmt(d.humidity)} %"),
       Draw.text(x + 14, y + 154, :ml, :jp12, @dim, "電池 #{fmt(d.battery)}%  RSSI #{fmt(d.rssi)}")
+    ]
+  end
+
+  defp env4_card(x, y, nil), do: empty_card(x, y, "有線 ENV")
+
+  defp env4_card(x, y, d) do
+    [
+      card_base(x, y, "有線 #{Map.get(d, :model, "ENV")}"),
+      Draw.text(x + @sw_cardw - 14, y + 22, :mr, :jp12, @dim, "USB-I2C"),
+      Draw.text(x + 14, y + 74, :ml, :jp32, @fg, "#{fmt(d.temperature)} 度"),
+      Draw.text(x + 14, y + 116, :ml, :jp24, @ok, "湿度 #{fmt(d.humidity)} %"),
+      Draw.text(x + 14, y + 154, :ml, :jp20, @accent, "#{fmt(d.pressure)} hPa")
     ]
   end
 

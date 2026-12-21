@@ -86,6 +86,7 @@ PW-SH6 の USB 端子は、次のどちらか一方の役割で使います。
 - [機能移植ロードマップ](feature-port-roadmap.md) — 移植対象、実装順、検証状況。
 - [蓋・タブレット入力の作業記録](worklog/20261221-lid-tablet-mode.md) — P13 の実装と PW-SH6 検証状況。
 - [P13 OTA 検証記録](worklog/20261221-p13-ota-validation.md) — 統合 firmware の build と slot B 起動確認。
+- [有線 ENV センサーの移植記録](worklog/20261221-env-sensors.md) — CP2112 driver、ENV II/III/IV の検出と検証範囲。
 - [設計判断（ADR）](adr/README.md) — 採用した構成と理由。
 - [`hello_kiosk` の説明](../examples/hello_kiosk/README.md) — サンプルアプリの使い方。
 - [P13 総合検証ガイド](p13-validation.md) — 蓋・表示・浅い standby の検証と復旧。
