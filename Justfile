@@ -53,14 +53,20 @@ local-env: _check-output
     NERVES_SYSTEM="{{brain_build_dir}}" NERVES_TOOLCHAIN="{{brain_build_dir}}/host" MIX_TARGET=brain mix eval 'NervesSystemBrain.Platform.prepare_local_artifact!()' >/dev/null; \
     printf 'export MIX_TARGET=brain\nsource %q %q\nexport NERVES_TOOLCHAIN=%q\nexport NERVES_SYSTEM=%q\n' "$system_dir/deps/nerves_system_br/scripts/nerves-env-helper.sh" "{{brain_build_dir}}" "{{brain_build_dir}}/host" "$system_dir/.nerves/reusable-system-artifact"
 
-# ローカル System でサンプルアプリの開発用 firmware を作る。
+# ローカル System を使い、依存の lock が変わったときだけ取得して firmware を作る。
 kiosk-firmware:
     @brain_env="$(just --justfile "{{justfile_directory()}}/Justfile" local-env)"; \
     cd "{{kiosk_dir}}"; \
     set +u; eval "$brain_env"; set -u; \
     unset MIX_BUILD_PATH; \
     export MIX_ENV=dev MIX_BUILD_ROOT="{{kiosk_dir}}/_build"; \
-    mix deps.get; \
+    deps_stamp="_build/brain_dev/.deps-lock.sha256"; \
+    deps_hash="$(sha256sum mix.lock | awk '{print $1}')"; \
+    if [[ ! -d deps/nerves || ! -f "$deps_stamp" || "$(cat "$deps_stamp")" != "$deps_hash" ]]; then \
+      mix deps.get; \
+      mkdir -p "$(dirname "$deps_stamp")"; \
+      sha256sum mix.lock | awk '{print $1}' > "$deps_stamp"; \
+    fi; \
     mix firmware
 
 # サンプル firmware を作り、microSD を選んで書き込む（例: just burn /dev/sdX）。

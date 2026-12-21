@@ -4,8 +4,6 @@ defmodule NervesSystemBrain.Platform do
   @behaviour Nerves.Artifact.BuildRunner
   @behaviour Nerves.Package.Platform
 
-  alias Nerves.Artifact
-
   @doc false
   def prepare_local_artifact! do
     package = %{
@@ -23,50 +21,44 @@ defmodule NervesSystemBrain.Platform do
   end
 
   @impl Nerves.Package.Platform
-  def bootstrap(package) do
-    Nerves.System.BR.bootstrap(package)
-  end
+  def bootstrap(_package), do: :ok
 
   @impl Nerves.Package.Platform
   def build_path_link(package) do
     if reusable_system?(reusable_build_path(package)) do
       prepared_artifact_path(package)
     else
-      Nerves.System.BR.build_path_link(package)
+      "Build the Brain System first with `just local-build`."
     end
   end
 
   @impl Nerves.Artifact.BuildRunner
-  def build(package, toolchain, opts) do
+  def build(package, _toolchain, _opts) do
     reusable_build = reusable_build_path(package)
 
     if reusable_system?(reusable_build) do
       {:ok, materialize_reusable_artifact(package, reusable_build)}
     else
-      Nerves.System.BR.build(package, toolchain, opts)
+      {:error, "Build the Brain System first with `just local-build`."}
     end
   end
 
   @impl Nerves.Artifact.BuildRunner
-  def archive(package, toolchain, opts) do
+  def archive(package, _toolchain, opts) do
     reusable_build = reusable_build_path(package)
 
     if reusable_system?(reusable_build) do
       archive_reusable_system(package, reusable_build, opts)
     else
-      Nerves.System.BR.archive(package, toolchain, opts)
+      {:error, "Build the Brain System first with `just local-build`."}
     end
   end
 
   @impl Nerves.Artifact.BuildRunner
   def clean(package) do
-    if reusable_system?(reusable_build_path(package)) do
-      _ = Nerves.Artifact.Cache.delete(package)
-      _ = File.rm_rf(prepared_artifact_path(package))
-      :ok
-    else
-      Nerves.System.BR.clean(package)
-    end
+    _ = File.rm_rf(cached_artifact_path(package))
+    _ = File.rm_rf(prepared_artifact_path(package))
+    :ok
   end
 
   defp reusable_build_path(package) do
@@ -81,6 +73,10 @@ defmodule NervesSystemBrain.Platform do
 
   defp prepared_artifact_path(package) do
     Path.join(package.path, ".nerves/reusable-system-artifact")
+  end
+
+  defp cached_artifact_path(package) do
+    Path.join(Nerves.Paths.artifact_dir(), "#{package.app}-#{package.version}")
   end
 
   defp materialize_reusable_artifact(package, reusable_build) do
@@ -122,8 +118,8 @@ defmodule NervesSystemBrain.Platform do
   end
 
   defp archive_reusable_system(package, reusable_build, opts) do
-    name = Keyword.get(opts, :name, Artifact.download_name(package) <> Artifact.ext(package))
-    artifact_name = String.replace_suffix(name, Artifact.ext(package), "")
+    name = Keyword.get(opts, :name, "#{package.app}-#{package.version}.tar.gz")
+    artifact_name = String.replace_suffix(name, ".tar.gz", "")
     archive_path = opts |> Keyword.get(:path, File.cwd!()) |> Path.expand() |> Path.join(name)
     work_dir = Path.join(package.path, ".nerves/archive")
     archive_root = Path.join(work_dir, artifact_name)
