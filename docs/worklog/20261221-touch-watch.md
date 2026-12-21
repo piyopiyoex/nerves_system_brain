@@ -27,10 +27,19 @@ write の成功を確認してから復旧要求を数え、`/data/hello_kiosk/t
 - 同 firmware の `mix upload` は `172.31.85.213` に対して fwup の `Success!` まで完了し、出力は `Upgrading rootfs slot A`。
 - upload 完了後、既存の `PowerLog` 永続化テストが2秒の `snapshot/0` timeout で CI 上のみ失敗した。`snapshot/0` の既定 timeout は保ち、sync write の完了を待つ test では `snapshot(10_000)` を使うようにした。ローカル `app-check` は再度74件成功。
 
-## 実機で未確認
+## 初回 OTA 時点で未確認だった項目
 
 - upload 直後は host に USB network interface が現れず、SSH に再接続できなかった。ユーザーが Brain を reset した後に NCM と SSH が戻った。
 - reset 後の banner は旧 firmware UUID `be8698f1-fb26-5a4b-2dfc-4f8bb17019ce`、slot B Valid、38 applications started。`Nerves.Runtime.firmware_slots()` は `%{active: "b", next: "b"}` で、`HelloKioskBrain.TouchWatch` はロードされていなかった。slot A に書いた候補 firmware が現在動作していないことは確認したが、原因 (candidate boot failure か slot 選択状態か) は未特定。
-- そのため TouchWatch を含む firmware の起動、service status、画面・物理キー・タッチ動作は未確認。fwup 書き込み成功を app 起動成功とは扱わない。
+- 初回 OTA 後は TouchWatch を含む firmware の起動、service status、画面・物理キー・タッチ動作が未確認だった。fwup 書き込み成功を app 起動成功とは扱わない。後続 OTA での起動確認は次節に記録する。
 - 固着状態を意図的に作る試験は行っていない。復旧 write が物理タッチを復帰させることと、実機での偽陽性率も未確認。
 - driver source の競合経路を確認したが、PW-SH6 上で ADC read とタッチ IRQ の競合・停止を再現してはいない。
+
+## 追記: follow-up OTA での起動確認
+
+2026-12-21 に backlight restore を含む後続 firmware を OTA し、同 firmware 内の TouchWatch 起動も確認した。
+
+- firmware UUID `bf1cc652-6abc-50b3-739e-3dab3ad7859b`、slot A Valid、`firmware_slots()` は `%{active: "a", next: "a"}`。
+- `TouchWatch.status()` は `enabled: true`、`mode: :normal`、`checks: 21`、`kicks: 0`、`last_error: nil`。
+- したがって前節に記録した「新 firmware の起動未確認」はこの後続 OTA によって解消した。
+- 固着注入、復旧要求の実機発行、物理タッチ復帰と偽陽性率は未確認のまま。

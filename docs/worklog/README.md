@@ -24,3 +24,4 @@
 | [2026-12-19](20261219-p13-validation-plan.md) | P13 設計・検証手順の集約 |
 | [2026-12-21](20261221-p13-ota-validation.md) | P13 統合 firmware build と OTA 検証 |
 | [2026-12-21](20261221-touch-watch.md) | LRADC タッチ停止監視の移植と OTA 試行 |
+| [2026-12-21](20261221-backlight-off-restore.md) | PWM0 バックライトの消灯と復帰 |
