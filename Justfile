@@ -59,7 +59,7 @@ kiosk-firmware: app-clean
     cd "{{kiosk_dir}}"; \
     set +u; eval "$brain_env"; set -u; \
     unset MIX_BUILD_PATH; \
-    export MIX_ENV=dev MIX_BUILD_ROOT="{{kiosk_dir}}/_build" BRAIN_KIOSK_PWM=1; \
+    export MIX_ENV=dev MIX_BUILD_ROOT="{{kiosk_dir}}/_build" BRAIN_KIOSK_PWM=1 BRAIN_DEMO_VIDEO="${BRAIN_DEMO_VIDEO:-0}"; \
     deps_stamp="_build/brain_dev/.deps-lock.sha256"; \
     deps_hash="$(sha256sum mix.lock | awk '{print $1}')"; \
     if [[ ! -d deps/nerves || ! -f "$deps_stamp" || "$(cat "$deps_stamp")" != "$deps_hash" ]]; then \
@@ -117,7 +117,7 @@ app-format: app-clean
 # host 用の format とテストを実行する。
 app-check: app-clean
     @cd examples/hello_kiosk; \
-      unset NERVES_SYSTEM NERVES_TOOLCHAIN CROSSCOMPILE CC CXX NERVES_SDK_SYSROOT CFLAGS CPPFLAGS LDFLAGS; \
+      unset NERVES_SYSTEM NERVES_TOOLCHAIN CROSSCOMPILE CC CXX NERVES_SDK_SYSROOT CFLAGS CPPFLAGS LDFLAGS BRAIN_DEMO_VIDEO; \
       export MIX_TARGET=host; \
       mix deps.get; \
       mix format --check-formatted; \
@@ -125,7 +125,7 @@ app-check: app-clean
 
 # 共有 source tree に生成された native helper だけを削除する。
 app-clean:
-    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/ldmod examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches examples/hello_kiosk/priv/bin/env4read examples/hello_kiosk/priv/kmod/cdc-acm.ko examples/hello_kiosk/priv/kmod/hid-cp2112.ko
+    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/ldmod examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches examples/hello_kiosk/priv/bin/env4read examples/hello_kiosk/priv/bin/pswatch examples/hello_kiosk/priv/bin/pxplay examples/hello_kiosk/priv/bin/vplay examples/hello_kiosk/priv/bin/ffmpeg examples/hello_kiosk/priv/kmod/cdc-acm.ko examples/hello_kiosk/priv/kmod/hid-cp2112.ko
 
 # 実験用 kernel、HOST/NCM DTB、同じ kernel 用 CDC-ACM module を作る。
 boot-build output:

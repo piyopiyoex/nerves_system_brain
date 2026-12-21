@@ -8,7 +8,9 @@ Copyright holders include kurokouji, Masatoshi Nishiguchi, and
 nerves_system_brain contributors.
 
 The kiosk feature port includes code from kurokouji's hello_kiosk_brain
-at revision 4a28d18, licensed under Apache-2.0. The experimental Linux
+at revision 4a28d18, licensed under Apache-2.0. The optional video player is
+ported from `origin/feature/lid-tablet-mode` at revision 9ebaac7, also
+licensed under Apache-2.0. The experimental Linux
 patches in boot/patches/ are licensed under GPL-2.0-only and include work
 by kurokouji and the Linux and brainux-audio contributors named in the
 patches. The kiosk demo data and audio have separate attribution in
@@ -22,6 +24,20 @@ copyright notices include Freescale Semiconductor, Inc.
 The kiosk example includes icon data extracted from the LovyanGFX
 MovingIcons example. LovyanGFX is credited to lovyan03 and contributors,
 and the extracted icon data is tracked under BSD-2-Clause.
+
+The optional MJPEG player links `TJpgDec R0.01c` (2019) from the pinned
+LovyanGFX dependency. TJpgDec is copyright ChaN. Its source notice says that
+the software is provided without warranty, may be used, modified, and
+redistributed without restriction, and requires source redistributions to
+retain its copyright notice. LovyanGFX's 2020 modifications are by lovyan03.
+
+The optional MP4 player invokes a separate FFmpeg 6.1.3 executable, built
+statically for ARMv5 from the unmodified release archive at
+https://ffmpeg.org/releases/ffmpeg-6.1.3.tar.xz. The pinned SHA-256 is
+`bc5f1e4a4d283a6492354684ee1124129c52293bcfc6a9169193539fbece3487`.
+The configure options disable GPL and nonfree components and enable only the
+MPEG-4 Part 2 and MP3 playback path. FFmpeg is licensed under LGPL-2.1-or-later;
+the build script and exact options are in `examples/hello_kiosk/scripts/build_ffmpeg.sh`.
 
 The root filesystem includes Atheros AR9271 and Realtek RTL8761BU firmware
 from linux-firmware. Their redistribution terms are provided in
