@@ -14,9 +14,11 @@
 
 - `mise exec -- just app-format` が成功。
 - `mise exec -- just app-check` が成功: 89 件 (doctest 1 件、test 88 件)。追加 test で3つの時間範囲切替と選択イベントの短い点線描画を確認。
+- OTA firmware UUID `bf1ac795-c9ab-54fa-d5a9-4c19ebf89798` を PW-SH6 の inactive slot B に適用。起動後に slot B / valid、Kiosk と SelfUpdate の起動を確認した。
+- 実機 IEx から BatteryScreen の touch handler を呼び、24/12/6時間の range `86400` / `43200` / `21600` を確認。描画 command に選択イベントの短い縦線29本と PowerLog の event snapshot 6件があることを確認した。
 
 ## 未確認
 
-- PW-SH6 OTA 後のタッチ位置、文字の収まり、点線の視認性。
+- PW-SH6 画面での物理タッチ、文字の収まり、点線の視認性。
 - battery history の時刻同期前後、5V イベント、再起動後の履歴。
-- GitHub Actions CI と clean firmware build。
+- この P12 branch の GitHub Actions CI。

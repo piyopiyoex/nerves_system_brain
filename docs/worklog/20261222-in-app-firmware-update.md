@@ -39,4 +39,4 @@
 
 - production Ed25519 秘密鍵はホストに見つからなかったため、移植元の既定公開鍵に対応する本番配信物は作成・検証していない。実機試験では使い捨て test key を IEx のメモリー上で一時使用した。
 - 誤機種・不正署名・unsafe path は host tests で拒否を確認。実機ではサイズ超過を拒否した。通信断・容量不足・起動失敗 fallback の故障注入と物理 UI 操作は未確認。
-- clean Buildroot の System CI と PR CI はこれから実施する。
+- clean Buildroot からの System build、firmware build と MBR check を含む CI は全件成功。PR #76 は squash merge され、main commit `e6998904419fa337d0b6490aaa9cd9668421ef0c` となった。

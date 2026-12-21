@@ -116,12 +116,12 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 |---|---|---|
 | P10 起動信頼性・boot bundle | F01/F02/F05 | 上記の P10 checklist と worklog を参照。300 回は安定候補の目標であり、移植先の実績ではない。 |
 | P11 read-only・電源断耐性 | F02/F03/F04 | 実装と host/build/実機 A/B 確認済み。p4 mount failure 時に自動 format せず保存不可を表示することと、物理電源断後の checksum・p4 保持を確認する。動作中リセットの結果は別に記録する。 |
-| P12 電池観測・接続回復 | F04/F06/F08/F14 | 残量推定・履歴画面は実装と host test 済み。battery history の 12時間レンジと選択イベントの点線を追加し host test が成功。OTA / 画面確認待ち。予備 SD で時刻同期前後、5V イベント、再起動後の履歴を確認する。回線4モード、誤 PSK、ドングルなし、5V 抜き差し、USB 再列挙と RTL8822BU の復旧は引き続き検証待ち。 [worklog](worklog/20261222-p12-battery-history.md) |
+| P12 電池観測・接続回復 | F04/F06/F08/F14 | 残量推定・履歴画面と battery history の24/12/6時間レンジ・選択イベント点線を実装。host test と OTA 起動を確認し、IEx で時間範囲の選択値と点線描画 command を確認した。物理タッチと表示の目視、予備 SD の時刻同期前後・5V event・再起動後履歴は未確認。回線4モード、誤 PSK、ドングルなし、5V 抜き差し、USB 再列挙と RTL8822BU の復旧も引き続き検証待ち。 [worklog](worklog/20261222-p12-battery-history.md) |
 | P13 蓋・タッチ・表示・浅い待機 | F05/F07/F11/F19 | 蓋・タブレット状態取得とキー抑止は PR #67 で実装・実機確認済み。TouchWatch は host test / CI / firmware build を確認し、後続 OTA で slot A 起動・validation と `mode: :normal`, `kicks: 0` を確認した。固着注入と物理復旧は未確認。PWM0 の完全消灯・復帰順序は PR #72 で main に統合し、OTA で slot A 起動と sysfs / GPIO register の遷移を確認済み。画面が目視で完全消灯することは未確認。PSWITCH 短押し standby 切替・2 秒長押し確認画面を実装し host test / Brain firmware build / OTA を確認済み。slot B / Valid、PowerButton 起動、Kiosk の状態遷移を IEx 通知模擬で確認した。物理ボタン操作と fallback は未確認。次は PSWITCH の物理操作、既存キーマップ・音声・BT/BLE、5V 有無別復帰を確認する。 [TouchWatch](worklog/20261221-touch-watch.md)、[Backlight](worklog/20261221-backlight-off-restore.md)、[PSWITCH](worklog/20261221-p13-power-button.md) |
 | P14 USB 周辺機器・センサー | F12/F13 | QR reader は独立 PR で実装、CI、OTA 起動を確認済み。scanner がないため実読み取りは未確認。ENV II/III/IV は parser、kernel module、firmware と no-adapter OTA 起動を確認済み。ENV hardware がないため、実読み値、機種判別と hot-swap は実機確認待ちとする。 [QR worklog](worklog/20261221-p14-qr-reader.md)、[ENV worklog](worklog/20261221-env-sensors.md) |
 | P15 充電制御 | F08/F09 | 電池仕様、温度、実電流、回路を確認し、根拠が揃った操作を実験構成に載せる。5V 再接続時の復帰、異常時の停止、実測値と推定値の表示を確認する。通常 firmware の有効化は別 ADR とする。 |
 | P16 STR と電池耐久 | F02/F04/F10/F11 | P13 の後、kernel/DTB/modules の整合を確認する。手動・アラーム起床、RTC の順序、給電別動作、画面・入力・USB・音声・回線復帰を通してから反復試験を行い、電流と失敗率を記録する。 |
-| P17 Nerves 方式の遠隔更新 | F16 | 署名済み manifest と HTTPS 配信を選択。設定画面、Ed25519 / 機種 / metadata / SHA-256 検証、A/B inactive slot 適用、手動 rollback、配布スクリプトを実装。PW-SH6 で bounded streaming、サイズ超過の拒否、署名済み seq 2 の適用・再起動・確定を確認済み。CI と PR はこれから。production signing key による配信、通信断・容量不足・起動失敗の注入は未確認。 [worklog](worklog/20261222-in-app-firmware-update.md) |
+| P17 Nerves 方式の遠隔更新 | F16 | 署名済み manifest と HTTPS 配信を選択。設定画面、Ed25519 / 機種 / metadata / SHA-256 検証、A/B inactive slot 適用、手動 rollback、配布スクリプトを実装。PW-SH6 で bounded streaming、サイズ超過の拒否、署名済み seq 2 の適用・再起動・確定を確認し、CI 全件成功後 PR #76 を main に統合済み。production signing key による配信、通信断・容量不足・起動失敗の注入は未確認。 [worklog](worklog/20261222-in-app-firmware-update.md) |
 | P18 デモ拡充 | F15 | 動画 PR #74 と MIDI PR #75 は main に統合済み。PW-SH6 OTA で MP4/MJPEG/WAV、停止、standby 復帰、MIDI の Kiosk 状態遷移・再生 Port・停止・履歴を確認済み。MIDI の入力は IEx 模擬で、聴感・物理操作は未確認。 |
 | P19 対応機種拡大 | F17/F18/F20 | PW-SH6 の機能を基準に PW-SH5・PW-SH7 の boot、キー、蓋、音声・USB、復旧を機種別に確認する。PW-SH1 は起動・DTB・音声を先に調査し、個別 bundle で検証する。 |
 
@@ -137,7 +137,7 @@ P9 の調査記録は [2026-12-17 baseline worklog](worklog/20261217-experimenta
 
 ### 次の実装順
 
-1. 蓋・タブレット検出とキー抑止は PR #67 で完了。TouchWatch は後続 firmware の slot A 起動と service status を確認したが固着時の復旧は未確認。PWM0 GPIO3_4 の完全消灯・復帰は PR #72 で main に統合済み。PSWITCH は firmware build / OTA と IEx 通知模擬まで確認済み。物理短押し・長押しと fallback を確認する。電池画面の点線と P11 の保存不可表示は別のアプリ変更とする。
+1. 蓋・タブレット検出とキー抑止は PR #67 で完了。TouchWatch は後続 firmware の slot A 起動と service status を確認したが固着時の復旧は未確認。PWM0 GPIO3_4 の完全消灯・復帰は PR #72 で main に統合済み。PSWITCH は firmware build / OTA と IEx 通知模擬まで確認済み。物理短押し・長押しと fallback を確認する。P11 の保存不可表示は別のアプリ変更とする。
 2. P13 のタッチ・音声・表示と P14 の USB 周辺機器を候補 kernel で進める。P12 の電池表示と VintageNet の変更は実装を独立させ、RTL8822BU の復旧は対象アダプタの識別と patch の確認後に実機試験する。
 3. P17 は署名付き HTTPS 配信と既存 A/B slot を使う。P18 の動画 PR #74 と MIDI PR #75 は main に統合済み。P11 の物理電源断と P15 の充電試験は計測・復旧の準備が揃った時点で着手する。
 4. P16 の STR と途中再開は浅い待機と通常再生の検証後に進める。P19 の機種別検証は PW-SH6 の候補 bundle が再生成でき、復旧手順を確認できた段階で始める。
