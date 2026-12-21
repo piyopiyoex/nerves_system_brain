@@ -34,5 +34,6 @@ GPIO3_4 は消灯時だけ操作し、設定が有効で sysfs が利用可能�
 - `HelloKioskBrain.TouchWatch.status()` は `enabled: true`、`mode: :normal`、`checks: 21`、`kicks: 0`、`last_error: nil`。これは正常状態の監視であり、固着状態を意図的に作った試験ではない。
 - `Backlight.configured?()` と `available?()` は true、`max()` は 5。IEx で off / on / dim を実行し、各 API は `:ok` を返した。
 - `off` 後は sysfs brightness 0、GPIO3_4 MUX 3 (GPIO)、DOUT 0、DOE 1。`on` 後は brightness 5 と MUX 2 (PWM0)、`dim` 後は brightness 1 と MUX 2 を確認した。最後に standby を維持するため `off` を再実行し、brightness 0 / MUX 3 / DOUT 0 / DOE 1 に戻した。`Kiosk.display_status()` は desired / applied とも `:standby`、回復エラー nil。
+- 検証後は IEx から Kiosk に activity 通知を送り、desired / applied を `:active`、brightness を 5 に戻した。回復エラーは nil。実機を standby のまま残していない。
 
 IEx で sysfs と GPIO register の状態遷移を確認した。画面を目視した完全消灯確認は別途必要であり、移植元の目視結果を移植先の実績として扱わない。TouchWatch の固着復旧も未確認。
