@@ -39,6 +39,12 @@ defmodule HelloKioskBrain.MemoDemo do
   def frame(%{pending: []} = s, _now), do: {[], s, 30}
   def frame(s, _now), do: {Enum.reverse(s.pending), %{s | pending: []}, 30}
 
+  @doc "中断されたストロークを保存せず破棄し、確定済みの内容を再描画する。"
+  def cancel_pen(s) do
+    s = %{s | cur: nil, pending: []}
+    %{s | pending: [full(s)]}
+  end
+
   # --- ペン(手書き) ---
 
   def pen(s, :down, x, y) when y < @canvas_h,

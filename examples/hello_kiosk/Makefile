@@ -1,6 +1,8 @@
 # KIOSK-specific native helpers.
 # LovyanGFX/NIF is owned by the lovyangfx_elixir dependency.
 
+.DEFAULT_GOAL := all
+
 PRIV_DIR         = $(MIX_APP_PATH)/priv
 DEVMEM_SRC       = src/devmem.c
 DEVMEM_BIN       = $(PRIV_DIR)/bin/devmem
