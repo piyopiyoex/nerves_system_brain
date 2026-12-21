@@ -125,18 +125,19 @@ app-check: app-clean
 
 # 共有 source tree に生成された native helper だけを削除する。
 app-clean:
-    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches
+    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/ldmod examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches examples/hello_kiosk/priv/kmod/cdc-acm.ko
 
-# 実験用 kernel と HOST/NCM 両 DTB を新しい出力先へ作る。
+# 実験用 kernel、HOST/NCM DTB、同じ kernel 用 CDC-ACM module を作る。
 boot-build output:
     @CROSS_COMPILE="{{brain_build_dir}}/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" tools/build_boot_assets.sh "{{output}}"
 
-# P13 実験用 firmware を作る。
+# 実験用 Kiosk firmware を作る。
 firmware: kiosk-firmware
 
 # A/B OTA では共有 boot assets を更新できないため、別の boot bundle 指定を拒否する。
 upload-preflight:
     @if [[ -n "${BRAIN_BOOT_DIR:-}" ]]; then echo "Use a separately provisioned SD card for custom boot assets" >&2; exit 1; fi
+    @if [[ -n "${BRAIN_KMOD_DIR:-}" && ! -s "${BRAIN_KMOD_DIR}/cdc-acm.ko" ]]; then echo "BRAIN_KMOD_DIR must contain a non-empty cdc-acm.ko" >&2; exit 1; fi
 
 # ローカル System と PWM 対応 firmware を使って実機へ upload する。
 [positional-arguments]

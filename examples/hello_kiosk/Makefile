@@ -6,6 +6,8 @@
 PRIV_DIR         = $(MIX_APP_PATH)/priv
 DEVMEM_SRC       = src/devmem.c
 DEVMEM_BIN       = $(PRIV_DIR)/bin/devmem
+LDMOD_SRC        = src/ldmod.c
+LDMOD_BIN        = $(PRIV_DIR)/bin/ldmod
 INPUT_SWITCHES_SRC = src/input_switches.c
 INPUT_SWITCHES_BIN = $(PRIV_DIR)/bin/input_switches
 CAMERA_VIEWER_SRC = src/camera_viewer.c
@@ -30,9 +32,15 @@ CAMERA_VIEWER_LDFLAGS  += -L$(NERVES_SDK_SYSROOT)/usr/lib \
 TARGET_BINS += $(CAMERA_VIEWER_BIN)
 endif
 
+ifneq ($(strip $(BRAIN_KMOD_DIR)),)
+CDC_ACM_MODULE = $(BRAIN_KMOD_DIR)/cdc-acm.ko
+CDC_ACM_PRIV_MODULE = $(PRIV_DIR)/kmod/cdc-acm.ko
+TARGET_MODULES += $(CDC_ACM_PRIV_MODULE)
+endif
+
 .PHONY: all clean FORCE
 
-all: $(DEVMEM_BIN) $(INPUT_SWITCHES_BIN) $(TARGET_BINS)
+all: $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(TARGET_BINS) $(TARGET_MODULES)
 
 $(INPUT_SWITCHES_BIN): $(INPUT_SWITCHES_SRC) FORCE
 	@mkdir -p $(dir $@)
@@ -42,13 +50,24 @@ $(DEVMEM_BIN): $(DEVMEM_SRC)
 	@mkdir -p $(dir $(DEVMEM_BIN))
 	$(CC) -Os -static $(DEVMEM_SRC) -o $(DEVMEM_BIN)
 
+$(LDMOD_BIN): $(LDMOD_SRC)
+	@mkdir -p $(dir $(LDMOD_BIN))
+	$(CC) -Os -static $(LDMOD_SRC) -o $(LDMOD_BIN)
+
 $(CAMERA_VIEWER_BIN): $(CAMERA_VIEWER_SRC)
 	@mkdir -p $(dir $(CAMERA_VIEWER_BIN))
 	$(CC) $(CPPFLAGS) $(CAMERA_VIEWER_CPPFLAGS) $(CFLAGS) -Os -Wall -Wextra \
 		$(CAMERA_VIEWER_SRC) -o $(CAMERA_VIEWER_BIN) \
 		$(LDFLAGS) $(CAMERA_VIEWER_LDFLAGS) -ljpeg
 
+ifneq ($(strip $(BRAIN_KMOD_DIR)),)
+$(CDC_ACM_PRIV_MODULE): $(CDC_ACM_MODULE) FORCE
+	@test -s "$<" || { echo "Missing CDC-ACM module: $<" >&2; exit 1; }
+	@mkdir -p $(dir $@)
+	cp "$<" "$@"
+endif
+
 clean:
-	$(RM) $(DEVMEM_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN)
+	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(CDC_ACM_PRIV_MODULE)
 
 FORCE:

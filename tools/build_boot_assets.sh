@@ -84,7 +84,7 @@ kernel_make=(make -C "$src" ARCH=arm CROSS_COMPILE="$CROSS_COMPILE")
 "$src/scripts/config" --file "$src/.config" --enable SND_SOC_MXS_BU26154 \
     --enable KEYBOARD_GPIO --enable BT --enable BT_BREDR --enable BT_LE \
     --enable BT_HCIBTUSB --enable BT_HCIBTUSB_RTL \
-    --set-str LOCALVERSION -pwsh6-port --disable LOCALVERSION_AUTO
+    --module USB_ACM --set-str LOCALVERSION -pwsh6-port --disable LOCALVERSION_AUTO
 "${kernel_make[@]}" olddefconfig
 for option in SND_SOC_MXS_BU26154 KEYBOARD_GPIO BT BT_BREDR BT_LE BT_HCIBTUSB BT_HCIBTUSB_RTL BT_RTL; do
     if ! grep -qx "CONFIG_${option}=y" "$src/.config"; then
@@ -92,7 +92,16 @@ for option in SND_SOC_MXS_BU26154 KEYBOARD_GPIO BT BT_BREDR BT_LE BT_HCIBTUSB BT
         exit 1
     fi
 done
-"${kernel_make[@]}" -j "${BRAIN_KERNEL_JOBS:-$(nproc)}" zImage imx28-pwsh6.dtb
+if ! grep -qx 'CONFIG_USB_ACM=m' "$src/.config"; then
+    printf 'error: CONFIG_USB_ACM must be built as a module\n' >&2
+    exit 1
+fi
+"${kernel_make[@]}" -j "${BRAIN_KERNEL_JOBS:-$(nproc)}" zImage imx28-pwsh6.dtb modules
+cdc_acm_module=$src/drivers/usb/class/cdc-acm.ko
+if [[ ! -s "$cdc_acm_module" ]]; then
+    printf 'error: cdc-acm.ko was not built\n' >&2
+    exit 1
+fi
 
 "$REPO_ROOT/tools/fetch_boot_assets.sh" "$work/release"
 bundle=$work/bundle
@@ -101,6 +110,8 @@ install -m 0644 "$work/release/edsh6exe.bin" "$src/arch/arm/boot/zImage" \
     "$src/arch/arm/boot/dts/imx28-pwsh6.dtb" "$bundle/"
 host_dtb=$bundle/imx28-pwsh6.dtb
 ncm_dtb=$bundle/imx28-pwsh6-peripheral.dtb
+mkdir -p "$bundle/kmod"
+install -m 0644 "$cdc_acm_module" "$bundle/kmod/cdc-acm.ko"
 if [[ $(fdtget "$host_dtb" "$USB0" dr_mode) != host ]]; then
     printf 'error: unexpected USB0 mode in the compiled PW-SH6 DTB\n' >&2
     exit 1
@@ -139,8 +150,11 @@ for dtb in "$host_dtb" "$ncm_dtb"; do
     done
 done
 [[ $(fdtget "$ncm_dtb" "$USB0" dr_mode) == peripheral ]]
-install -m 0644 "$bundle"/* "$stage/"
-(cd "$stage" && sha256sum edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb > SHA256SUMS)
+install -m 0644 "$bundle/edsh6exe.bin" "$bundle/zImage" "$bundle/imx28-pwsh6.dtb" \
+    "$bundle/imx28-pwsh6-peripheral.dtb" "$stage/"
+mkdir -p "$stage/kmod"
+install -m 0644 "$bundle/kmod/cdc-acm.ko" "$stage/kmod/cdc-acm.ko"
+(cd "$stage" && sha256sum edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb kmod/cdc-acm.ko > SHA256SUMS)
 # Publish the complete bundle, not a partially copied directory.
 mv -T --no-clobber -- "$stage" "$OUTPUT_DIR"
 if [[ -d "$stage" ]]; then

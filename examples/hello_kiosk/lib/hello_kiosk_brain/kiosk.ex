@@ -141,6 +141,8 @@ defmodule HelloKioskBrain.Kiosk do
   def init(_opts) do
     unbind_fbcon()
 
+    HelloKioskBrain.QrReader.subscribe(self())
+
     case Native.init_display() do
       :ok -> :ok
       other -> Logger.error("Kiosk: init_display => #{inspect(other)}")
@@ -171,6 +173,8 @@ defmodule HelloKioskBrain.Kiosk do
       ticks: 0,
       last_touch: nil,
       last_key: nil,
+      qr_connected: false,
+      qr_history: [],
       devmem: devmem,
       # 音声デモ画面: A-Z 読み上げ ON/OFF と直近の発声内容(表示用)
       voice_az: false,
@@ -299,6 +303,19 @@ defmodule HelloKioskBrain.Kiosk do
     }
 
     if st.screen == :spare2, do: paint(st)
+    {:noreply, st}
+  end
+
+  def handle_info({:qr_status, connected}, st) when is_boolean(connected) do
+    st = %{st | qr_connected: connected}
+    if st.screen == :touch, do: paint(st)
+    {:noreply, st}
+  end
+
+  def handle_info({:qr, text}, st) when is_binary(text) do
+    Audio.touch()
+    st = %{st | qr_history: Enum.take([text | st.qr_history], 4)}
+    if st.screen == :touch, do: paint(st)
     {:noreply, st}
   end
 
@@ -2947,19 +2964,24 @@ defmodule HelloKioskBrain.Kiosk do
         c -> "最終キー コード #{c}"
       end
 
+    qr_status = if st.qr_connected, do: "接続", else: "未接続"
+
+    qr_history =
+      st.qr_history
+      |> Enum.with_index()
+      |> Enum.map(fn {text, index} ->
+        Draw.text(40, 278 + index * 28, :ml, :jp16, @fg, String.slice(text, 0, 52))
+      end)
+
     [
       header("タッチ/キー"),
       Draw.text(40, 70, :ml, :jp20, @dim, "どこでもタップ(タッチ音)/ キーを押す(キー音)"),
       Draw.text(40, 118, :ml, :jp24, @accent, t),
       Draw.text(40, 168, :ml, :jp24, @fg, k),
-      Draw.text(
-        40,
-        222,
-        :ml,
-        :jp16,
-        @dim,
-        "上段キー: ホーム1 / タッチ・キー15 / デモ104 / BLE109 / 音声110 / 設定111(左から下部バーと同順)"
-      ),
+      Draw.text(40, 222, :ml, :jp16, @dim, "USB QR reader: #{qr_status}"),
+      Draw.text(40, 250, :ml, :jp16, @dim, "読み取り履歴:"),
+      qr_history,
+      Draw.text(40, 398, :ml, :jp16, @dim, "上段キー: ホーム1 / タッチ15 / デモ104 / BLE109 / 音声110 / 設定111"),
       case st.last_touch do
         {x, y} -> Draw.fcircle(x, y, 6, @accent)
         nil -> []
