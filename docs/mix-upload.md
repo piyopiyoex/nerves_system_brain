@@ -166,6 +166,35 @@ application 側で automatic validation を使うには `Nerves.Runtime.StartupG
 `examples/hello_kiosk` はその設定例を含む。network reachability など application 固有の health 条件が必要なら、
 StartupGuard を置き換え、成功時だけ `Nerves.Runtime.validate_firmware/0` を呼ぶ。
 
+## Kiosk 画面からの firmware 更新
+
+設定画面の「ファームウェア」から、署名済み manifest を確認し、標準 Nerves `.fw` を取得して更新できる。
+自動で更新はせず、「更新を確認」「ダウンロード」「更新して再起動」を操作したときだけ処理する。
+
+ホストで作った `.fw` をローカルの配信ディレクトリ向けにまとめる。
+
+```sh
+cd examples/hello_kiosk
+python3 scripts/publish_firmware_update.py \
+  _build/brain_dev/nerves/images/hello_kiosk_brain.fw \
+  /tmp/brain-fw/stable \
+  --notes "変更内容" \
+  --private-key ~/.config/hello_kiosk_brain/fw_signing_ed25519.pem
+```
+
+既定の公開鍵は移植元の更新用 Ed25519 鍵で、秘密鍵はホストにのみ置く。配信先では `f/<SHA-256>.fw` を先に配置し、
+`manifest.json.sig`、最後に `manifest.json` を置き換える。manifest は署名、PW-SH6 の機種名、`brain-arm`、firmware UUID、
+サイズ、SHA-256 を記録する。端末はそれらと `.fw` 内 metadata の一致を確認してから fwup の `upgrade` task を実行する。
+
+既定の URL は `https://jmenu.net/fw/nerves/stable/`。別の URL は device の `/root/fw_url` に HTTPS URL として書く。
+HTTPS は System が提供する `/etc/ssl/certs/ca-certificates.crt` で検証する。独自 CA の配信サーバーでは管理者が
+`/root/fw_ca.pem` に CA certificate を置ける。時計が未同期の間は証明書検証を行わず、更新確認を開始しない。
+
+ダウンロード・適用時は 5V 給電中、または推定残量 30% 以上を要求する。ダウンロード中の通信断や検証失敗では `.part`
+を削除し、既存 slot selector を変えない。fwup は既存 A/B task の partition / running-root guard を通して inactive slot
+へ書く。再起動後の slot validation と fallback は `Nerves.Runtime.StartupGuard` と U-Boot one-shot state が担当する。
+進捗、失敗理由、confirmed sequence は `/root/fw_update.log` と `/root/fw_update_state.json` に記録する。
+
 ## manual recovery
 
 automatic fallback でも起動できない場合は電源を切り、microSD を Linux PC に接続する。FAT p1 には boot state を

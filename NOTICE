@@ -53,6 +53,10 @@ LICENSES/LicenseRef-Atheros-Firmware.txt,
 LICENSES/LicenseRef-Atheros-Open-HTC-Firmware.txt, and
 LICENSES/LicenseRef-Realtek-WiFi-Firmware.txt.
 
+The optional firmware update client verifies the signed release manifest and
+firmware SHA-256 before invoking the existing fwup A/B upgrade task. The
+release signing key stays on the publishing host and is not included here.
+
 Buildroot external-tree glue follows Buildroot's GPL-2.0-or-later terms.
 The Nerves system build foundation comes from the Nerves Project.
 

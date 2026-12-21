@@ -160,7 +160,11 @@ SPDX-FileCopyrightText = "2015 Olaf Frohn"
 SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
-path = ["examples/hello_kiosk/scripts/gen_*.py", "examples/hello_kiosk/NOTICE.original-demos"]
+path = [
+  "examples/hello_kiosk/scripts/gen_*.py",
+  "examples/hello_kiosk/scripts/publish_firmware_update.py",
+  "examples/hello_kiosk/NOTICE.original-demos"
+]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
 SPDX-License-Identifier = "Apache-2.0"
