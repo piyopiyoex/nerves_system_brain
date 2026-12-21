@@ -22,6 +22,16 @@ defmodule HelloKioskBrain.StandbyTest do
     refute Standby.keyboard_blocked?(s)
   end
 
+  test "short power press toggles standby unless the lid is closed" do
+    active = Standby.new(0)
+    standby = Standby.event(active, :power_button, 10)
+    assert standby.mode == :standby
+    assert Standby.event(standby, :power_button, 20).mode == :active
+
+    closed = Standby.event(standby, {:lid, :closed}, 30)
+    assert Standby.event(closed, :power_button, 40) == closed
+  end
+
   test "unknown tablet state permits keyboard fallback until a sensor confirms tablet mode" do
     s = Standby.new(0)
     assert s.tablet == :unknown

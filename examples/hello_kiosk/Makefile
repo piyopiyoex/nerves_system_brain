@@ -14,6 +14,8 @@ CAMERA_VIEWER_SRC = src/camera_viewer.c
 CAMERA_VIEWER_BIN = $(PRIV_DIR)/bin/camera_viewer
 ENV4READ_SRC = src/env4read.c
 ENV4READ_BIN = $(PRIV_DIR)/bin/env4read
+PSWATCH_SRC = src/pswatch.c
+PSWATCH_BIN = $(PRIV_DIR)/bin/pswatch
 
 # GNU make defines CC=cc / CXX=g++ by default, so select the target compilers
 # explicitly when the legacy release path supplies CROSSCOMPILE. Command-line CC/CXX
@@ -45,7 +47,7 @@ endif
 
 .PHONY: all clean FORCE
 
-all: $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(TARGET_BINS) $(TARGET_MODULES)
+all: $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(PSWATCH_BIN) $(TARGET_BINS) $(TARGET_MODULES)
 
 $(INPUT_SWITCHES_BIN): $(INPUT_SWITCHES_SRC) FORCE
 	@mkdir -p $(dir $@)
@@ -69,6 +71,10 @@ $(ENV4READ_BIN): $(ENV4READ_SRC)
 	@mkdir -p $(dir $@)
 	$(CC) -Os -static -Wall -Wextra $< -o $@
 
+$(PSWATCH_BIN): $(PSWATCH_SRC)
+	@mkdir -p $(dir $@)
+	$(CC) -Os -static -Wall -Wextra $< -o $@
+
 ifneq ($(strip $(BRAIN_KMOD_DIR)),)
 $(CDC_ACM_PRIV_MODULE): $(CDC_ACM_MODULE) FORCE
 	@test -s "$<" || { echo "Missing CDC-ACM module: $<" >&2; exit 1; }
@@ -82,6 +88,6 @@ $(HID_CP2112_PRIV_MODULE): $(HID_CP2112_MODULE) FORCE
 endif
 
 clean:
-	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(ENV4READ_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE)
+	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(ENV4READ_BIN) $(PSWATCH_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE)
 
 FORCE:
