@@ -26,6 +26,7 @@ defmodule HelloKioskBrain.Mixer do
     "bl" => :bl,
     "clock" => :clock,
     "papa_off" => :papa_off,
+    "net_mode" => :net_mode,
     "chg" => :chg,
     "chg_code" => :chg_code
   }

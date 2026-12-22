@@ -21,6 +21,7 @@
 - HOST と NCM は同じ DTS を起点にする。shared p1 の boot assets は A/B rootfs rollback の対象外なので、変更時は予備 SD と復旧 copy を使う。
 - 実験的な kernel、充電、RTC、待機機能は明示 opt-in とする。未確認の機能を通常 firmware で有効にしない。
 - 既存の入力、表示、音声、network、storage と A/B 更新の回帰を確認してから、機能固有の受入条件を追う。
+- 回線選択は VintageNet で `eth0` / `wlan0` を設定する。開発接続用 `usb0` は全モードで維持し、interface を直接 kill したり USB port の給電を操作したりしない。
 - 素材、native helper、kernel patch は出典、生成手順、license と配布条件を記録する。
 
 詳細な移植元比較は [baseline worklog](worklog/20261217-experimental-feature-baseline.md)、機能別の実装と確認範囲は [worklog 索引](worklog/README.md) を参照。

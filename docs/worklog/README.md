@@ -9,6 +9,7 @@
 - [P10 起動信頼性と boot bundle](20261217-boot-reliability.md)
 - [P11 read-only rootfs と p4 電源断試験](20261217-storage-powercut.md)
 - [電池推定曲線](20261218-battery-estimate-curves.md)、[電池履歴](20261218-battery-history.md)、[12時間表示と選択イベント](20261222-p12-battery-history.md)
+- [P12 VintageNet 接続モード](20261222-p12-network-mode.md)
 - [蓋・タブレット移植](20261219-p13-lid-tablet-port.md)、[蓋・タブレット mode の後続確認](20261221-lid-tablet-mode.md)、[バックライト・浅い standby の実機確認](20261219-p13-hardware-validation.md)、[P13 統合 OTA](20261221-p13-ota-validation.md)
 - P13 の細かな調査: [統合](20261219-p13-consolidation.md)、[最終レビュー](20261219-p13-final-review.md)、[検証計画](20261219-p13-validation-plan.md)、[入力発見](20261218-p13-input-discovery.md)、[入力復旧](20261218-p13-input-recovery.md)、[OTP 購読復旧試験](20261219-p13-otp-recovery-test.md)、[起動入力](20261219-p13-startup-input.md)、[入力再起動](20261219-p13-input-restart.md)、[switch 同期](20261218-p13-switch-sync.md)、[switch 順序](20261219-p13-switch-ordering.md)、[switch retry](20261219-p13-switch-retry.md)、[PSWITCH 起動](20261219-p13-pswitch-startup.md)、[pen cancel](20261219-p13-pen-cancel.md)、[sensor loss](20261219-p13-sensor-loss.md)、[tablet unknown](20261219-p13-tablet-unknown.md)、[静的レビュー](20261219-p13-static-review.md)、[native review](20261219-p13-native-review.md)、[display recovery](20261218-p13-display-recovery.md)、[hardening](20261218-p13-hardening.md)、[standby](20261218-p13-standby.md)、[startup backlight](20261219-p13-startup-backlight.md)
 - [TouchWatch](20261221-touch-watch.md)、[backlight 消灯・復帰](20261221-backlight-off-restore.md)、[PSWITCH 短押し・長押し](20261221-p13-power-button.md)
