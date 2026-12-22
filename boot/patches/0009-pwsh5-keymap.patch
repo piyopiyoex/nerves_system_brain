@@ -1,0 +1,27 @@
+From: NISHIGUCHI Masatoshi <7563926+mnishiguchi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 16:00:00 +0900
+Subject: [PATCH] ARM: dts: imx28-pwsh5: report Back and Symbols keys
+
+The SH5 keymap already identifies the Go Back and Symbols matrix positions.
+Expose them with the same Linux key codes used by the kiosk. Keep the N key
+at <3 4> unchanged; it is not a volume-down button.
+
+---
+ arch/arm/boot/dts/imx28-pwsh5.dts | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm/boot/dts/imx28-pwsh5.dts b/arch/arm/boot/dts/imx28-pwsh5.dts
+index ff387efc57524b7a9cc0227c1f5bf94c1cf6e1e5..e4aa0d6ced3cd87b22bc3c65623307dacab2a2f8 100644
+--- a/arch/arm/boot/dts/imx28-pwsh5.dts
++++ b/arch/arm/boot/dts/imx28-pwsh5.dts
+@@ -95,7 +95,7 @@
+ 		<4 1 KEY_RIGHT>,      /* Right */
+ 		<4 2 KEY_DOWN>,       /* Down */
+ 		<4 3 KEY_LEFT>,       /* Left */
+-		<4 4 KEY_ESC>,        /* Go Back */
++		<4 4 KEY_BACK>,       /* Go Back */
+ 		<4 5 KEY_SPACE>,      /* Space */
+-		<4 6 0>,      /* Symbols (specify 0 to mark this key used) */
++		<4 6 KEY_COMPOSE>,    /* Symbols */
+ 
+ 		/* Bank 0x20 */

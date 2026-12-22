@@ -15,15 +15,16 @@ elif [[ $# -eq 2 ]]; then
     MODEL=$1
     OUTPUT_DIR=$2
 else
-    printf 'Usage: %s [sh6|sh7] NEW_OUTPUT_DIR\n' "$0" >&2
+    printf 'Usage: %s [sh5|sh6|sh7] NEW_OUTPUT_DIR\n' "$0" >&2
     exit 2
 fi
 
 case "$MODEL" in
+    sh5) BOOTLOADER_FILENAME=edsh5exe.bin ;;
     sh6) BOOTLOADER_FILENAME=edsh6exe.bin ;;
     sh7) BOOTLOADER_FILENAME=edsh7exe.bin ;;
     *)
-        printf 'error: unsupported model: %s (supported: sh6, sh7)\n' "$MODEL" >&2
+        printf 'error: unsupported model: %s (supported: sh5, sh6, sh7)\n' "$MODEL" >&2
         exit 2
         ;;
 esac
@@ -105,20 +106,28 @@ if [[ "$MODEL" == sh6 ]]; then
     for patch in "$REPO_ROOT"/boot/patches/000[1-6]-*.patch; do
         apply_patch "$patch"
     done
-else
+elif [[ "$MODEL" == sh7 ]]; then
     # Reuse only the driver hunks that apply across models. The other hunks
-    # in 0002 and 0003 target the SH6 DTS; SH7 has its own keymap and codec
-    # nodes in 0007 and 0008.
+    # target the SH6 DTS; SH7 has its own keymap and codec nodes.
     apply_patch "$REPO_ROOT/boot/patches/0002-pwsh6-back-and-symbol.patch" \
         --include=drivers/input/keyboard/brain-kbd-gpio.c
     apply_patch "$REPO_ROOT/boot/patches/0003-pwsh6-bu26154.patch" \
-        --include='sound/soc/**'
+        --include='sound/soc/mxs/*'
     apply_patch "$REPO_ROOT/boot/patches/0004-pwsh6-bu26154-init.patch"
     apply_patch "$REPO_ROOT/boot/patches/0005-pwsh6-bu26154-headphones.patch"
     apply_patch "$REPO_ROOT/boot/patches/0007-pwsh7-keymap.patch"
     apply_patch "$REPO_ROOT/boot/patches/0008-pwsh7-bu26154-dts.patch"
+else
+    # PW-SH5 has a distinct keymap. Apply only shared driver/audio changes and
+    # the model-specific Back/Symbols mapping; leave unverified GPIO wiring out.
+    apply_patch "$REPO_ROOT/boot/patches/0002-pwsh6-back-and-symbol.patch" \
+        --include=drivers/input/keyboard/brain-kbd-gpio.c
+    apply_patch "$REPO_ROOT/boot/patches/0003-pwsh6-bu26154.patch" \
+        --include='sound/soc/mxs/*'
+    apply_patch "$REPO_ROOT/boot/patches/0004-pwsh6-bu26154-init.patch"
+    apply_patch "$REPO_ROOT/boot/patches/0005-pwsh6-bu26154-headphones.patch"
+    apply_patch "$REPO_ROOT/boot/patches/0009-pwsh5-keymap.patch"
 fi
-
 export KBUILD_BUILD_TIMESTAMP="2026-03-24 17:56:59 UTC"
 export KBUILD_BUILD_USER=brain
 export KBUILD_BUILD_HOST=build
@@ -272,17 +281,19 @@ for dtb in "$host_dtb" "$ncm_dtb"; do
             "$dtb" "$actual_mode" "$expected_mode" >&2
         exit 1
     fi
-    codec=/apb@80000000/apbx@80040000/i2c@80058000/codec@1a
-    if [[ $(fdtget -t s "$dtb" "$codec" compatible) != rohm,bu26154 ||
-          $(fdtget -t x "$dtb" "$codec" reg) != 1a ]] ||
-        ! fdtget -p "$dtb" "$codec" | grep -Fxq rohm,speaker-class-d; then
-        printf 'error: %s has an incomplete BU26154 node\n' "$dtb" >&2
-        exit 1
-    fi
-    read -r _ reset_pin reset_polarity <<< "$(fdtget -t x "$dtb" "$codec" reset-gpios)"
-    if [[ "$reset_pin" != 1c || "$reset_polarity" != 1 ]]; then
-        printf 'error: %s has unexpected BU26154 reset wiring\n' "$dtb" >&2
-        exit 1
+    if [[ "$MODEL" != sh5 ]]; then
+        codec=/apb@80000000/apbx@80040000/i2c@80058000/codec@1a
+        if [[ $(fdtget -t s "$dtb" "$codec" compatible) != rohm,bu26154 ||
+              $(fdtget -t x "$dtb" "$codec" reg) != 1a ]] ||
+            ! fdtget -p "$dtb" "$codec" | grep -Fxq rohm,speaker-class-d; then
+            printf 'error: %s has an incomplete BU26154 node\n' "$dtb" >&2
+            exit 1
+        fi
+        read -r _ reset_pin reset_polarity <<< "$(fdtget -t x "$dtb" "$codec" reset-gpios)"
+        if [[ "$reset_pin" != 1c || "$reset_polarity" != 1 ]]; then
+            printf 'error: %s has unexpected BU26154 reset wiring\n' "$dtb" >&2
+            exit 1
+        fi
     fi
     if [[ "$MODEL" == sh6 ]]; then
         [[ $(fdtget -t s "$dtb" /lid-switches compatible) == gpio-keys ]]
@@ -295,11 +306,19 @@ for dtb in "$host_dtb" "$ncm_dtb"; do
             [[ $(fdtget -t x "$dtb" "$path" linux,code) == "$code" ]]
             [[ $(fdtget -t x "$dtb" "$path" debounce-interval) == 32 ]]
         done
-    else
+    elif [[ "$MODEL" == sh7 ]]; then
         keymap=$(fdtget -t x "$dtb" /keyboard_gpio keymap)
         for entry in '0 3 9e' '3 4 72' '2 4 7f'; do
             if [[ " $keymap " != *" $entry "* ]]; then
                 printf 'error: missing PW-SH7 keymap entry %s\n' "$entry" >&2
+                exit 1
+            fi
+        done
+    else
+        keymap=$(fdtget -t x "$dtb" /keyboard_gpio keymap)
+        for entry in '4 4 9e' '4 6 7f'; do
+            if [[ " $keymap " != *" $entry "* ]]; then
+                printf 'error: missing PW-SH5 keymap entry %s\n' "$entry" >&2
                 exit 1
             fi
         done

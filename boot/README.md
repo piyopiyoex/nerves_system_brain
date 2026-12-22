@@ -63,16 +63,17 @@ BRAIN_MODEL=sh5 BRAIN_BOOT_DIR="$PWD/o/boot-sh5" \
 既定の PW-SH6 build は従来どおり `boot/` の固定 assets を使う。
 
 この fetcher は buildbrain の通常 Linux / U-Boot release を使い、experimental kernel patch や STR module を含めない。
-別の `tools/build_boot_assets.sh sh7 ...` は PW-SH7 の keymap と BU26154 reset / speaker mode を含む pinned kernel を構築する。
-PW-SH7 の蓋、PW-SH5 の key / audio / lid、PW-SH1 の audio / 800×480 UI は未対応のままである。
-各機種の実機 boot、USB HOST/NCM、復旧手順は未確認である。
+別の `tools/build_boot_assets.sh sh5 ...` と `sh7 ...` は、モデル別 keymap と BU26154 driver を含む pinned kernel bundle を構築する。
+PW-SH5 は `KEY_BACK` と `KEY_COMPOSE` を追加する。音量−キーに使える位置は upstream keymap で文字キーとして使われるため、割り当てを変えない。
+SH5 の reset GPIO / class-D 設定と蓋 wiring、SH7 の蓋 wiring / STR resume、PW-SH1 の audio / 800×480 UI は未対応である。
+各機種の実機 boot、USB HOST/NCM、音声、復旧手順は未確認である。
 
 ## 実験用カーネルと DTB
 
 固定リリースの Linux は [linux-brain a9f534c7f53e7ee6bb2cb3581fd471cc964f1601](https://github.com/brain-hackers/linux-brain/tree/a9f534c7f53e7ee6bb2cb3581fd471cc964f1601)。
 上流は `brain_defconfig` と Ubuntu 24.04 の `arm-linux-gnueabi-gcc 13.3.0` でビルドしている。
 実験用ビルドでは同じ source revision と defconfig を使用し、System の Bootlin ARMv5 GCC 14.3.0 でクロスコンパイルする。
-[patches](patches) の順に SH6 の音量−・戻る・記号キー、BU26154、PWM0 調光と、SH7 の戻る・音量−・記号キーを適用する。
+[patches](patches) の順に SH6 の音量−・戻る・記号キー、BU26154、PWM0 調光、SH7 の戻る・音量−・記号キー、SH5 の戻る・記号キーを適用する。
 BU26154 と USB Bluetooth（Classic、LE、Realtek RTL8761BU）を組み込みにする。
 RTL8761BU の firmware は System の rootfs に含まれる。
 音声 codec は I2C0 を使い、PWM0 とピンを共有する I2C1 は PW-SH6 の DTB で無効にする。
@@ -97,14 +98,19 @@ mix brain.system.build
 tools/build_boot_assets.sh "$PWD/o/pwsh6-port-boot"
 BRAIN_BOOT_DIR="$PWD/o/pwsh6-port-boot" tools/check_fwup.sh
 
+# PW-SH5 用の kernel、キーを含む DTB、HOST/NCM DTB、module をまとめる
+tools/build_boot_assets.sh sh5 "$PWD/o/pwsh5-port-boot"
+BRAIN_MODEL=sh5 BRAIN_BOOT_DIR="$PWD/o/pwsh5-port-boot" tools/check_fwup.sh
+
 # PW-SH7 用の kernel、キーを含む DTB、HOST/NCM DTB、module をまとめる
 tools/build_boot_assets.sh sh7 "$PWD/o/pwsh7-port-boot"
 BRAIN_MODEL=sh7 BRAIN_BOOT_DIR="$PWD/o/pwsh7-port-boot" tools/check_fwup.sh
 ```
 
+PW-SH5 は pinned DTS の「戻る」(`<4 4>`) と「記号」(`<4 6>`) を `KEY_BACK` / `KEY_COMPOSE` として公開する。SH5 の `<3 4>` は N キーなので音量−には割り当てない。BU26154 driver は SH5 を対象 compatible として I2C client を作成するが、reset GPIO / class-D のモデル固有設定は追加しない。PW-SH5 の実機動作は未検証である。
 PW-SH7 は PW-SH6 と同じ BU26154 codec と GPIO keyboard driver を使う。実験 DTB には codec reset GPIO0_28 と class-D speaker mode を記述する。keymap の `KEY_BACK`、`KEY_VOLUMEDOWN`、`KEY_COMPOSE` は移植元の SH7 実機調査で確認された位置を使うが、この repository の PW-SH7 実機は未検証である。
 PW-SH7 のフタ・タブレット状態は、GPIO 配線が確認できるまで公開しない。
-SH6 の出力 kernel version は `6.1.70-pwsh6-port`、SH7 は `6.1.70-pwsh7-port` とし、それぞれの kernel 用 module を同じ bundle に置く。
+SH5 / SH6 / SH7 の出力 kernel version は `6.1.70-pwsh5-port` / `6.1.70-pwsh6-port` / `6.1.70-pwsh7-port` とし、それぞれの kernel 用 module を同じ bundle に置く。
 
 QR reader 用 module は、上の build が作成した bundle を使って app firmware のみに追加する。
 A/B OTA は共有 boot partition を変更しないため、device の kernel version と module vermagic が一致することを先に確認する。
