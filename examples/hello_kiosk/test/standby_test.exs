@@ -50,6 +50,14 @@ defmodule HelloKioskBrain.StandbyTest do
     assert Standby.activity_wakes?(dimmed, :touch, false)
   end
 
+  test "activity event records its input kind while retaining wake behavior" do
+    standby = Standby.event(Standby.new(0), :power_button, 1)
+    awake = Standby.event(standby, {:activity, :touch}, 2)
+
+    assert awake.mode == :active
+    assert awake.last == 2
+  end
+
   test "dimming and standby choices restore from the shared settings file" do
     assert HelloKioskBrain.Mixer.parse_settings("%{bl_dim: 30, stb_lid: 0, stb_touch: 1}") == %{
              bl_dim: 30,
