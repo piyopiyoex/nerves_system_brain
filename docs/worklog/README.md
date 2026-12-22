@@ -22,6 +22,7 @@
 - P19: [model 別 boot bundle と USB mode](20261222-multibrain-boot-bundles.md)、[PW-SH7 keymap と実験 boot bundle](20261222-pwsh7-device-support.md)、[PW-SH5 keymap と実験 boot bundle](20261222-pwsh5-device-support.md)
 - P21: [BootTrace と PowerLog の起動履歴連携](20261222-boot-history-integration.md)
 - [P20 camera URL の画面設定](20261222-p20-camera-url-settings.md)
+- [P20 音声出力先の自動 / USB 選択](20261222-p20-audio-output-mode.md)
 - [移植初期の再適用・総合記録](20261130-feature-port.md)
 
 ## Nerves System と開発フロー
