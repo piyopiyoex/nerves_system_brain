@@ -45,6 +45,7 @@ defmodule HelloKioskBrain.Standby do
   def event(%{lid: :closed} = s, :power_button, _now), do: s
   def event(%{mode: :standby} = s, :power_button, now), do: event(s, :activity, now)
   def event(s, :power_button, _now), do: %{s | mode: :standby}
+  def event(s, {:activity, _input}, now), do: event(s, :activity, now)
 
   def event(%{lid: :closed, lid_standby: true} = s, :tick, _now),
     do: %{s | mode: :standby}

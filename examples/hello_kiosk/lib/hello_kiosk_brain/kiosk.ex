@@ -1350,7 +1350,7 @@ defmodule HelloKioskBrain.Kiosk do
         (st.standby_enabled and st.display_recovery.applied != st.standby.mode)
 
     wakes? = HelloKioskBrain.Standby.activity_wakes?(st.standby, input, stb_touch?())
-    {if(wakes?, do: display_event(st, :activity), else: st), consume}
+    {if(wakes?, do: display_event(st, {:activity, input}), else: st), consume}
   end
 
   defp display_event(st, {:lid, _lid} = event) do
@@ -1385,6 +1385,7 @@ defmodule HelloKioskBrain.Kiosk do
       Logger.warning("standby: backlight transition failed; retrying")
     end
 
+    record_standby_transition(previous_mode, next.mode, event)
     st = %{st | standby: next, display_recovery: recovery}
 
     st =
@@ -1430,6 +1431,25 @@ defmodule HelloKioskBrain.Kiosk do
       st
     end
   end
+
+  defp record_standby_transition(previous, :standby, event) when previous != :standby do
+    HelloKioskBrain.PowerLog.event("スタンバイ", "入る(#{standby_reason(event)})")
+  end
+
+  defp record_standby_transition(:standby, next, event) when next != :standby do
+    HelloKioskBrain.PowerLog.event("スタンバイ", "復帰(#{standby_reason(event)})")
+  end
+
+  defp record_standby_transition(_previous, _next, _event), do: :ok
+
+  defp standby_reason(:power_button), do: "電源ボタン"
+  defp standby_reason(:tick), do: "無操作時間"
+  defp standby_reason({:lid, :closed}), do: "蓋を閉じた"
+  defp standby_reason({:lid, :open}), do: "蓋を開いた"
+  defp standby_reason({:activity, :touch}), do: "タッチ"
+  defp standby_reason({:activity, :key}), do: "キー"
+  defp standby_reason({:activity, :pen}), do: "ペン"
+  defp standby_reason(_), do: "入力"
 
   defp maybe_enter_str(st) do
     on_5v = HelloKioskBrain.Battery.on_5v_now()

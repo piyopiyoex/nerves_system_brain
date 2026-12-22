@@ -101,7 +101,18 @@ defmodule HelloKioskBrain.Battery do
   def init(_) do
     devmem = ensure_devmem()
     send(self(), :poll)
-    {:ok, %{devmem: devmem, mv: nil, raw: nil, sts: nil, on_5v: nil, pct: nil, log_tick: 0}}
+
+    {:ok,
+     %{
+       devmem: devmem,
+       mv: nil,
+       raw: nil,
+       sts: nil,
+       on_5v: nil,
+       pct: nil,
+       log_tick: 0,
+       low_pct: 100
+     }}
   end
 
   @impl true
@@ -114,6 +125,7 @@ defmodule HelloKioskBrain.Battery do
     previous_on_5v = st.on_5v
     st = read(st)
     record_power_change(previous_on_5v, st.on_5v)
+    st = record_low_battery(st)
     st = maybe_log(st)
     Process.send_after(self(), :poll, @poll_ms)
     {:noreply, st}
@@ -223,6 +235,24 @@ defmodule HelloKioskBrain.Battery do
   end
 
   defp record_power_change(_previous, _current), do: :ok
+
+  defp record_low_battery(%{on_5v: false, pct: pct, low_pct: previous} = st)
+       when is_integer(pct) do
+    thresholds = HelloKioskBrain.PowerState.crossed_low_threshold(previous, pct)
+
+    Enum.each(thresholds, fn threshold ->
+      HelloKioskBrain.PowerLog.event("残量", "推定残量が#{threshold}%以下(#{pct}%)#{voltage_text(st.mv)}")
+    end)
+
+    %{st | low_pct: min(previous, pct)}
+  end
+
+  defp record_low_battery(%{on_5v: true} = st), do: %{st | low_pct: 100}
+
+  defp record_low_battery(st), do: st
+
+  defp voltage_text(mv) when is_integer(mv), do: " #{mv} mV"
+  defp voltage_text(_), do: ""
 
   @iio "/sys/bus/iio/devices/iio:device0"
   defp read_iio_vdd5_mv do

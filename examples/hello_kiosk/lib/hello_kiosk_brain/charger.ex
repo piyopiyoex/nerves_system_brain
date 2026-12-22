@@ -77,7 +77,8 @@ defmodule HelloKioskBrain.Charger do
       enabled: enabled,
       current_code: code,
       charging: nil,
-      why: "起動"
+      why: "起動",
+      power_state: nil
     }
 
     {:ok, %{state | charging: read_charging(state)}}
@@ -125,10 +126,52 @@ defmodule HelloKioskBrain.Charger do
   @impl true
   def handle_info(:poll, state) do
     Process.send_after(self(), :poll, @poll_ms)
-    {:noreply, decide(state)}
+    previous_power_state = state.power_state
+    state = decide(state)
+    {:noreply, record_power_state(state, previous_power_state)}
   end
 
   def handle_info(_, state), do: {:noreply, state}
+
+  defp record_power_state(state, previous) do
+    battery = safe_battery_status()
+
+    current =
+      HelloKioskBrain.PowerState.classify(battery, %{
+        charging: state.charging,
+        start_mv: ChargerPolicy.start_mv()
+      })
+
+    case {previous, current} do
+      {nil, _} ->
+        %{state | power_state: current}
+
+      {:unknown, next} ->
+        %{state | power_state: next}
+
+      {_previous, :unknown} ->
+        state
+
+      {same, same} ->
+        state
+
+      {previous, next} ->
+        HelloKioskBrain.PowerLog.event(
+          "電源",
+          "#{HelloKioskBrain.PowerState.label(previous)} → #{HelloKioskBrain.PowerState.label(next)}"
+        )
+
+        %{state | power_state: next}
+    end
+  end
+
+  defp safe_battery_status do
+    Battery.status()
+  rescue
+    _ -> nil
+  catch
+    _, _ -> nil
+  end
 
   defp decide(%{hardware_enabled: false} = state), do: %{state | charging: read_charging(state)}
 

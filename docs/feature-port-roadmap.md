@@ -29,7 +29,7 @@
 | 段階 | 機能 | 対象と受入条件 |
 |---|---|---|
 | P20 設定 parity | camera URL は PR #90 merge 済み、CI run #185 の全5 job成功。auto/USB audio output mode は PR #91 merge 済み、CI run #187 の全5 job成功。減光・蓋連動・touch wake の設定を実装し、host test 119件成功（1 doctest、118 tests）。今回のPR CIとPW-SH6確認は未実施 | PW-SH6で各設定の画面操作・保存・再起動後の復元と、減光・閉蓋・touch wake の切替動作を確認する。 | [P20 camera URL worklog](worklog/20261222-p20-camera-url-settings.md)、[P20 audio output mode worklog](worklog/20261222-p20-audio-output-mode.md)、[P20 dim / standby settings worklog](worklog/20261223-p20-dim-standby-settings.md) |
-| P21 電池履歴・起動診断 | BootTrace → PowerLog の起動履歴連携を実装。PR #89 merge 済み、CI run #183 の全5 job成功。host test 108件成功 | PW-SH6で前回終了理由の表示を確認する。charge/full/supply、standby、低電池しきい値の履歴追加は別途進める。電流を表示する場合は推定値と明記し、実測値と混同させない。 | [BootTrace / PowerLog worklog](worklog/20261222-boot-history-integration.md) |
+| P21 電池履歴・起動診断 | BootTrace → PowerLog の起動履歴連携はPR #89 merge 済み、CI run #183成功。電源状態変化、standby出入り、推定残量20% / 10%のイベント記録を実装し、host test 123件成功。PR CIとPW-SH6確認は未実施 | PW-SH6で前回終了理由と各イベントの表示を確認する。充電状態はPMUレジスタ状態、満充電は5V・充電停止・電圧しきい値による判定として記録し、実電流・充電完了の実測と区別する。 | [BootTrace / PowerLog worklog](worklog/20261222-boot-history-integration.md)、[P21 event history worklog](worklog/20261223-p21-power-history-events.md) |
 | P22 network復旧 | VintageNet所有下でのUSB/Wi-Fi recovery | USB Wi-Fiの切断・hotplug・5V interruptionをPW-SH6で調査し、VintageNetのinterface state/retryと整合する復旧処理だけを追加する。 |
 | P23 endurance / storage test | PW-SH6向けの反復試験ツール | 明示的な開始・停止、電池駆動の前提、永続進捗、cycle上限、CSV結果を持つ。既存のStoragePowerCutTestのchecksum検査と重複させない。 |
 | P24 standby電力 | 減速とwake latency | まずidle/standby時の負荷と消費を測定する。その後CPU frequency policyの要否を判断し、復帰遅延と通常動作も確認する。 |
