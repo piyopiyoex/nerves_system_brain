@@ -25,11 +25,15 @@
 
 STR gate は `{Str.flag?(), Str.loaded?(), Str.enabled?(), Battery.on_5v_now()}` が `{false, false, false, true}`。flag がなく module も未ロードで、NCM 接続中は 5V を検出した。STR への移行は試していない。A/B OTA では boot assets / kernel は更新されない。
 
-`PowerButton.alive?()` は `true`。無操作後に display 状態が `standby / standby` へ進み、IEx から synthetic `{:display_switch, :activity}` を送ると `active / active` に戻った。これは Kiosk 状態遷移の確認であり、物理 PSWITCH による復帰確認ではない。試験後は active に戻した。
+`PowerButton.alive?()` は `true`。無操作後に display 状態が `standby / standby` へ進み、IEx から synthetic `{:display_switch, :activity}` を送ると `active / active` に戻った。試験後は active に戻した。
+
+## 物理 PSWITCH 短押しで確認した問題
+
+この記録後、修正前 firmware で物理 PSWITCH を短押ししたところ、画面が消えた後、次の押下前に active へ戻る挙動を確認した。手動 standby 後の `:tick` が古い最終操作時刻から表示モードを再計算していた。修正は [PR #86](https://github.com/piyopiyoex/nerves_system_brain/pull/86) にあり、修正版の OTA / 再確認は未実施。
 
 ## 未確認
 
-- 物理 PSWITCH 短押し / 長押し。
+- 物理 PSWITCH 長押し。
 - 実画面の目視、キー・タッチでの復帰、動画 / MIDI の停止と復帰後の画面。
 - 外部 5V を外した状態での STR / RTC 起床、kernel module runtime、USB・音声・network の復帰。
 - P19 で追加された boot bundle の HOST/NCM 切替と物理 boot。今回の OTA は rootfs のみ。
