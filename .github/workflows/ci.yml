@@ -107,6 +107,15 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      - name: Check out the pinned Linux source
+        uses: actions/checkout@v7
+        with:
+          repository: brain-hackers/linux-brain
+          ref: a9f534c7f53e7ee6bb2cb3581fd471cc964f1601
+          path: linux-brain-source
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Set up Erlang/Elixir
         uses: erlef/setup-beam@v1
         with:
@@ -143,12 +152,6 @@ jobs:
           key: ubuntu-brain-buildroot-downloads-${{ hashFiles('mix.lock') }}
           restore-keys: ubuntu-brain-buildroot-downloads-
 
-      - name: Cache pinned Linux source archive
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/nerves-system-brain/linux-a9f534c7f53e7ee6bb2cb3581fd471cc964f1601.tar.gz
-          key: ubuntu-brain-linux-a9f534c7f53e7ee6bb2cb3581fd471cc964f1601-${{ hashFiles('tools/build_boot_assets.sh') }}
-
       - name: Prepare System dependencies
         run: just local-setup
 
@@ -160,7 +163,23 @@ jobs:
           test -s "o/brain/images/rootfs.ext4"
 
       - name: pinned kernel から STR module を含む boot bundle を作成
+        env:
+          BRAIN_KERNEL_GIT_DIR: ${{ github.workspace }}/linux-brain-source
         run: just boot-build "$RUNNER_TEMP/pwsh6-str-boot"
+
+      - name: PW-SH7 のキーと音声設定を含む実験 boot bundle を作成
+        env:
+          BRAIN_KERNEL_GIT_DIR: ${{ github.workspace }}/linux-brain-source
+        run: |
+          bundle="$RUNNER_TEMP/pwsh7-device-boot"
+          just boot-model-build sh7 "$bundle"
+          (cd "$bundle" && sha256sum --check SHA256SUMS)
+          BRAIN_MODEL=sh7 BRAIN_BOOT_DIR="$bundle" tools/check_fwup.sh
+          BRAIN_MODEL=sh7 BRAIN_BOOT_DIR="$bundle" BRAIN_KMOD_DIR="$bundle/kmod" just kiosk-firmware
+          app_kmods=examples/hello_kiosk/_build/brain_dev/lib/hello_kiosk_brain/priv/kmod
+          test -s "$app_kmods/cdc-acm.ko"
+          test -s "$app_kmods/hid-cp2112.ko"
+          test ! -e "$app_kmods/strres.ko"
 
       - name: 開発用コマンドで hello_kiosk の firmware を作成
         run: just kiosk-firmware
