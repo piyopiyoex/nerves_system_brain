@@ -62,6 +62,11 @@ endif
 STRRES_MODULE = $(BRAIN_KMOD_DIR)/strres.ko
 STRRES_PRIV_MODULE = $(PRIV_DIR)/kmod/strres.ko
 TARGET_MODULES += $(STRRES_PRIV_MODULE)
+else
+.PHONY: clean-str
+all: clean-str
+clean-str:
+	$(RM) $(PRIV_DIR)/kmod/strres.ko
 endif
 
 ifeq ($(BRAIN_DEMO_VIDEO),1)

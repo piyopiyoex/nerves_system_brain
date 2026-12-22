@@ -1286,15 +1286,29 @@ defmodule HelloKioskBrain.Kiosk do
       case {next.mode, st.screen} do
         {:standby, :demo} ->
           Native.stop_moving_icons()
+          Audio.demo_mode(false)
           %{st | screen: :demo_menu}
 
         # 画面が消えている間も動画/音声 Port が走り続けないよう、standby に入ると停止する。
         {:standby, :video} ->
           %{video_stop(st) | screen: :demo_menu}
 
-        {:standby, :anim} when st.anim.mod == MidiDemo ->
-          MidiDemo.stop(st.anim.s)
+        {:standby, :anim} ->
+          m = st.anim.mod
+          if function_exported?(m, :stop, 1), do: m.stop(st.anim.s)
           %{st | screen: :demo_menu, anim: nil}
+
+        {:standby, :papapa} ->
+          Audio.stop_file()
+          Audio.demo_mode(false)
+          %{st | screen: :demo_menu, papa: nil}
+
+        {:standby, :camera} ->
+          CameraMonitor.disable()
+          %{st | screen: :demo_menu}
+
+        {:standby, :flight} ->
+          %{st | screen: :demo_menu, flight: nil}
 
         {:standby, :battery} ->
           stop_background_anim(st)

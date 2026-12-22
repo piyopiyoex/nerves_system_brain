@@ -11,28 +11,30 @@ STR module と app の両方を明示 opt-in にする。firmware build では `
 - `strres.ko` を同じ pinned kernel build と Bootlin ARMv5 GCC 14.3.0 で作り、他の module と vermagic が同じことを検査して実験 bundle に含める。
 - `BRAIN_STR=1` の app build だけが `strres.ko` を `priv/kmod/` に梱包する。通常 firmware には含めない。
 - 起動時に flag がある場合だけ module をロードする。Kiosk が standby に入る際、module が使え、VDD5V が無い場合だけ `mem` suspend を呼ぶ。
+- standby 前に動画・音声付きデモと camera を止め、復帰後は demo menu に戻す。動画・MIDI の再生位置は自動復元しない。
 - STR 前後の RTC 読み書きを `BrainClock` 内で直列化し、復帰後に RTC 時刻を Linux に設定する。optional RTC alarm は `Str.suspend/2` に用意するが、Kiosk は alarm を指定しない。
 - STR 復帰後の PSWITCH 短押し・長押しを3秒間無視し、復帰ボタンを次の standby 要求として扱わない。
 
 ## 確認済み
 
 - `mise exec -- just app-format`
-- `mise exec -- just app-check` — 95 件成功（1 doctest、94 tests）。電池駆動が確認できない場合に STR gate を閉じる host test を含む。
-- `mise exec -- just check-license` — REUSE 343/343 compliant。
+- `mise exec -- just app-check` — 107 件成功（1 doctest、106 tests）。電池駆動が確認できない場合に STR gate を閉じる host test を含む。
+- `mise exec -- just check-license` — REUSE 353/353 compliant。
 - `bash -n tools/build_boot_assets.sh`
 - `shellcheck --severity=warning -x tools/build_boot_assets.sh`
 - `mise exec -- just --list`
 - `mise exec -- elixir tools/check_markdown_links.exs`
 - `git diff --check`
 
-`.github/workflows/ci.yml` に pinned kernel / STR module build と module 同梱 firmware build を追加した。P16 PR の CI はまだ実行していない。
+CI では pinned kernel / STR module build、STR module 同梱 firmware build、続けて通常 firmware から module が除去されることを確認する。
 
 ## 未確認と制約
 
 - local `tools/build_boot_assets.sh` は pinned archive を `codeload.github.com` から取得しようとしたが、sandbox の DNS が解決できず停止した。kernel / module build の結果は CI で確認する。
-- 実機 SSH は sandbox network から `172.31.85.213:22` に接続できなかった。STR suspend/resume、RTC alarm、表示・入力・USB・音声・network 復帰は実施していない。
+- `tools/check.sh` は shell / Markdown / DTS check が通過したが、HOST/NCM invariant 用の固定 HOST DTB が無く停止した。`tools/fetch_boot_assets.sh` も sandbox の DNS 制限で取得できなかった。
+- この作業中、実機は低電池のため利用できないとの連絡があった。STR suspend/resume、RTC alarm、表示・入力・USB・音声・network 復帰は未実施。実機の `/root/str_enabled` も作成していない。
 - CI が成功しても実機 wake path、kernel module の runtime compatibility、給電別動作、電池耐久は未確認のままとする。
 
 ## 次の確認
 
-P15 PR #78 は CI run #144 が全 job 成功後に squash merge された（merge commit `db7fee7`）。P16 branch はその main に rebase 済み。次に P16 PR で kernel/module build と firmware packaging を CI に通す。実機試験の安全な電源条件と別 SD 復旧手順が用意できるまでは `/root/str_enabled` を作らない。
+P12 PR #80 は CI run #149 の全 job 成功後に squash merge された（merge commit `4246716`）。この branch はその `main` を基点にしている。host test は完了した。次に P16 PR で kernel/module build と firmware packaging を CI に通す。実機試験の安全な電源条件と別 SD 復旧手順が用意できるまでは `/root/str_enabled` を作らない。

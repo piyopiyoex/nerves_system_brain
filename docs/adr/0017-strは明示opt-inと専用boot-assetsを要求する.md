@@ -17,6 +17,7 @@ PW-SH6 の STR は通常の Linux suspend だけでは成立せず、SHARP bootl
 - 通常 firmware には module を含めない。STR 対応 firmware では `BRAIN_STR=1` と一致する `BRAIN_KMOD_DIR` の両方を要求する。
 - 起動時の module load と standby 時の STR は `/root/str_enabled` がある場合に限る。
 - Kiosk は standby に入る直前に VDD5V を再測定する。外部 5V が無いと確認できたときだけ STR を実行し、給電中または測定不能の場合は浅い standby を維持する。
+- standby への移行時に動画・音声付きデモ・camera を止め、復帰後はデモ選択画面を表示する。動画や MIDI の再生位置は自動復元しない。
 - kernel / DTB を含む実験 boot bundle は A/B OTA と分けて管理し、対応する SD image から起動した機体でだけ module を使う。
 - CI では pinned kernel build、STR module build、module 同梱 firmware build を行う。CI は実機 suspend/resume の成功を意味しない。
 

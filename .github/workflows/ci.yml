@@ -161,6 +161,13 @@ jobs:
           BRAIN_STR: "1"
         run: just kiosk-firmware
 
+      - name: STR module の梱包と通常 firmware からの除去を確認
+        run: |
+          str_module="examples/hello_kiosk/_build/brain_dev/lib/hello_kiosk_brain/priv/kmod/strres.ko"
+          test -s "$str_module"
+          just kiosk-firmware
+          test ! -e "$str_module"
+
       - name: firmware を一時イメージに書き込み MBR を検証
         run: just kiosk-check
 

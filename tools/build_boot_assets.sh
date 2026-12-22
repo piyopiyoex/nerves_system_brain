@@ -83,7 +83,7 @@ kernel_make=(make -C "$src" ARCH=arm CROSS_COMPILE="$CROSS_COMPILE")
 "${kernel_make[@]}" brain_defconfig
 "$src/scripts/config" --file "$src/.config" --enable SND_SOC_MXS_BU26154 \
     --enable KEYBOARD_GPIO --enable BT --enable BT_BREDR --enable BT_LE \
-    --enable BT_HCIBTUSB --enable BT_HCIBTUSB_RTL \
+    --enable BT_HCIBTUSB --enable BT_HCIBTUSB_RTL --enable SUSPEND \
     --module USB_ACM --set-str LOCALVERSION -pwsh6-port --disable LOCALVERSION_AUTO
 "${kernel_make[@]}" olddefconfig
 for option in SND_SOC_MXS_BU26154 KEYBOARD_GPIO BT BT_BREDR BT_LE BT_HCIBTUSB BT_HCIBTUSB_RTL BT_RTL; do
@@ -92,6 +92,10 @@ for option in SND_SOC_MXS_BU26154 KEYBOARD_GPIO BT BT_BREDR BT_LE BT_HCIBTUSB BT
         exit 1
     fi
 done
+if ! grep -qx 'CONFIG_SUSPEND=y' "$src/.config"; then
+    printf 'error: CONFIG_SUSPEND must be enabled for STR resume support\n' >&2
+    exit 1
+fi
 if ! grep -qx 'CONFIG_USB_ACM=m' "$src/.config"; then
     printf 'error: CONFIG_USB_ACM must be built as a module\n' >&2
     exit 1
@@ -126,7 +130,7 @@ if [[ "$cdc_vermagic" != "$hid_vermagic" ]]; then
     exit 1
 fi
 
-# Build the resume module against this exact kernel's headers and symbols.
+# この kernel の header と symbol に対して復帰 module を構築する。
 str_module_src=$work/strres
 mkdir "$str_module_src"
 install -m 0644 "$REPO_ROOT/examples/hello_kiosk/src/str/Kbuild" \

@@ -1,11 +1,10 @@
 defmodule HelloKioskBrain.Str do
   @moduledoc """
-  PW-SH6 suspend-to-RAM integration for the experimental `strres.ko` module.
+  実験用 `strres.ko` module を使った PW-SH6 の suspend-to-RAM 制御。
 
-  Loading the module and entering STR both require explicit `/root/str_enabled`
-  opt-in. The Kiosk adds a second gate: a fresh battery monitor read must confirm
-  that 5V input is absent. Missing power data leaves the device in shallow
-  standby.
+  module のロードと STR への移行には `/root/str_enabled` による明示 opt-in が必要。
+  Kiosk 側でも直前に電池 monitor を読み、5V 入力が無いことを確認する。
+  電源状態を取得できない場合は浅い standby を維持する。
   """
   require Logger
   import Bitwise
@@ -24,10 +23,10 @@ defmodule HelloKioskBrain.Str do
   @p0_alarm_wake_en 0x02
   @p0_alarm_wake 0x80
 
-  @doc "Machine-level opt-in flag."
+  @doc "機体ごとの明示 opt-in flag。"
   def flag?, do: File.exists?(@flag)
 
-  @doc "Whether `strres.ko` is present in the running kernel."
+  @doc "`strres.ko` が実行中の kernel にロードされているかを返す。"
   def loaded? do
     case File.read("/proc/modules") do
       {:ok, modules} -> String.contains?(modules, "strres")
@@ -35,7 +34,7 @@ defmodule HelloKioskBrain.Str do
     end
   end
 
-  @doc "Whether explicit opt-in, a loaded module, and `mem` suspend are all available."
+  @doc "明示 opt-in、module のロード、`mem` suspend がすべて利用可能かを返す。"
   def enabled? do
     flag?() and loaded?() and
       case File.read(@state) do
@@ -44,10 +43,10 @@ defmodule HelloKioskBrain.Str do
       end
   end
 
-  @doc "Strict gate: only a confirmed absence of external 5V permits STR."
+  @doc "外部 5V が無いと確認できた場合だけ STR を許可する。"
   def allowed?(module_ready?, on_5v?), do: module_ready? == true and on_5v? == false
 
-  @doc "Load the STR module only for a machine that has explicitly opted in."
+  @doc "明示 opt-in 済みの機体に限って STR module をロードする。"
   def load_module do
     cond do
       not flag?() ->
@@ -85,7 +84,7 @@ defmodule HelloKioskBrain.Str do
     error -> {:error, error}
   end
 
-  @doc "Suspend until the physical wake source or an optional RTC alarm resumes Linux."
+  @doc "物理 wake source または任意の RTC alarm で Linux が復帰するまで suspend する。"
   def suspend(devmem, wake_after_s \\ 0)
 
   def suspend(devmem, wake_after_s) when is_binary(devmem) do
@@ -189,7 +188,7 @@ defmodule HelloKioskBrain.Str do
     :exit, reason -> {:error, {:exit, reason}}
   end
 
-  @doc "Seconds recorded by `strres.ko`; returns `nil` when the values are unavailable."
+  @doc "`strres.ko` が記録した停止秒数を返す。値を読めない場合は `nil`。"
   def off_seconds(devmem) when is_binary(devmem) do
     with {:ok, before} <- reg(devmem, @rtc_p2),
          {:ok, after_resume} <- reg(devmem, @rtc_p4),
