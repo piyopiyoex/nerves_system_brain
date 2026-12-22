@@ -14,14 +14,13 @@ defmodule HelloKioskBrain.BatteryScreenTest do
 
   test "selected event marker is drawn as separated short dashes" do
     prefix = Path.join(System.tmp_dir!(), "battery-screen-#{System.unique_integer([:positive])}")
-    min_epoch = System.os_time(:second) - 1
 
     {:ok, pid} =
       PowerLog.start_link(
         history_path: prefix <> "-history.csv",
         events_path: prefix <> "-events.csv",
         battery_log: prefix <> "-battery.log",
-        min_epoch: min_epoch
+        min_epoch: 0
       )
 
     on_exit(fn ->
