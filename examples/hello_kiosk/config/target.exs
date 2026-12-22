@@ -7,8 +7,23 @@ config :nerves_motd,
     IO.ANSI.reset()
   ]
 
-# PW-SH6 boot arguments mount the A/B rootfs partitions as ext4.
-config :nerves, :firmware, rootfs_type: :ext4
+# Nerves の fwup 呼び出し前に機種別 boot files を確定する。
+# fwup には NERVES_FW_* が渡るが BRAIN_* は渡らないため、helper が
+# 機種別の静的 fwup.conf を生成する。
+nerves_system = System.fetch_env!("NERVES_SYSTEM")
+fwup_prepare = Path.join(nerves_system, "scripts/prepare_fwup_config.sh")
+
+fwup_conf =
+  case System.cmd(fwup_prepare, [],
+         env: [{"MIX_BUILD_PATH", Mix.Project.build_path()}],
+         stderr_to_stdout: true
+       ) do
+    {path, 0} -> String.trim(path)
+    {output, status} -> raise "failed to prepare model-specific fwup.conf (#{status}):\n#{output}"
+  end
+
+# PW-SH 系の A/B rootfs image には ext4 を使う。
+config :nerves, :firmware, rootfs_type: :ext4, fwup_conf: fwup_conf
 
 # Follow the normal Nerves application composition: infrastructure starts
 # before the kiosk so SSH/network access survives application failures.

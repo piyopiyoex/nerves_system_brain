@@ -11,7 +11,8 @@ P19 の最初の範囲として、PW-SH1 / PW-SH5 / PW-SH6 / PW-SH7 向けの通
 
 - `tools/fetch_model_boot_assets.sh` が `sh1`, `sh5`, `sh6`, `sh7` を受け付け、model 別 loader / DTB と `zImage` を新しい出力先へ抽出する。
 - DTB の `model` / `compatible` と HOST `dr_mode` を検査し、USB0 `dr_mode` だけを `peripheral` に変えた NCM DTB を生成する。
-- `BRAIN_MODEL` を指定した firmware build が model 別 boot filenames を `fwup.conf` に渡す。`tools/check_fwup.sh` は同じ `complete`, `usb_host`, `usb_ncm` tasks を各 model の fake SD image で確認する。
+- `tools/prepare_fwup_config.sh` が機種別 bundle を選び、Nerves の firmware action が読む静的 `fwup.conf` を生成する。Nerves は任意の `BRAIN_*` 環境変数を fwup に渡さないため、target config からこの helper を呼ぶ。
+- `tools/check_fwup.sh` は同じ `complete`, `usb_host`, `usb_ncm` tasks を各 model の fake SD image で確認する。
 - `/usr/bin/brain-usb-mode` は `/proc/device-tree/model` を読み、該当 model の active DTB と HOST/NCM reference を選ぶ。
 - PW-SH6 の既定 build と既存の実験 kernel bundle path は維持する。
 
@@ -24,7 +25,8 @@ P19 の最初の範囲として、PW-SH1 / PW-SH5 / PW-SH6 / PW-SH7 向けの通
 - `bash -n` と ShellCheck: fetcher、`rel2fw.sh`、`check_fwup.sh` は成功。
 - `just --list` と Markdown link check: 成功。
 - `tools/check_fwup.sh`: 4 model の合成 boot bundle で `complete` / `usb_host` / `usb_ncm` task を確認。loader / kernel / DTB は合成 fixture のため、release asset の確認ではない。
-- 実際の固定 release asset の取得・検証と full CI: branch CI で確認する。
+- CI run #156: clean Buildroot System build と pinned kernel bundle は成功。通常 firmware build は、最終 fwup に `BRAIN_*` が渡らず失敗した。
+- `tools/prepare_fwup_config.sh` で生成した SH6 config を使う `fwup -9 -c` archive 作成はローカルで成功。修正後の branch CI は再実行待ち。
 
 ## 未確認
 
