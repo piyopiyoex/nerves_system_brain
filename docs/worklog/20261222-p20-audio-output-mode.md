@@ -17,10 +17,10 @@
 - `mise exec -- just check-license`: REUSE 366 / 366 files compliant
 - `mise exec -- elixir tools/check_markdown_links.exs`: 成功
 - `git diff --check`: 成功
-- PR CI、PW-SH6の画面操作、実際の出力切替、再起動後の復元は未確認。今回の確認時は `172.31.85.213` からping応答がなかった。
+- PR #91 は merge 済み。CI run #187 の5 jobがすべて成功し、System build と firmware build もCI上で確認した。
+- PW-SH6の画面操作、実際の出力切替、再起動後の復元は未確認。確認時は `172.31.85.213` からping応答がなかった。
 
 ## 残作業
 
-- PR CIを通す。
 - PW-SH6で本体codec / USBオーディオの切替と保存を確認する。BTスピーカー接続時はBT出力が優先されることも回帰確認する。
-- P20の減光時間、蓋連動、touch wakeの利用者設定へ進む。
+- P20の減光・蓋連動・touch wakeは[後続worklog](20261223-p20-dim-standby-settings.md)に記録する。

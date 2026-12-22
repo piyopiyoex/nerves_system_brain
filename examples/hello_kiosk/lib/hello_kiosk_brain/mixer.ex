@@ -28,6 +28,9 @@ defmodule HelloKioskBrain.Mixer do
     "papa_off" => :papa_off,
     "net_mode" => :net_mode,
     "audio_out" => :audio_out,
+    "bl_dim" => :bl_dim,
+    "stb_lid" => :stb_lid,
+    "stb_touch" => :stb_touch,
     "chg" => :chg,
     "chg_code" => :chg_code,
     "camera_url" => :camera_url

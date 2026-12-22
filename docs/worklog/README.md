@@ -23,6 +23,7 @@
 - P21: [BootTrace と PowerLog の起動履歴連携](20261222-boot-history-integration.md)
 - [P20 camera URL の画面設定](20261222-p20-camera-url-settings.md)
 - [P20 音声出力先の自動 / USB 選択](20261222-p20-audio-output-mode.md)
+- [P20 減光・スタンバイ設定](20261223-p20-dim-standby-settings.md)
 - [移植初期の再適用・総合記録](20261130-feature-port.md)
 
 ## Nerves System と開発フロー

@@ -1,6 +1,6 @@
 # PW-SH6 機能移植ロードマップ
 
-更新日 2026-12-22。現行 `main` を基準に、`hello_kiosk_brain` の主要機能をPW-SH6へ移植・調整する。初回比較と機能担当一覧は[棚卸し worklog](worklog/20261222-feature-port-inventory.md)、実装方針は[基本設計](feature-port-design.md)を参照。
+更新日 2026-12-23。現行 `main` を基準に、`hello_kiosk_brain` の主要機能をPW-SH6へ移植・調整する。初回比較と機能担当一覧は[棚卸し worklog](worklog/20261222-feature-port-inventory.md)、実装方針は[基本設計](feature-port-design.md)を参照。
 
 「実装済」はコードが `main` にあること、「確認済」は記録した環境で受入条件を満たしたことを指す。OTA や IEx で状態・描画 command を確認した場合、物理操作や目視の確認と区別する。
 
@@ -28,7 +28,7 @@
 
 | 段階 | 機能 | 対象と受入条件 |
 |---|---|---|
-| P20 設定 parity | camera URL は PR #90 merge 済み、CI run #185 の全5 job成功。auto/USB audio output mode は実装済み。host test 114件成功（1 doctest、113 tests）、Markdown link・REUSE check成功。audio mode のPR CIとPW-SH6確認は未実施 | PW-SH6で camera URL の編集・保存・削除・再起動後の復元と、音声出力先の切替・再起動後の復元を確認する。減光時間、蓋連動、touch wake の利用者設定を続ける。 | [P20 camera URL worklog](worklog/20261222-p20-camera-url-settings.md)、[P20 audio output mode worklog](worklog/20261222-p20-audio-output-mode.md) |
+| P20 設定 parity | camera URL は PR #90 merge 済み、CI run #185 の全5 job成功。auto/USB audio output mode は PR #91 merge 済み、CI run #187 の全5 job成功。減光・蓋連動・touch wake の設定を実装し、host test 119件成功（1 doctest、118 tests）。今回のPR CIとPW-SH6確認は未実施 | PW-SH6で各設定の画面操作・保存・再起動後の復元と、減光・閉蓋・touch wake の切替動作を確認する。 | [P20 camera URL worklog](worklog/20261222-p20-camera-url-settings.md)、[P20 audio output mode worklog](worklog/20261222-p20-audio-output-mode.md)、[P20 dim / standby settings worklog](worklog/20261223-p20-dim-standby-settings.md) |
 | P21 電池履歴・起動診断 | BootTrace → PowerLog の起動履歴連携を実装。PR #89 merge 済み、CI run #183 の全5 job成功。host test 108件成功 | PW-SH6で前回終了理由の表示を確認する。charge/full/supply、standby、低電池しきい値の履歴追加は別途進める。電流を表示する場合は推定値と明記し、実測値と混同させない。 | [BootTrace / PowerLog worklog](worklog/20261222-boot-history-integration.md) |
 | P22 network復旧 | VintageNet所有下でのUSB/Wi-Fi recovery | USB Wi-Fiの切断・hotplug・5V interruptionをPW-SH6で調査し、VintageNetのinterface state/retryと整合する復旧処理だけを追加する。 |
 | P23 endurance / storage test | PW-SH6向けの反復試験ツール | 明示的な開始・停止、電池駆動の前提、永続進捗、cycle上限、CSV結果を持つ。既存のStoragePowerCutTestのchecksum検査と重複させない。 |
@@ -43,8 +43,8 @@
 
 ## 次の作業順
 
-1. P20 audio output mode のPR CIを通し、可能ならPW-SH6へOTAして音声出力先の切替・再起動後の復元を確認する。
-2. P20 camera URL設定もPW-SH6へOTAし、URLの編集・削除・再起動後の復元を確認する。続けて減光・standby設定を移植する。既存のCameraMonitor、Mixer、Standbyを拡張し、置き換えない。
+1. P20 dim / standby settings のPR CIを通し、可能ならPW-SH6へOTAして設定画面、保存、減光、蓋・タッチ復帰を確認する。
+2. P20 camera URL と audio output mode をPW-SH6へOTAし、各設定の編集・切替・再起動後の復元を確認する。ネットワークカメラが使える場合に映像取得も確認する。
 3. P21 の実装をPW-SH6へOTAし、前回終了理由を画面で確認する。その後read-only履歴項目を整え、推定値と実測値の境界を表示上で明確にする。
 4. P22をVintageNetの責務に沿って設計し、対象USB Wi-Fi adapterで切断・hotplug・5V復帰を調べる。
 5. P16の浅いstandbyでdemo停止・復帰画面を確認する。STR / RTCは外部5Vを外す安全手順と復旧経路が揃ってから試験する。

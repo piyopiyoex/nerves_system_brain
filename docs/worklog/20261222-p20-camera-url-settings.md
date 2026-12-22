@@ -23,4 +23,4 @@
 
 - PW-SH6で設定画面の配置、記号入力、保存・削除、再起動後の表示を確認する。
 - ネットワークカメラが利用できる場合に映像取得と再接続を確認する。
-- P20の後続項目は [audio output mode](20261222-p20-audio-output-mode.md) に記録し、減光時間、蓋連動、touch wakeの利用者設定を続ける。
+- P20のaudio output modeは[別worklog](20261222-p20-audio-output-mode.md)に記録した。減光・蓋連動・touch wakeは[後続worklog](20261223-p20-dim-standby-settings.md)に記録する。
