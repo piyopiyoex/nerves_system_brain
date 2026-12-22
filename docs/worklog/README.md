@@ -1,28 +1,28 @@
 # 作業記録
 
-このディレクトリには、ADR に含めるには詳細すぎる調査メモや実装・実機検証の記録を残す。
-作業記録は作成時点の経緯を保存するものであり、現在の設計判断は ADR と通常のドキュメントを優先する。
+ここには調査・実装・検証の経緯と、その時点での未確認事項を記録する。現行の方針は ADR と通常の設計文書、feature-port の残作業は[ロードマップ](../feature-port-roadmap.md)を参照する。
 
-| 日付 | テーマ |
-| --- | --- |
-| [2026-12-20](20261220-nerves-artifact-build.md) | Nerves 2 の System ビルドと PW-SH6 の SD 起動 |
-| [2026-12-22](20261222-charging-control.md) | P15 充電制御の移植と既定無効化 |
-| [2026-12-19](20261219-restore-standard-nerves-build.md) | System build の分離 |
-| [2026-12-16](20261216-local-build-workflow.md) | ローカル System 開発ワークフローの整備 |
-| [2026-09-20](20260920-nerves-standard-flow-investigation.md) | Nerves 標準開発フローへの移行可能性調査 |
-| [2026-09-22](20260922-usb-ncm-real-device-verification.md) | USB NCM / VintageNetDirect / NervesSSH の実機検証 |
-| [2026-09-23](20260923-usb-mode-switch-simplification.md) | USB HOST / NCM 切り替え経路の単純化と実機回帰確認 |
-| [2026-09-24](20260924-mix-upload-real-device-verification.md) | `mix upload` A/B 更新と persistent data / SSH identity の実機検証 |
-| [2026-09-24](20260924-automatic-rollback-real-device-verification.md) | one-shot boot state と automatic rollback の実装・実機検証 |
-| [2026-11-30](20261130-feature-port.md) | upstream 実験機能の再移植・検証課題 |
-| [2026-12-17](20261217-storage-powercut.md) | read-only rootfs、p4 mount policy、同期書き込み、電源断試験 harness |
+## 実験機能移植
 
-| [2026-12-19](20261219-p13-lid-tablet-port.md) | P13 蓋・タブレットモード移植 |
-| [2026-12-19](20261219-p13-consolidation.md) | P13 総合レビューと検証準備 |
-| [2026-12-19](20261219-p13-startup-backlight.md) | P13 起動時のバックライト制御 |
-| [2026-12-19](20261219-p13-otp-recovery-test.md) | P13 Input 購読復旧のホストテスト |
-| [2026-12-19](20261219-p13-final-review.md) | P13 統合レビュー・PSWITCH 同期境界 |
-| [2026-12-19](20261219-p13-validation-plan.md) | P13 設計・検証手順の集約 |
-| [2026-12-21](20261221-p13-ota-validation.md) | P13 統合 firmware build と OTA 検証 |
-| [2026-12-21](20261221-touch-watch.md) | LRADC タッチ停止監視の移植と OTA 試行 |
-| [2026-12-21](20261221-backlight-off-restore.md) | PWM0 バックライトの消灯と復帰 |
+- [移植対象一覧と担当段階](20261222-feature-port-inventory.md)
+- [移植元との初回比較・PW-SH6 baseline (P9)](20261217-experimental-feature-baseline.md)
+- [P10 起動信頼性と boot bundle](20261217-boot-reliability.md)
+- [P11 read-only rootfs と p4 電源断試験](20261217-storage-powercut.md)
+- [電池推定曲線](20261218-battery-estimate-curves.md)、[電池履歴](20261218-battery-history.md)、[12時間表示と選択イベント](20261222-p12-battery-history.md)
+- [蓋・タブレット移植](20261219-p13-lid-tablet-port.md)、[蓋・タブレット mode の後続確認](20261221-lid-tablet-mode.md)、[バックライト・浅い standby の実機確認](20261219-p13-hardware-validation.md)、[P13 統合 OTA](20261221-p13-ota-validation.md)
+- P13 の細かな調査: [統合](20261219-p13-consolidation.md)、[最終レビュー](20261219-p13-final-review.md)、[検証計画](20261219-p13-validation-plan.md)、[入力発見](20261218-p13-input-discovery.md)、[入力復旧](20261218-p13-input-recovery.md)、[OTP 購読復旧試験](20261219-p13-otp-recovery-test.md)、[起動入力](20261219-p13-startup-input.md)、[入力再起動](20261219-p13-input-restart.md)、[switch 同期](20261218-p13-switch-sync.md)、[switch 順序](20261219-p13-switch-ordering.md)、[switch retry](20261219-p13-switch-retry.md)、[PSWITCH 起動](20261219-p13-pswitch-startup.md)、[pen cancel](20261219-p13-pen-cancel.md)、[sensor loss](20261219-p13-sensor-loss.md)、[tablet unknown](20261219-p13-tablet-unknown.md)、[静的レビュー](20261219-p13-static-review.md)、[native review](20261219-p13-native-review.md)、[display recovery](20261218-p13-display-recovery.md)、[hardening](20261218-p13-hardening.md)、[standby](20261218-p13-standby.md)、[startup backlight](20261219-p13-startup-backlight.md)
+- [TouchWatch](20261221-touch-watch.md)、[backlight 消灯・復帰](20261221-backlight-off-restore.md)、[PSWITCH 短押し・長押し](20261221-p13-power-button.md)
+- P14: [USB QR reader](20261221-p14-qr-reader.md)、[CP2112 / ENV センサー](20261221-env-sensors.md)
+- P15: [充電制御と通常 build での既定無効化](20261222-charging-control.md)
+- P17: [署名付き Nerves firmware の HTTPS 更新](20261222-in-app-firmware-update.md)
+- P18: [動画](20261222-video-playback.md)、[MIDI](20261222-midi-playback.md)
+- [移植初期の再適用・総合記録](20261130-feature-port.md)
+
+## Nerves System と開発フロー
+
+- [Nerves 標準フロー調査](20260920-nerves-standard-flow-investigation.md)
+- [USB NCM / VintageNetDirect / NervesSSH 実機確認](20260922-usb-ncm-real-device-verification.md)
+- [USB HOST / NCM 切り替えの単純化](20260923-usb-mode-switch-simplification.md)
+- [mix upload の A/B 更新・永続データ確認](20260924-mix-upload-real-device-verification.md)、[automatic rollback 実機確認](20260924-automatic-rollback-real-device-verification.md)
+- [Nerves 2 互換](20261216-nerves2-compatibility.md)、[local build workflow](20261216-local-build-workflow.md)、[clean System build CI](20261216-clean-system-build-ci.md)、[package metadata と tool versions](20261216-package-metadata-tool-versions.md)
+- [標準 Nerves build への復帰](20261219-restore-standard-nerves-build.md)、[Nerves artifact build](20261220-nerves-artifact-build.md)
