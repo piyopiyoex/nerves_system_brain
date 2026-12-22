@@ -1924,9 +1924,11 @@ defmodule HelloKioskBrain.Kiosk do
 
   defp wifi_label(nil) do
     case HelloKioskBrain.WifiWatch.display() do
+      {:off, _} -> {"無効", @dim}
       {:no_ip, _} -> {"IP取得中…", @warn}
       {:no_link, _} -> {"未接続", @warn}
       {:no_dongle, _} -> {"ドングルなし", @warn}
+      {:ok, _} -> {"接続済み", @ok}
     end
   end
 

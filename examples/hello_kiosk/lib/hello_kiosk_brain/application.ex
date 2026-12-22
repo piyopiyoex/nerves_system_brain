@@ -35,6 +35,7 @@ defmodule HelloKioskBrain.Application do
           HelloKioskBrain.TimeSignal,
           HelloKioskBrain.WifiConfig,
           HelloKioskBrain.NetMode,
+          HelloKioskBrain.WifiWatch,
           HelloKioskBrain.SelfUpdate,
           HelloKioskBrain.CameraMonitor,
           HelloKioskBrain.KioskLauncher,
