@@ -17,6 +17,7 @@
 - `mise exec -- just app-check`: 123件成功（1 doctest、122 tests）
 - `mise exec -- just check-license`: 成功（371/371）
 - PR CI、PW-SH6での履歴表示と各しきい値・電源状態変化: 未確認
+- 2026-12-23の確認時はPW-SH6の `172.31.85.213` が応答せず、OTAは未実施。
 
 ## 残作業
 

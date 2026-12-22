@@ -16,7 +16,9 @@
 - `mise exec -- just app-format`: 成功
 - `mise exec -- just app-check`: 119件成功（1 doctest、118 tests）
 - 新しいhost testで減光無効時の120秒standby、閉蓋自動standbyのON/OFF、タッチ・ペン・キーの復帰条件、共有設定ファイルからの復元を確認した。
-- PR CI、PW-SH6での設定画面・物理操作・再起動後の復元は未確認。
+- PR #92 はmerge済み。CI run #189の全5 jobが成功し、System buildとfirmware buildもCIで確認した。
+- PW-SH6での設定画面・物理操作・再起動後の復元は未確認。
+- 2026-12-23の確認時は `172.31.85.213` からping応答がなく、SSH port 22にも接続できなかったためOTAしていない。
 
 ## 残作業
 
