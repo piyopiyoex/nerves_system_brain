@@ -125,6 +125,34 @@ defmodule HelloKioskBrainTest do
     assert File.read!(Path.join(root, "power_events.csv")) =~ "USB  connected verified"
   end
 
+  @tag :tmp_dir
+  test "PowerLog reads the latest previous exit from BootTrace", %{tmp_dir: root} do
+    alias HelloKioskBrain.PowerLog
+
+    boot_trace_path = Path.join(root, "boot.log")
+
+    File.write!(
+      boot_trace_path,
+      "10 application start boot_id=old powerup=0x1 previous_exit=poweroff\n" <>
+        "20 poweroff sts=0x0\n" <>
+        "30 application start boot_id=current powerup=0x2 previous_exit=ungraceful (reboot) " <>
+        "uboot_watchdog_disable=:ok power_reset_register=0x0\n" <>
+        "40 kiosk launcher start requested\n"
+    )
+
+    {:ok, _pid} =
+      PowerLog.start_link(
+        history_path: Path.join(root, "history.csv"),
+        events_path: Path.join(root, "events.csv"),
+        battery_log: Path.join(root, "battery.log"),
+        boot_trace_path: boot_trace_path,
+        min_epoch: 0
+      )
+
+    assert %{events: [{_time, "起動", "前回: ungraceful (reboot)"} | _]} =
+             PowerLog.snapshot(10_000)
+  end
+
   test "host config never enables boot watchdog fault injection" do
     host_config = Config.Reader.read!(Path.expand("../config/host.exs", __DIR__))
     app_config = host_config[:hello_kiosk_brain]
