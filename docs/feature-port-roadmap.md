@@ -16,15 +16,14 @@
 | P16 STR / RTC 起床 | PR #81 merge 済み、CI run #153 成功。host test 済み | standby 前に動画・音声付きデモを止め、復帰後は demo menu に戻す。手動・RTC 起床、時刻復元、画面・入力・USB・音声・network の復帰は実機で未確認。 | [STR worklog](worklog/20261222-str-integration.md) |
 | P17 署名付き遠隔更新 | 実装・CI・PW-SH6 OTA 確認済み。PR #76 を merge | 本番鍵による配布、通信断・容量不足・起動失敗の故障注入を行う。 | [P17 worklog](worklog/20261222-in-app-firmware-update.md) |
 | P18 動画・MIDI | 実装・CI・PW-SH6 OTA 確認済み。PR #74 / #75 を merge | 物理 UI 操作、実際の音声・表示・同期を確認する。任意素材を使う試験では権利と容量を確認し、通常 firmware に素材が入らないことを保つ。 | [video worklog](worklog/20261222-video-playback.md)、[MIDI worklog](worklog/20261222-midi-playback.md) |
-| P19 対応機種拡大 | PR #82 で SH1/5/6/7 の model 別通常 boot bundle を追加。後続 branch で SH7 の patched kernel / keymap / codec setup / USB bundle を追加 | CI で release checksum、DTB identity、SH7 patched kernel、BU26154 reset / speaker mode、HOST/NCM 切替、firmware tasks を確認する。SH7 の蓋 wiring / STR resume、PW-SH5 の key / audio / lid、PW-SH1 の 800×480 UI / I2C keyboard / audio、各機種の実機 boot / 復旧は未確認。 | [model boot bundle worklog](worklog/20261222-multibrain-boot-bundles.md)、[PW-SH7 worklog](worklog/20261222-pwsh7-device-support.md)、[feature inventory](worklog/20261222-feature-port-inventory.md) |
+| P19 対応機種拡大 | PR #82 で SH1/5/6/7 の model 別通常 boot bundle、PR #83 で SH7 実験 bundle を追加。PW-SH5 実験 bundle を実装中 | PW-SH5 bundle / firmware packaging を CI で確認する。PW-SH1 の 800×480 UI / I2C keyboard / audio を調査・対応する。SH5/SH7 の実機 boot、lid / reset wiring、STR resume、復旧は未確認。 | [model boot bundle worklog](worklog/20261222-multibrain-boot-bundles.md)、[PW-SH7 worklog](worklog/20261222-pwsh7-device-support.md)、[PW-SH5 worklog](worklog/20261222-pwsh5-device-support.md)、[feature inventory](worklog/20261222-feature-port-inventory.md) |
 
 ## 次の作業順
 
-1. P19 の model 別 boot bundle と firmware packaging を CI で確認する。PW-SH6 の既存 path を維持し、モデル違いの asset を混ぜない。
-2. PW-SH7 の keymap と custom boot bundle を CI で確認し、未確認の蓋 sensor は model DTB に加えない。
-3. PW-SH5 の keyboard / audio / lid 差分を調査し、機種別 bundle と driver を対応する。
-4. PW-SH1 の 800×480 UI profile と I2C keyboard を対応する。YMU818 は driver の初期化仕様が分かるまで未対応とする。
-5. P11〜P18 の実機未確認項目を、対象機器が使える範囲で追試する。充電制御は安全性の根拠が揃うまで有効化しない。
+1. PW-SH5 実験 bundle と firmware packaging を CI で確認し、未確認の reset / lid wiring は DTB に加えない。
+2. PW-SH1 の 800×480 UI profile と I2C keyboard を調査する。YMU818 は driver の初期化仕様が分かるまで未対応とする。
+3. SH5 / SH7 の実機 boot と復旧を対象機器が使える範囲で確認する。
+4. P11〜P18 の実機未確認項目を追試する。充電制御は安全性の根拠が揃うまで有効化しない。
 
 ## 共通の受入基準
 
