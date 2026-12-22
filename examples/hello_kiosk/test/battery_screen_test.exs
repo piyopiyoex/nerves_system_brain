@@ -1,7 +1,7 @@
 defmodule HelloKioskBrain.BatteryScreenTest do
   use ExUnit.Case, async: false
 
-  alias HelloKioskBrain.{BatteryScreen, PowerLog}
+  alias HelloKioskBrain.BatteryScreen
 
   test "touch selects 24-hour, 12-hour, and 6-hour ranges" do
     bat = BatteryScreen.default()
@@ -13,33 +13,14 @@ defmodule HelloKioskBrain.BatteryScreenTest do
   end
 
   test "selected event marker is drawn as separated short dashes" do
-    prefix = Path.join(System.tmp_dir!(), "battery-screen-#{System.unique_integer([:positive])}")
-    min_epoch = System.os_time(:second) - 1
-
-    {:ok, pid} =
-      PowerLog.start_link(
-        history_path: prefix <> "-history.csv",
-        events_path: prefix <> "-events.csv",
-        battery_log: prefix <> "-battery.log",
-        min_epoch: min_epoch
-      )
-
-    on_exit(fn ->
-      if Process.alive?(pid), do: GenServer.stop(pid)
-      File.rm(prefix <> "-history.csv")
-      File.rm(prefix <> "-events.csv")
-      File.rm(prefix <> "-battery.log")
-    end)
-
-    PowerLog.event("5V", "給電を開始")
-    assert [_event | _] = PowerLog.snapshot().events
+    now = System.os_time(:second)
 
     commands =
-      BatteryScreen.render(%{BatteryScreen.default() | sel: 0}, %{
-        mv: 3_800,
-        percent: 50,
-        on_5v: true
-      })
+      BatteryScreen.render(
+        %{BatteryScreen.default() | sel: 0},
+        %{mv: 3_800, percent: 50, on_5v: true},
+        %{hist: [], events: [{now, "5V", "給電を開始"}]}
+      )
       |> List.flatten()
 
     dashes =

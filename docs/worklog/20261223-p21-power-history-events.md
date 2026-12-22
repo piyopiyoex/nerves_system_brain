@@ -16,11 +16,10 @@
 - `mise exec -- just app-format`: 成功
 - `mise exec -- just app-check`: 123件成功（1 doctest、122 tests）
 - `mise exec -- just check-license`: 成功（371/371）
-- PR CI、PW-SH6での履歴表示と各しきい値・電源状態変化: 未確認
-- 2026-12-23の確認時はPW-SH6の `172.31.85.213` が応答せず、OTAは未実施。
+- PR #93 はsquash merge済み（`fc4fa8a`）。CI run #191 の全5 jobが成功し、clean Buildroot System build、PW-SH5 / SH7 boot bundle、firmware build、MBR検証を含む。
+- PW-SH6での履歴表示と各しきい値・電源状態変化: 未確認。2026-12-23の確認時は `172.31.85.213` がping応答せず、SSH port 22にも接続できずOTA未実施。
 
 ## 残作業
 
-- P20 設定PRのCI完了後にこの変更をmainへ載せ替え、独立PRのCIを通す。
 - PW-SH6で前回終了理由、充電回路状態・5V給電・standby・低残量イベントの一覧表示を確認する。
 - 充電制御を実験buildで有効にした状態の試験は、通常buildでの読み取りと分けて扱う。
