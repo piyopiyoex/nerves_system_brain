@@ -26,6 +26,7 @@ defmodule HelloKioskBrain.StandbyTest do
     active = Standby.new(0)
     standby = Standby.event(active, :power_button, 10)
     assert standby.mode == :standby
+    assert Standby.event(standby, :tick, 11).mode == :standby
     assert Standby.event(standby, :power_button, 20).mode == :active
 
     closed = Standby.event(standby, {:lid, :closed}, 30)

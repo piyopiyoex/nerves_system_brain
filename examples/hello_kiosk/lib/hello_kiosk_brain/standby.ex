@@ -22,7 +22,7 @@ defmodule HelloKioskBrain.Standby do
   def event(%{mode: :standby} = s, :power_button, now), do: event(s, :activity, now)
   def event(s, :power_button, _now), do: %{s | mode: :standby}
   def event(%{lid: :closed} = s, :tick, _now), do: %{s | mode: :standby}
-  def event(%{lid: :unknown, mode: :standby} = s, :tick, _now), do: s
+  def event(%{mode: :standby} = s, :tick, _now), do: s
   def event(%{lid: :closed} = s, _, _now), do: s
   def event(s, :activity, now), do: %{s | mode: :active, last: now}
 
