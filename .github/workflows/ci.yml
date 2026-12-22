@@ -112,8 +112,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes \
-            bc binutils build-essential bzip2 cpio curl diffutils file findutils flex \
-            e2fsprogs gawk git gzip libmnl-dev libncurses-dev make patch perl python3 rsync sed tar unzip wget which
+            bc binutils bison build-essential bzip2 cpio curl device-tree-compiler diffutils \
+            e2fsprogs file findutils flex gawk git gzip kmod libelf-dev libmnl-dev \
+            libncurses-dev libssl-dev make patch perl python3 rsync sed tar unzip wget which
 
       - name: Install fwup
         run: |
@@ -132,6 +133,12 @@ jobs:
           key: ubuntu-brain-buildroot-downloads-${{ hashFiles('mix.lock') }}
           restore-keys: ubuntu-brain-buildroot-downloads-
 
+      - name: Cache pinned Linux source archive
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/nerves-system-brain/linux-a9f534c7f53e7ee6bb2cb3581fd471cc964f1601.tar.gz
+          key: ubuntu-brain-linux-a9f534c7f53e7ee6bb2cb3581fd471cc964f1601-${{ hashFiles('tools/build_boot_assets.sh') }}
+
       - name: Prepare System dependencies
         run: just local-setup
 
@@ -142,8 +149,24 @@ jobs:
           test -s "o/brain/images/rootfs.tar"
           test -s "o/brain/images/rootfs.ext4"
 
+      - name: pinned kernel から STR module を含む boot bundle を作成
+        run: just boot-build "$RUNNER_TEMP/pwsh6-str-boot"
+
       - name: 開発用コマンドで hello_kiosk の firmware を作成
         run: just kiosk-firmware
+
+      - name: STR module を含む実験 firmware を作成
+        env:
+          BRAIN_KMOD_DIR: ${{ runner.temp }}/pwsh6-str-boot/kmod
+          BRAIN_STR: "1"
+        run: just kiosk-firmware
+
+      - name: STR module の梱包と通常 firmware からの除去を確認
+        run: |
+          str_module="examples/hello_kiosk/_build/brain_dev/lib/hello_kiosk_brain/priv/kmod/strres.ko"
+          test -s "$str_module"
+          just kiosk-firmware
+          test ! -e "$str_module"
 
       - name: firmware を一時イメージに書き込み MBR を検証
         run: just kiosk-check

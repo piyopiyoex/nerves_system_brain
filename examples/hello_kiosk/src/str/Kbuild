@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Build only the production resume module against the exact kernel tree.
+obj-m := strres.o
+strres-objs := strres_main.o strres_asm.o strres_soc.o

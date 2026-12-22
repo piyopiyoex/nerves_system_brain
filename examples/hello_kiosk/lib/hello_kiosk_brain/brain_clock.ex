@@ -53,14 +53,20 @@ defmodule HelloKioskBrain.BrainClock do
   def rtc_writes_enabled?,
     do: Application.get_env(:hello_kiosk_brain, :rtc_writes_enabled, false)
 
+  @doc "STR に入る前に、Linux 時刻から RTC への定期書き込みを止める。"
+  def suspend, do: GenServer.call(__MODULE__, :suspend, 5_000)
+
+  @doc "STR 復帰後に RTC から Linux 時刻を復元し、RTC 更新を再開する。"
+  def resume, do: GenServer.call(__MODULE__, :resume, 10_000)
+
   @impl true
   def init(_) do
     if rtc_writes_enabled?(), do: send(self(), :subscribe)
-    {:ok, nil}
+    {:ok, %{last_write: nil, paused?: false}}
   end
 
   @impl true
-  def handle_call({:set_time, epoch}, _from, last_write) do
+  def handle_call({:set_time, epoch}, _from, state) do
     result =
       with :ok <- set_linux_time(epoch) do
         if rtc_writes_enabled?() do
@@ -73,26 +79,53 @@ defmodule HelloKioskBrain.BrainClock do
         end
       end
 
-    now = if result == :ok and rtc_writes_enabled?(), do: monotonic(), else: last_write
-    {:reply, result, now}
+    last_write =
+      if result == :ok and rtc_writes_enabled?(), do: monotonic(), else: state.last_write
+
+    {:reply, result, %{state | last_write: last_write}}
+  end
+
+  def handle_call(:suspend, _from, state),
+    do: {:reply, :ok, %{state | paused?: true}}
+
+  def handle_call(:resume, _from, state) do
+    result =
+      case read_rtc() do
+        {:ok, epoch} when epoch >= @min_valid and epoch < @max_valid ->
+          set_linux_time(epoch)
+
+        {:ok, _epoch} ->
+          {:error, :invalid_rtc_epoch}
+
+        error ->
+          {:error, {:rtc_read, error}}
+      end
+
+    last_write =
+      if result == :ok and rtc_writes_enabled?(), do: monotonic(), else: state.last_write
+
+    {:reply, result, %{state | last_write: last_write, paused?: false}}
   end
 
   @impl true
-  def handle_info(:subscribe, last_write) do
+  def handle_info(:subscribe, state) do
     NervesTime.subscribe()
-    {:noreply, last_write}
+    {:noreply, state}
   catch
-    :exit, _ -> {:noreply, last_write}
+    :exit, _ -> {:noreply, state}
   end
 
-  def handle_info({:nerves_time, :sync_status, %{synchronized?: true}}, last_write),
-    do: {:noreply, sync_rtc(last_write)}
+  def handle_info(
+        {:nerves_time, :sync_status, %{synchronized?: true}},
+        %{paused?: false} = state
+      ),
+      do: {:noreply, %{state | last_write: sync_rtc(state.last_write)}}
 
-  def handle_info({:nerves_time, event, %{stratum: stratum}}, last_write)
+  def handle_info({:nerves_time, event, %{stratum: stratum}}, %{paused?: false} = state)
       when event in [:sync_acquired, :sync_updated] and stratum in 1..4,
-      do: {:noreply, sync_rtc(last_write)}
+      do: {:noreply, %{state | last_write: sync_rtc(state.last_write)}}
 
-  def handle_info(_, last_write), do: {:noreply, last_write}
+  def handle_info(_, state), do: {:noreply, state}
 
   defp sync_rtc(last_write) do
     now = monotonic()

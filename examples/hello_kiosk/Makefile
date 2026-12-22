@@ -55,6 +55,20 @@ TARGET_BINS += $(ENV4READ_BIN)
 TARGET_MODULES += $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE)
 endif
 
+ifeq ($(BRAIN_STR),1)
+ifeq ($(strip $(BRAIN_KMOD_DIR)),)
+$(error BRAIN_STR=1 requires BRAIN_KMOD_DIR with a matching strres.ko)
+endif
+STRRES_MODULE = $(BRAIN_KMOD_DIR)/strres.ko
+STRRES_PRIV_MODULE = $(PRIV_DIR)/kmod/strres.ko
+TARGET_MODULES += $(STRRES_PRIV_MODULE)
+else
+.PHONY: clean-str
+all: clean-str
+clean-str:
+	$(RM) $(PRIV_DIR)/kmod/strres.ko
+endif
+
 ifeq ($(BRAIN_DEMO_VIDEO),1)
 ifeq ($(strip $(NERVES_SDK_SYSROOT)),)
 $(error BRAIN_DEMO_VIDEO=1 requires a Brain target build with NERVES_SDK_SYSROOT)
@@ -140,8 +154,15 @@ $(HID_CP2112_PRIV_MODULE): $(HID_CP2112_MODULE) FORCE
 	cp "$<" "$@"
 endif
 
+ifeq ($(BRAIN_STR),1)
+$(STRRES_PRIV_MODULE): $(STRRES_MODULE) FORCE
+	@test -s "$<" || { echo "Missing STR module: $<" >&2; exit 1; }
+	@mkdir -p $(dir $@)
+	cp "$<" "$@"
+endif
+
 clean:
-	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(ENV4READ_BIN) $(PSWATCH_BIN) $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE) $(MIDI_PRIV_WAV) $(MIDI_PRIV_ETF)
+	$(RM) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(ENV4READ_BIN) $(PSWATCH_BIN) $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE) $(STRRES_PRIV_MODULE) $(MIDI_PRIV_WAV) $(MIDI_PRIV_ETF)
 	@rmdir $(MIDI_PRIV_DIR) 2>/dev/null || true
 
 FORCE:

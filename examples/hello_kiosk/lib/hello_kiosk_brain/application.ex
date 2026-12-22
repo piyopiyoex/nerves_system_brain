@@ -1,6 +1,7 @@
 defmodule HelloKioskBrain.Application do
   @moduledoc false
   use Application
+  require Logger
 
   @impl true
   def start(_type, _args) do
@@ -15,6 +16,7 @@ defmodule HelloKioskBrain.Application do
         HelloKioskBrain.BootTrace.record_boot()
         HelloKioskBrain.Data.migrate()
         HelloKioskBrain.StoragePowerCutTest.maybe_resume()
+        Logger.info("Str: load_module -> #{inspect(HelloKioskBrain.Str.load_module())}")
 
         [
           HelloKioskBrain.PowerLog,

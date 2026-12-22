@@ -59,7 +59,8 @@ path = [
   "examples/hello_kiosk/docs/adr/*.md",
   "examples/hello_kiosk/docs/worklog/*.md",
   "examples/hello_kiosk/docs/worklog/assets/kiosk_*.png",
-  "examples/hello_kiosk/docs/worklog/assets/lovyangfx_ja_phase0.png"
+  "examples/hello_kiosk/docs/worklog/assets/lovyangfx_ja_phase0.png",
+  "examples/hello_kiosk/src/str/README.md"
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
@@ -106,6 +107,18 @@ path = [
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "examples/hello_kiosk/src/str/Kbuild",
+  "examples/hello_kiosk/src/str/strres_main.c",
+  "examples/hello_kiosk/src/str/strres_asm.S",
+  "examples/hello_kiosk/src/str/strres_soc.c",
+  "examples/hello_kiosk/src/str/strres_soc.h"
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
+SPDX-License-Identifier = "GPL-2.0-only"
 
 # Icon data extracted from the LovyanGFX MovingIcons example and transformed for the kiosk demo.
 [[annotations]]
