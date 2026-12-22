@@ -57,7 +57,9 @@ else
         # Download into a temporary file on the same filesystem.
         partial=$(mktemp "$cache/.linux-$LINUX_REV.XXXXXX")
         trap 'rm -rf -- "$work" "$stage"; rm -f -- "$partial"' EXIT
-        curl --fail --location --retry 3 --output "$partial" \
+        # codeload が一時的に HTTP 429 を返す場合があるため、数分かけて再試行する。
+        curl --fail --location --retry 8 --retry-delay 15 --retry-max-time 300 \
+            --retry-connrefused --output "$partial" \
             "https://codeload.github.com/brain-hackers/linux-brain/tar.gz/$LINUX_REV"
         if ! verify_archive "$partial"; then
             printf 'error: downloaded Linux source archive checksum mismatch\n' >&2

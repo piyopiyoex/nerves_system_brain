@@ -37,4 +37,4 @@ CI では pinned kernel / STR module build、STR module 同梱 firmware build、
 
 ## 次の確認
 
-P12 PR #80 は CI run #149 の全 job 成功後に squash merge された（merge commit `4246716`）。この branch はその `main` を基点にしている。host test は完了し、P16 PR #81 を作成した。PR CI で kernel/module build と firmware packaging を確認する。実機試験の安全な電源条件と別 SD 復旧手順が用意できるまでは `/root/str_enabled` を作らない。
+P12 PR #80 は CI run #149 の全 job 成功後に squash merge された（merge commit `4246716`）。この branch はその `main` を基点にしている。host test は完了し、P16 PR #81 を作成した。CI run #152 は host / checks / System project が成功し、Buildroot の clean build も完了した。pinned Linux archive の codeload が HTTP 429 を返して `boot-build` が失敗したため、download retry を延長して再実行する。実機試験の安全な電源条件と別 SD 復旧手順が用意できるまでは `/root/str_enabled` を作らない。
