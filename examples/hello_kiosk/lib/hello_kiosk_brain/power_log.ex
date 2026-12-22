@@ -11,6 +11,7 @@ defmodule HelloKioskBrain.PowerLog do
   @history_path "/data/hello_kiosk/power_history.csv"
   @events_path "/data/hello_kiosk/power_events.csv"
   @battery_log "/data/hello_kiosk/battery.log"
+  @boot_trace_path "/data/hello_kiosk/boot.log"
   @history_header "t,mv,pct,state\n"
   @events_header "t,kind,text\n"
   @history_max 4_320
@@ -42,6 +43,7 @@ defmodule HelloKioskBrain.PowerLog do
       history_path: Keyword.get(opts, :history_path, @history_path),
       events_path: Keyword.get(opts, :events_path, @events_path),
       battery_log: Keyword.get(opts, :battery_log, @battery_log),
+      boot_trace_path: Keyword.get(opts, :boot_trace_path, @boot_trace_path),
       min_epoch: Keyword.get(opts, :min_epoch, @min_epoch),
       keep_s: Keyword.get(opts, :keep_s, @keep_s),
       history_max: Keyword.get(opts, :history_max, @history_max),
@@ -54,7 +56,7 @@ defmodule HelloKioskBrain.PowerLog do
       pending: []
     }
 
-    st = put_event(st, System.os_time(:second), mono(), "起動", boot_text())
+    st = pend(st, {:event, mono(), "起動", boot_text(st.boot_trace_path)})
     {:ok, st, {:continue, :load}}
   end
 
@@ -350,14 +352,23 @@ defmodule HelloKioskBrain.PowerLog do
 
   defp mono, do: System.monotonic_time(:second)
 
-  defp boot_text do
-    with {:ok, txt} <- File.read("/root/boot_history.log"),
-         last when is_binary(last) <- txt |> String.split("\n", trim: true) |> List.last(),
-         [_, previous] <- Regex.run(~r/prev=(\S+)/u, last) do
-      "前回: " <> previous
+  defp boot_text(path) do
+    with {:ok, txt} <- File.read(path),
+         line when is_binary(line) <- latest_boot_line(txt),
+         [_, previous] <- String.split(line, " previous_exit=", parts: 2) do
+      previous = previous |> String.split(" uboot_watchdog_disable=", parts: 2) |> List.first()
+
+      if previous == "", do: "", else: "前回: " <> previous
     else
       _ -> ""
     end
+  end
+
+  defp latest_boot_line(txt) do
+    txt
+    |> String.split("\n", trim: true)
+    |> Enum.reverse()
+    |> Enum.find(&String.contains?(&1, " application start boot_id="))
   end
 
   defp log_write_error(label, reason),
