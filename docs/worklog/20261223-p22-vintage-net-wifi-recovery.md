@@ -16,7 +16,7 @@
 - `mise exec -- just app-check`: 126件成功（1 doctest、125 tests）。
 - `mise exec -- just check-license`: 成功。
 - `mise exec -- elixir tools/check_markdown_links.exs`: 成功。
-- GitHub CI: PR作成後に実行する。
+- PR #94 は `1b084be` でsquash merge済み。CI run #195の全5 jobが成功し、clean Buildroot System build、PW-SH5 / SH7 bundle、firmware / STR packaging、MBR検査を含む。
 - PW-SH6 OTA、USB Wi-Fi切断・hotplug、mode切替、5V interruption後の表示と履歴: 未確認。前回確認時はNCM先 `172.31.85.213` に接続できなかった。
 
 ## 残作業

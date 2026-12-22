@@ -39,6 +39,7 @@ defmodule HelloKioskBrain.Application do
           HelloKioskBrain.SelfUpdate,
           HelloKioskBrain.CameraMonitor,
           HelloKioskBrain.KioskLauncher,
+          HelloKioskBrain.EnduranceTest,
           HelloKioskBrain.BootLoop
         ]
       else

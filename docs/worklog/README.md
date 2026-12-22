@@ -23,6 +23,7 @@
 - P21: [BootTrace と PowerLog の起動履歴連携](20261222-boot-history-integration.md)
 - [P21 電池状態・standby・低残量イベント](20261223-p21-power-history-events.md)
 - [P22 VintageNet Wi-Fi状態・復旧診断](20261223-p22-vintage-net-wifi-recovery.md)
+- [P23 endurance / STR cycle test](20261223-p23-endurance-test-harness.md)
 - [P20 camera URL の画面設定](20261222-p20-camera-url-settings.md)
 - [P20 音声出力先の自動 / USB 選択](20261222-p20-audio-output-mode.md)
 - [P20 減光・スタンバイ設定](20261223-p20-dim-standby-settings.md)

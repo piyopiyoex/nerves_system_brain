@@ -30,26 +30,25 @@
 |---|---|---|
 | P20 設定 parity | camera URL はPR #90 merge済み、CI run #185全5 job成功。auto/USB audio outputはPR #91 merge済み、CI run #187全5 job成功。減光・蓋連動・touch wakeはPR #92 merge済み、CI run #189全5 job成功。host test 119件成功 | PW-SH6へOTAし、全設定の画面操作・保存・再起動後の復元と、減光・閉蓋・touch wakeの切替動作を確認する。 | [P20 camera URL worklog](worklog/20261222-p20-camera-url-settings.md)、[P20 audio output mode worklog](worklog/20261222-p20-audio-output-mode.md)、[P20 dim / standby settings worklog](worklog/20261223-p20-dim-standby-settings.md) |
 | P21 電池履歴・起動診断 | BootTrace → PowerLog連携はPR #89 merge済み、CI run #183成功。電源状態変化・standby出入り・推定残量しきい値を追加したPR #93もmerge済み、CI run #191全5 job成功、host test 123件成功 | PW-SH6で前回終了理由と各イベントの画面表示を確認する。充電回路ONはPMUレジスタ状態、満充電は5V・充電停止・電圧しきい値による推定として記録し、実電流・充電完了の実測と区別する。 | [BootTrace / PowerLog worklog](worklog/20261222-boot-history-integration.md)、[P21 event history worklog](worklog/20261223-p21-power-history-events.md) |
-| P22 VintageNet Wi-Fi状態・復旧診断 | VintageNet propertyを監視し、Wi-Fi無効・dongle不在・未接続・IPv4待ち・接続状態を表示。状態変化をPowerLogへ記録。host test 126件成功。CIとPW-SH6確認は未実施。USB/Wi-Fi再接続とmode適用はVintageNet / NetModeが担当 | PW-SH6でUSB Wi-Fi切断・再接続、mode切替、5V interruption後のVintageNet stateと画面表示・履歴を確認する。アプリ側のUSB reset、daemon kill、host rebootは実装しない。 | [P22 VintageNet Wi-Fi worklog](worklog/20261223-p22-vintage-net-wifi-recovery.md) |
-| P23 endurance / storage test | PW-SH6向けの反復試験ツール | 明示的な開始・停止、電池駆動の前提、永続進捗、cycle上限、CSV結果を持つ。既存のStoragePowerCutTestのchecksum検査と重複させない。 |
+| P22 VintageNet Wi-Fi状態・復旧診断 | 実装済み。PR #94 merge、CI run #195全5 job成功、host test 126件成功。VintageNet propertyを監視し、Wi-Fi状態表示とPowerLog記録を行う。 | PW-SH6でUSB Wi-Fi切断・再接続、mode切替、5V interruption後のVintageNet stateと画面表示・履歴を確認する。 | [P22 VintageNet Wi-Fi worklog](worklog/20261223-p22-vintage-net-wifi-recovery.md) |
+| P23 endurance / storage test | 実装済み。IExからの明示開始・停止、battery-only gate、checksum付き進捗、最大30 cycle、同期CSVを追加。既存のStoragePowerCutTestとは別のSTR耐久試験。host test 130件成功。P23 CI待ち | 実験用STRが有効なPW-SH6へOTAし、短い間隔で開始・停止・cycle上限・再起動後の中断/resume・CSVを確認する。電池電圧しきい値と5V pauseも実機で確認する。 | [P23 endurance worklog](worklog/20261223-p23-endurance-test-harness.md) |
 | P24 standby電力 | 減速とwake latency | まずidle/standby時の負荷と消費を測定する。その後CPU frequency policyの要否を判断し、復帰遅延と通常動作も確認する。 |
 
 ### P20 / P21 の静的調査メモ
 
-- cameraはCameraMonitorに取得・再試行処理がある。target configのsnapshot_urlはnil。P20ブランチでは設定画面の画面キーボードからHTTP URLを編集・保存し、共有設定ファイルに永続化する。host testは108件成功（1 doctest、107 tests）。P20 CIとPW-SH6でのUI・再起動後復元は未確認。
+- P20はcamera URL (PR #90 / CI #185)、audio output mode (PR #91 / CI #187)、減光・standby設定 (PR #92 / CI #189)を実装済み。画面操作、永続化と実機の遷移はPW-SH6で未確認。
 - Mixerは本体のspeaker/headphone routeを保存・適用する。移植元にあるautomatic/USB output modeの選択は現行コードに見当たらない。減光時間や蓋・touchに関するStandby設定も、設定画面での利用者変更項目になっていない。
-- BootTraceは/data/hello_kiosk/boot.logへprevious_exit=...を記録する。PowerLogを同じpathとformatに合わせ、最新のapplication start行から前回終了理由を取り込むようにした。同期済み時計で起動イベントを読み込み前に捨てないよう、初期イベントをload後にflushする。host test で通常ログ、ungraceful (reboot)、後続のU-Boot情報を確認した。PW-SH6 OTA/runtime確認は未実施。
-- P22では移植元のWifiWatchの直接的なnetwork process再起動やUSB resetを持ち込まず、VintageNet propertyの監視とPowerLog記録に置き換える。NetModeがinterface再出現時に選択中modeを適用し、接続retryはVintageNetに任せる。VintageNetはretry回数を公開していないため、Kiosk互換tupleのcountは回数を示さない。
+- P21はBootTraceの前回終了理由連携 (PR #89 / CI #183)と、電源・standby・低残量イベント (PR #93 / CI #191)を実装済み。イベントの画面表示はPW-SH6で未確認。
+- P22は移植元のWifiWatchによるnetwork process再起動やUSB resetを持ち込まず、VintageNet propertyの監視とPowerLog記録に置き換えた。NetModeがinterface再出現時に選択中modeを適用し、接続retryはVintageNetに任せる。VintageNetはretry回数を公開していないため、Kiosk互換tupleのcountは回数を示さない。
+- P23は移植元の設定ファイルによる自動開始をIExの明示開始へ変更し、cycle数を30以下に制限する。再起動でrun中だった場合は勝手に続行せず、中断記録から明示resumeを要求する。STR実験module/flagがないbuildでは開始できない。
 
 ## 次の作業順
 
-1. P20のcamera URL、audio output、減光・standby設定をPW-SH6へOTAし、画面操作・保存・再起動後の復元を確認する。ネットワークカメラが使える場合に映像取得も確認する。
-2. P21 の実装をPW-SH6へOTAし、前回終了理由と各イベントを画面で確認する。推定値と実測値の境界が履歴表示で明確であることも確認する。
-3. P22をPW-SH6へOTAし、VintageNet管理下でUSB Wi-Fi切断・hotplug・mode切替・5V復帰時の状態表示と履歴を確認する。
-4. P16の浅いstandbyでdemo停止・復帰画面を確認する。STR / RTCは外部5Vを外す安全手順と復旧経路が揃ってから試験する。
-5. P23 endurance toolingを、既存のStoragePowerCutTestと役割を分けて実装する。
-6. P24は電力とwake latencyの測定後にCPU frequency policyを判断する。
-7. P11〜P18の物理確認を続ける。TouchWatch固着注入、p4/SD電源断、P12 network切替、P17/P18の物理UI、P14実機機器は各条件が揃った範囲で進める。P15の充電制御は安全条件が揃うまで有効化しない。
+1. P23を実験用STR buildのPW-SH6へOTAし、短縮cycleとcycle上限、CSV、停止/resumeを確認する。
+2. P20〜P22の設定・履歴・Wi-Fi状態をPW-SH6で確認する。Wi-Fi用USB adapterが利用できない場合は、画面・保存状態とネットワーク実機試験を分けて記録する。
+3. P16の浅いstandbyでdemo停止・復帰画面を確認する。STR / RTCは外部5Vを外す安全手順と復旧経路が揃ってから試験する。
+4. P24はidle / standby電力とwake latencyの測定後にCPU frequency policyを判断する。
+5. P11〜P18の物理確認を続ける。TouchWatch固着注入、p4/SD電源断、P12 network切替、P17/P18の物理UI、P14実機機器は各条件が揃った範囲で進める。P15の充電制御は安全条件が揃うまで有効化しない。
 
 ## 共通の受入基準
 
