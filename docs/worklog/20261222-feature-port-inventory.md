@@ -46,3 +46,4 @@
 - P12 電池・履歴: [battery worklog](20261218-battery-history.md)、[12時間表示の追記](20261222-p12-battery-history.md)
 - P13 / P14: [worklog 索引](README.md)
 - P17 / P18: [遠隔更新](20261222-in-app-firmware-update.md)、[動画](20261222-video-playback.md)、[MIDI](20261222-midi-playback.md)
+- P19: [model 別 boot bundle](20261222-multibrain-boot-bundles.md)、[PW-SH7 keymap と patched kernel](20261222-pwsh7-device-support.md)

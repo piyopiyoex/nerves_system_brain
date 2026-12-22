@@ -18,7 +18,7 @@
 - P16: [STR / RTC 復帰](20261222-str-integration.md)
 - P17: [署名付き Nerves firmware の HTTPS 更新](20261222-in-app-firmware-update.md)
 - P18: [動画](20261222-video-playback.md)、[MIDI](20261222-midi-playback.md)
-- P19: [model 別 boot bundle と USB mode](20261222-multibrain-boot-bundles.md)
+- P19: [model 別 boot bundle と USB mode](20261222-multibrain-boot-bundles.md)、[PW-SH7 keymap と実験 boot bundle](20261222-pwsh7-device-support.md)
 - [移植初期の再適用・総合記録](20261130-feature-port.md)
 
 ## Nerves System と開発フロー

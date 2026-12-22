@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build an experimental PW-SH6 boot bundle for provisioning a separate SD card.
+# Build an experimental PW-SH boot bundle for provisioning a separate SD card.
 set -euo pipefail
 
 REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
@@ -8,12 +8,33 @@ LINUX_SHA256=1ae58f8a9ffa7f818455f7ea6d381b2305e617f4a81a0b98f89bcea31b820198
 CROSS_COMPILE=${CROSS_COMPILE:-"$REPO_ROOT/o/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-"}
 USB0=/ahb@80080000/usb@80080000
 
-if [[ $# -ne 1 ]]; then
-    printf 'Usage: %s NEW_OUTPUT_DIR\n' "$0" >&2
+if [[ $# -eq 1 ]]; then
+    MODEL=sh6
+    OUTPUT_DIR=$1
+elif [[ $# -eq 2 ]]; then
+    MODEL=$1
+    OUTPUT_DIR=$2
+else
+    printf 'Usage: %s [sh6|sh7] NEW_OUTPUT_DIR\n' "$0" >&2
     exit 2
 fi
 
-OUTPUT_DIR=$1
+case "$MODEL" in
+    sh6) BOOTLOADER_FILENAME=edsh6exe.bin ;;
+    sh7) BOOTLOADER_FILENAME=edsh7exe.bin ;;
+    *)
+        printf 'error: unsupported model: %s (supported: sh6, sh7)\n' "$MODEL" >&2
+        exit 2
+        ;;
+esac
+if [[ "$MODEL" != sh6 && -n ${BRAIN_BOOT_ASSET_DIR:-} ]]; then
+    printf 'error: BRAIN_BOOT_ASSET_DIR is only supported for the PW-SH6 bundle\n' >&2
+    exit 2
+fi
+DTB_FILENAME="imx28-pw${MODEL}.dtb"
+PERIPHERAL_DTB_FILENAME="imx28-pw${MODEL}-peripheral.dtb"
+EXPECTED_MODEL="SHARP Brain PW-${MODEL^^}"
+KERNEL_LOCALVERSION="-pwsh${MODEL#sh}-port"
 parent=$(dirname -- "$OUTPUT_DIR")
 mkdir -p -- "$parent"
 parent=$(cd -- "$parent" && pwd -P)
@@ -73,9 +94,30 @@ else
     fi
     tar --extract --gzip --file "$archive" --directory "$src" --strip-components=1
 fi
-for patch in "$REPO_ROOT"/boot/patches/*.patch; do
-    (cd "$src" && git apply "$patch")
-done
+apply_patch()
+{
+    local patch=$1
+    shift
+    (cd "$src" && git apply "$@" "$patch")
+}
+
+if [[ "$MODEL" == sh6 ]]; then
+    for patch in "$REPO_ROOT"/boot/patches/000[1-6]-*.patch; do
+        apply_patch "$patch"
+    done
+else
+    # Reuse only the driver hunks that apply across models. The other hunks
+    # in 0002 and 0003 target the SH6 DTS; SH7 has its own keymap and codec
+    # nodes in 0007 and 0008.
+    apply_patch "$REPO_ROOT/boot/patches/0002-pwsh6-back-and-symbol.patch" \
+        --include=drivers/input/keyboard/brain-kbd-gpio.c
+    apply_patch "$REPO_ROOT/boot/patches/0003-pwsh6-bu26154.patch" \
+        --include='sound/soc/**'
+    apply_patch "$REPO_ROOT/boot/patches/0004-pwsh6-bu26154-init.patch"
+    apply_patch "$REPO_ROOT/boot/patches/0005-pwsh6-bu26154-headphones.patch"
+    apply_patch "$REPO_ROOT/boot/patches/0007-pwsh7-keymap.patch"
+    apply_patch "$REPO_ROOT/boot/patches/0008-pwsh7-bu26154-dts.patch"
+fi
 
 export KBUILD_BUILD_TIMESTAMP="2026-03-24 17:56:59 UTC"
 export KBUILD_BUILD_USER=brain
@@ -86,7 +128,7 @@ kernel_make=(make -C "$src" ARCH=arm CROSS_COMPILE="$CROSS_COMPILE")
 "$src/scripts/config" --file "$src/.config" --enable SND_SOC_MXS_BU26154 \
     --enable KEYBOARD_GPIO --enable BT --enable BT_BREDR --enable BT_LE \
     --enable BT_HCIBTUSB --enable BT_HCIBTUSB_RTL --enable SUSPEND \
-    --module USB_ACM --set-str LOCALVERSION -pwsh6-port --disable LOCALVERSION_AUTO
+    --module USB_ACM --set-str LOCALVERSION "$KERNEL_LOCALVERSION" --disable LOCALVERSION_AUTO
 "${kernel_make[@]}" olddefconfig
 for option in SND_SOC_MXS_BU26154 KEYBOARD_GPIO BT BT_BREDR BT_LE BT_HCIBTUSB BT_HCIBTUSB_RTL BT_RTL; do
     if ! grep -qx "CONFIG_${option}=y" "$src/.config"; then
@@ -102,7 +144,7 @@ if ! grep -qx 'CONFIG_USB_ACM=m' "$src/.config"; then
     printf 'error: CONFIG_USB_ACM must be built as a module\n' >&2
     exit 1
 fi
-"${kernel_make[@]}" -j "${BRAIN_KERNEL_JOBS:-$(nproc)}" zImage imx28-pwsh6.dtb modules
+"${kernel_make[@]}" -j "${BRAIN_KERNEL_JOBS:-$(nproc)}" zImage "$DTB_FILENAME" modules
 cdc_acm_module=$src/drivers/usb/class/cdc-acm.ko
 if [[ ! -s "$cdc_acm_module" ]]; then
     printf 'error: cdc-acm.ko was not built\n' >&2
@@ -132,96 +174,152 @@ if [[ "$cdc_vermagic" != "$hid_vermagic" ]]; then
     exit 1
 fi
 
-# この kernel の header と symbol に対して復帰 module を構築する。
-str_module_src=$work/strres
-mkdir "$str_module_src"
-install -m 0644 "$REPO_ROOT/examples/hello_kiosk/src/str/Kbuild" \
-    "$REPO_ROOT/examples/hello_kiosk/src/str/strres_main.c" \
-    "$REPO_ROOT/examples/hello_kiosk/src/str/strres_asm.S" \
-    "$REPO_ROOT/examples/hello_kiosk/src/str/strres_soc.c" \
-    "$REPO_ROOT/examples/hello_kiosk/src/str/strres_soc.h" "$str_module_src/"
-"${kernel_make[@]}" M="$str_module_src" modules
-str_module=$str_module_src/strres.ko
-if [[ ! -s "$str_module" ]]; then
-    printf 'error: strres.ko was not built\n' >&2
-    exit 1
-fi
-str_vermagic=$(modinfo -F vermagic "$str_module")
-if [[ "$str_vermagic" != "$cdc_vermagic" ]]; then
-    printf 'error: STR module vermagic differs (%s vs %s)\n' \
-        "$str_vermagic" "$cdc_vermagic" >&2
-    exit 1
+str_module=
+if [[ "$MODEL" == sh6 ]]; then
+    # STR hardware resume has only been verified on PW-SH6. Do not make the
+    # module available to another model until its resume path is confirmed.
+    str_module_src=$work/strres
+    mkdir "$str_module_src"
+    install -m 0644 "$REPO_ROOT/examples/hello_kiosk/src/str/Kbuild" \
+        "$REPO_ROOT/examples/hello_kiosk/src/str/strres_main.c" \
+        "$REPO_ROOT/examples/hello_kiosk/src/str/strres_asm.S" \
+        "$REPO_ROOT/examples/hello_kiosk/src/str/strres_soc.c" \
+        "$REPO_ROOT/examples/hello_kiosk/src/str/strres_soc.h" "$str_module_src/"
+    "${kernel_make[@]}" M="$str_module_src" modules
+    str_module=$str_module_src/strres.ko
+    if [[ ! -s "$str_module" ]]; then
+        printf 'error: strres.ko was not built\n' >&2
+        exit 1
+    fi
+    str_vermagic=$(modinfo -F vermagic "$str_module")
+    if [[ "$str_vermagic" != "$cdc_vermagic" ]]; then
+        printf 'error: STR module vermagic differs (%s vs %s)\n' \
+            "$str_vermagic" "$cdc_vermagic" >&2
+        exit 1
+    fi
 fi
 
-mkdir "$work/release"
-# Reuse the repository's checksum-verified stock release files when present.
-# The fetcher will verify their hashes and request the release only if this
-# local set is incomplete or differs from the pinned release.
-for asset in edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb; do
-    if [[ -s "$REPO_ROOT/boot/$asset" ]]; then
-        install -m 0644 "$REPO_ROOT/boot/$asset" "$work/release/$asset"
-    fi
-done
-"$REPO_ROOT/tools/fetch_boot_assets.sh" "$work/release"
+if [[ "$MODEL" == sh6 ]]; then
+    mkdir "$work/release"
+    # Reuse the repository's checksum-verified stock release files when present.
+    # The fetcher verifies their hashes and requests the release only if needed.
+    for asset in "$BOOTLOADER_FILENAME" zImage "$DTB_FILENAME" "$PERIPHERAL_DTB_FILENAME"; do
+        if [[ -s "$REPO_ROOT/boot/$asset" ]]; then
+            install -m 0644 "$REPO_ROOT/boot/$asset" "$work/release/$asset"
+        fi
+    done
+    "$REPO_ROOT/tools/fetch_boot_assets.sh" "$work/release"
+else
+    "$REPO_ROOT/tools/fetch_model_boot_assets.sh" "$MODEL" "$work/release"
+fi
+
 bundle=$work/bundle
 mkdir "$bundle"
-install -m 0644 "$work/release/edsh6exe.bin" "$src/arch/arm/boot/zImage" \
-    "$src/arch/arm/boot/dts/imx28-pwsh6.dtb" "$bundle/"
-host_dtb=$bundle/imx28-pwsh6.dtb
-ncm_dtb=$bundle/imx28-pwsh6-peripheral.dtb
+install -m 0644 "$work/release/$BOOTLOADER_FILENAME" "$src/arch/arm/boot/zImage" \
+    "$src/arch/arm/boot/dts/$DTB_FILENAME" "$bundle/"
+host_dtb=$bundle/$DTB_FILENAME
+ncm_dtb=$bundle/$PERIPHERAL_DTB_FILENAME
 mkdir -p "$bundle/kmod"
 install -m 0644 "$cdc_acm_module" "$bundle/kmod/cdc-acm.ko"
 install -m 0644 "$hid_cp2112_module" "$bundle/kmod/hid-cp2112.ko"
-install -m 0644 "$str_module" "$bundle/kmod/strres.ko"
+if [[ -n "$str_module" ]]; then
+    install -m 0644 "$str_module" "$bundle/kmod/strres.ko"
+fi
 if [[ $(fdtget "$host_dtb" "$USB0" dr_mode) != host ]]; then
-    printf 'error: unexpected USB0 mode in the compiled PW-SH6 DTB\n' >&2
+    printf 'error: unexpected USB0 mode in the compiled %s DTB\n' "$MODEL" >&2
     exit 1
 fi
-# Port the measured PW-SH6 Hall sensor wiring from hello_kiosk_brain.
-# Resolve the GPIO controller through its alias, never a fixed phandle.
-gpio0=$(fdtget -t s "$host_dtb" /aliases gpio0)
-phandle=$(fdtget -t x "$host_dtb" "$gpio0" phandle)
-fdtput -c "$host_dtb" /lid-switches
-fdtput -t s "$host_dtb" /lid-switches compatible gpio-keys
-fdtput -t s "$host_dtb" /lid-switches label brain-lid
-for spec in 'lid lid-closed 6 0 0' 'tablet tablet-mode 7 1 1'; do
-    read -r node label pin polarity code <<< "$spec"
-    path=/lid-switches/$node
-    fdtput -c "$host_dtb" "$path"
-    fdtput -t s "$host_dtb" "$path" label "$label"
-    fdtput -t x "$host_dtb" "$path" gpios "$phandle" "$pin" "$polarity"
-    fdtput -t x "$host_dtb" "$path" linux,input-type 5
-    fdtput -t x "$host_dtb" "$path" linux,code "$code"
-    fdtput -t x "$host_dtb" "$path" debounce-interval 32
-done
+if [[ "$MODEL" == sh6 ]]; then
+    # Port the measured PW-SH6 Hall sensor wiring from hello_kiosk_brain.
+    # Resolve the GPIO controller through its alias, never a fixed phandle.
+    gpio0=$(fdtget -t s "$host_dtb" /aliases gpio0)
+    phandle=$(fdtget -t x "$host_dtb" "$gpio0" phandle)
+    fdtput -c "$host_dtb" /lid-switches
+    fdtput -t s "$host_dtb" /lid-switches compatible gpio-keys
+    fdtput -t s "$host_dtb" /lid-switches label brain-lid
+    for spec in 'lid lid-closed 6 0 0' 'tablet tablet-mode 7 1 1'; do
+        read -r node label pin polarity code <<< "$spec"
+        path=/lid-switches/$node
+        fdtput -c "$host_dtb" "$path"
+        fdtput -t s "$host_dtb" "$path" label "$label"
+        fdtput -t x "$host_dtb" "$path" gpios "$phandle" "$pin" "$polarity"
+        fdtput -t x "$host_dtb" "$path" linux,input-type 5
+        fdtput -t x "$host_dtb" "$path" linux,code "$code"
+        fdtput -t x "$host_dtb" "$path" debounce-interval 32
+    done
+fi
 cp "$host_dtb" "$ncm_dtb"
 fdtput -t s "$ncm_dtb" "$USB0" dr_mode peripheral
 
 # Validate both final blobs before publishing any boot assets.
 for dtb in "$host_dtb" "$ncm_dtb"; do
-    [[ $(fdtget -t s "$dtb" /lid-switches compatible) == gpio-keys ]]
-    [[ $(fdtget -t s "$dtb" /lid-switches label) == brain-lid ]]
-    for spec in 'lid 6 0 0' 'tablet 7 1 1'; do
-        read -r node pin polarity code <<< "$spec"
-        path=/lid-switches/$node
-        [[ $(fdtget -t x "$dtb" "$path" gpios) == "$phandle $pin $polarity" ]]
-        [[ $(fdtget -t x "$dtb" "$path" linux,input-type) == 5 ]]
-        [[ $(fdtget -t x "$dtb" "$path" linux,code) == "$code" ]]
-        [[ $(fdtget -t x "$dtb" "$path" debounce-interval) == 32 ]]
-    done
+    actual_model=$(fdtget -t s "$dtb" / model)
+    compatible=$(fdtget -t s "$dtb" / compatible)
+    if [[ "$actual_model" != "$EXPECTED_MODEL" ||
+          "${compatible%% *}" != "sharp,pw-$MODEL" ]]; then
+        printf 'error: %s identifies as %s (%s), expected %s\n' \
+            "$dtb" "$actual_model" "$compatible" "$EXPECTED_MODEL" >&2
+        exit 1
+    fi
+    if [[ "$dtb" == "$host_dtb" ]]; then
+        expected_mode=host
+    else
+        expected_mode=peripheral
+    fi
+    actual_mode=$(fdtget -t s "$dtb" "$USB0" dr_mode)
+    if [[ "$actual_mode" != "$expected_mode" ]]; then
+        printf 'error: %s has USB0 dr_mode=%s, expected %s\n' \
+            "$dtb" "$actual_mode" "$expected_mode" >&2
+        exit 1
+    fi
+    codec=/apb@80000000/apbx@80040000/i2c@80058000/codec@1a
+    if [[ $(fdtget -t s "$dtb" "$codec" compatible) != rohm,bu26154 ||
+          $(fdtget -t x "$dtb" "$codec" reg) != 1a ]] ||
+        ! fdtget -p "$dtb" "$codec" | grep -Fxq rohm,speaker-class-d; then
+        printf 'error: %s has an incomplete BU26154 node\n' "$dtb" >&2
+        exit 1
+    fi
+    read -r _ reset_pin reset_polarity <<< "$(fdtget -t x "$dtb" "$codec" reset-gpios)"
+    if [[ "$reset_pin" != 1c || "$reset_polarity" != 1 ]]; then
+        printf 'error: %s has unexpected BU26154 reset wiring\n' "$dtb" >&2
+        exit 1
+    fi
+    if [[ "$MODEL" == sh6 ]]; then
+        [[ $(fdtget -t s "$dtb" /lid-switches compatible) == gpio-keys ]]
+        [[ $(fdtget -t s "$dtb" /lid-switches label) == brain-lid ]]
+        for spec in 'lid 6 0 0' 'tablet 7 1 1'; do
+            read -r node pin polarity code <<< "$spec"
+            path=/lid-switches/$node
+            [[ $(fdtget -t x "$dtb" "$path" gpios) == "$phandle $pin $polarity" ]]
+            [[ $(fdtget -t x "$dtb" "$path" linux,input-type) == 5 ]]
+            [[ $(fdtget -t x "$dtb" "$path" linux,code) == "$code" ]]
+            [[ $(fdtget -t x "$dtb" "$path" debounce-interval) == 32 ]]
+        done
+    else
+        keymap=$(fdtget -t x "$dtb" /keyboard_gpio keymap)
+        for entry in '0 3 9e' '3 4 72' '2 4 7f'; do
+            if [[ " $keymap " != *" $entry "* ]]; then
+                printf 'error: missing PW-SH7 keymap entry %s\n' "$entry" >&2
+                exit 1
+            fi
+        done
+    fi
 done
 [[ $(fdtget "$ncm_dtb" "$USB0" dr_mode) == peripheral ]]
-install -m 0644 "$bundle/edsh6exe.bin" "$bundle/zImage" "$bundle/imx28-pwsh6.dtb" \
-    "$bundle/imx28-pwsh6-peripheral.dtb" "$stage/"
+install -m 0644 "$bundle/$BOOTLOADER_FILENAME" "$bundle/zImage" "$host_dtb" "$ncm_dtb" "$stage/"
 mkdir -p "$stage/kmod"
-install -m 0644 "$bundle/kmod/cdc-acm.ko" "$bundle/kmod/hid-cp2112.ko" \
-    "$bundle/kmod/strres.ko" "$stage/kmod/"
-(cd "$stage" && sha256sum edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb \
-    kmod/cdc-acm.ko kmod/hid-cp2112.ko kmod/strres.ko > SHA256SUMS)
+install -m 0644 "$bundle/kmod/cdc-acm.ko" "$bundle/kmod/hid-cp2112.ko" "$stage/kmod/"
+checksum_files=("$BOOTLOADER_FILENAME" zImage "$DTB_FILENAME" "$PERIPHERAL_DTB_FILENAME" \
+    kmod/cdc-acm.ko kmod/hid-cp2112.ko)
+if [[ -n "$str_module" ]]; then
+    install -m 0644 "$bundle/kmod/strres.ko" "$stage/kmod/"
+    checksum_files+=(kmod/strres.ko)
+fi
+(cd "$stage" && sha256sum "${checksum_files[@]}" > SHA256SUMS)
 # Publish the complete bundle, not a partially copied directory.
 mv -T --no-clobber -- "$stage" "$OUTPUT_DIR"
 if [[ -d "$stage" ]]; then
     printf 'error: output directory appeared during build\n' >&2
     exit 1
 fi
-printf 'Built experimental PW-SH6 boot bundle in %s\n' "$OUTPUT_DIR"
+printf 'Built experimental PW-%s boot bundle in %s\n' "${MODEL^^}" "$OUTPUT_DIR"

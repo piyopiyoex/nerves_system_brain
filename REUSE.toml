@@ -204,11 +204,11 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 nerves_system_brain contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
-# Linux kernel patch series for the experimental PW-SH6 boot bundle.
+# Linux kernel patch series for experimental PW-SH6 / PW-SH7 boot bundles.
 [[annotations]]
 path = ["boot/patches/*.patch"]
 precedence = "aggregate"
-SPDX-FileCopyrightText = ["brain-hackers/linux-brain contributors", "PW-SH6 kernel patch authors (see patch headers)"]
+SPDX-FileCopyrightText = ["brain-hackers/linux-brain contributors", "PW-SH6 / PW-SH7 kernel patch authors (see patch headers)"]
 SPDX-License-Identifier = "GPL-2.0-only"
 
 # External CP2112 module build glue and kernel driver compatibility patch.
