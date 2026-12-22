@@ -118,6 +118,16 @@ defmodule HelloKioskBrain.Kiosk do
   @set_chg_btn {196, 222, 600, 36}
   @set_update_btn {196, 266, 600, 36}
   @set_update_chg_btn {196, 310, 600, 36}
+  @set_dim_btn {196, 350, 600, 30}
+  @set_stb_btn {196, 386, 600, 30}
+  # 自動 standby は既存どおり120秒。減光はそれより前の 0 / 30 / 60 秒から選ぶ。
+  @dim_steps [0, 30, 60]
+  @dim_btn_w 150
+  @dim_btn_gap 30
+  @dim_btn_y 130
+  @dim_btn_h 72
+  @stb_lid_toggle {177, 132, 540, 60}
+  @stb_touch_toggle {177, 218, 540, 60}
   @update_action_btn {332, 364, 190, 52}
   @update_rollback_btn {584, 364, 220, 52}
   @chg_steps [50, 80, 120, 200, 300]
@@ -187,6 +197,8 @@ defmodule HelloKioskBrain.Kiosk do
         HelloKioskBrain.Standby.new(
           System.monotonic_time(:millisecond),
           Application.get_env(:hello_kiosk_brain, :standby, [])
+          |> Keyword.put(:dim_ms, dim_secs() * 1000)
+          |> Keyword.put(:lid_standby, stb_lid?())
         ),
       standby_enabled: standby_enabled,
       display_recovery: HelloKioskBrain.DisplayRecovery.new(initial_backlight, :standby),
@@ -416,7 +428,7 @@ defmodule HelloKioskBrain.Kiosk do
     do: {:noreply, %{st | swallow_touch: false}}
 
   def handle_info({:touch, x, y}, st) do
-    {st, consume} = display_activity(st)
+    {st, consume} = display_activity(st, :touch)
     if consume, do: {:noreply, st}, else: dispatch_touch(st, x, y)
   end
 
@@ -424,7 +436,7 @@ defmodule HelloKioskBrain.Kiosk do
     if HelloKioskBrain.Standby.keyboard_blocked?(st.standby) do
       {:noreply, st}
     else
-      {st, consume} = display_activity(st)
+      {st, consume} = display_activity(st, :key)
       if consume, do: {:noreply, st}, else: on_key(st, code)
     end
   end
@@ -513,7 +525,7 @@ defmodule HelloKioskBrain.Kiosk do
 
   # 手書きの入力(Input の {:pen, ...})を、pen/4 を持つデモへ
   def handle_info({:pen, phase, x, y}, st) do
-    {st, consume} = display_activity(st)
+    {st, consume} = display_activity(st, :pen)
 
     if consume or st.swallow_touch do
       {:noreply, %{st | swallow_touch: true}}
@@ -664,6 +676,28 @@ defmodule HelloKioskBrain.Kiosk do
       in_rect?(x, y, @vol_minus) -> bl_step(st, -1)
       in_rect?(x, y, @vol_plus) -> bl_step(st, 1)
       in_rect?(x, y, @vol_close) -> go(st, :home)
+      true -> {:noreply, st}
+    end
+  end
+
+  defp on_touch(%{screen: :dim_dialog} = st, x, y) do
+    step =
+      Enum.find(Enum.with_index(@dim_steps), fn {_seconds, index} ->
+        in_rect?(x, y, dim_btn_rect(index))
+      end)
+
+    cond do
+      step != nil -> dim_set(st, elem(step, 0))
+      in_rect?(x, y, @vol_close) -> go(st, :settings)
+      true -> {:noreply, st}
+    end
+  end
+
+  defp on_touch(%{screen: :stb_dialog} = st, x, y) do
+    cond do
+      in_rect?(x, y, @stb_lid_toggle) -> stb_toggle(st, :stb_lid, 1)
+      in_rect?(x, y, @stb_touch_toggle) -> stb_toggle(st, :stb_touch, 1)
+      in_rect?(x, y, @vol_close) -> go(st, :settings)
       true -> {:noreply, st}
     end
   end
@@ -969,6 +1003,14 @@ defmodule HelloKioskBrain.Kiosk do
         Audio.touch()
         repaint(%{st | screen: :chg_dialog, set_msg: nil})
 
+      st.screen == :settings and in_rect?(x, y, @set_dim_btn) ->
+        Audio.touch()
+        repaint(%{st | screen: :dim_dialog, set_msg: nil})
+
+      st.screen == :settings and in_rect?(x, y, @set_stb_btn) ->
+        Audio.touch()
+        repaint(%{st | screen: :stb_dialog, set_msg: nil})
+
       st.screen == :settings and in_rect?(x, y, update_btn()) ->
         Audio.touch()
         go(st, :fw)
@@ -1122,6 +1164,13 @@ defmodule HelloKioskBrain.Kiosk do
     do: bl_step(%{st | last_key: code}, if(code == 29, do: 1, else: -1))
 
   defp on_key(%{screen: :bl_dialog} = st, _code), do: go(st, :home)
+
+  # 減光ダイアログ: 音量キー(29/114)で選択、他のキーで設定へ戻る。
+  defp on_key(%{screen: :dim_dialog} = st, code) when code in [29, 114],
+    do: dim_step(%{st | last_key: code}, if(code == 29, do: 1, else: -1))
+
+  defp on_key(%{screen: :dim_dialog} = st, _code), do: go(st, :settings)
+  defp on_key(%{screen: :stb_dialog} = st, _code), do: go(st, :settings)
 
   defp on_key(%{screen: :battery} = st, code) when code in [103, 105, 106, 108] do
     case HelloKioskBrain.BatteryScreen.key(st.bat, code) do
@@ -1295,12 +1344,13 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
-  defp display_activity(st) do
+  defp display_activity(st, input \\ :key) do
     consume =
       st.standby.mode == :standby or st.standby.lid == :closed or
         (st.standby_enabled and st.display_recovery.applied != st.standby.mode)
 
-    {display_event(st, :activity), consume}
+    wakes? = HelloKioskBrain.Standby.activity_wakes?(st.standby, input, stb_touch?())
+    {if(wakes?, do: display_event(st, :activity), else: st), consume}
   end
 
   defp display_event(st, {:lid, _lid} = event) do
@@ -1706,6 +1756,12 @@ defmodule HelloKioskBrain.Kiosk do
 
       :bl_dialog ->
         Native.render([Draw.clear(@bg), bl_dialog()])
+
+      :dim_dialog ->
+        Native.render([Draw.clear(@bg), dim_dialog()])
+
+      :stb_dialog ->
+        Native.render([Draw.clear(@bg), stb_dialog()])
 
       :chg_dialog ->
         Native.render([Draw.clear(@bg), chg_dialog()])
@@ -2137,6 +2193,120 @@ defmodule HelloKioskBrain.Kiosk do
     ]
   end
 
+  defp dim_secs do
+    case Mixer.get_setting(:bl_dim, 60) do
+      seconds when seconds in @dim_steps -> seconds
+      _ -> 60
+    end
+  end
+
+  defp dim_label(0), do: "しない"
+  defp dim_label(seconds), do: "#{seconds}秒"
+
+  defp dim_btn_rect(index) do
+    width = length(@dim_steps) * @dim_btn_w + (length(@dim_steps) - 1) * @dim_btn_gap
+    x0 = div(@w - width, 2)
+    {x0 + index * (@dim_btn_w + @dim_btn_gap), @dim_btn_y, @dim_btn_w, @dim_btn_h}
+  end
+
+  defp dim_set(st, seconds) do
+    Mixer.put_setting(:bl_dim, seconds)
+    standby = HelloKioskBrain.Standby.configure(st.standby, dim_ms: seconds * 1000)
+    st = display_event(%{st | standby: standby}, :activity)
+    Audio.touch()
+    repaint(st)
+  end
+
+  defp dim_step(st, direction) do
+    index = Enum.find_index(@dim_steps, &(&1 == dim_secs())) || 0
+    next = Enum.at(@dim_steps, min(max(index + direction, 0), length(@dim_steps) - 1))
+    dim_set(st, next)
+  end
+
+  defp dim_dialog do
+    current = dim_secs()
+
+    [
+      Draw.text(div(@w, 2), 70, :mc, :jp28, @fg, "減光までの時間"),
+      Enum.with_index(@dim_steps)
+      |> Enum.map(fn {seconds, index} ->
+        route_button(dim_btn_rect(index), dim_label(seconds), seconds == current)
+      end),
+      Draw.text(div(@w, 2), 242, :mc, :jp20, @fg, "操作がないまま選んだ時間がたつと画面を暗くします"),
+      Draw.text(div(@w, 2), 280, :mc, :jp16, @dim, "自動 standby は無操作から120秒後です。タッチまたはキーで明るさを戻します"),
+      Draw.text(div(@w, 2), 316, :mc, :jp16, @dim, "音量キー(+/-)でも選べます"),
+      Draw.rrect(
+        elem(@vol_close, 0),
+        elem(@vol_close, 1),
+        elem(@vol_close, 2),
+        elem(@vol_close, 3),
+        10,
+        @tab_off
+      ),
+      Draw.text(
+        elem(@vol_close, 0) + div(elem(@vol_close, 2), 2),
+        elem(@vol_close, 1) + div(elem(@vol_close, 3), 2),
+        :mc,
+        :jp24,
+        @fg,
+        "閉じる"
+      )
+    ]
+  end
+
+  defp stb_lid?, do: Mixer.get_setting(:stb_lid, 1) == 1
+  defp stb_touch?, do: Mixer.get_setting(:stb_touch, 1) == 1
+
+  defp stb_toggle(st, key, default) do
+    value = if Mixer.get_setting(key, default) == 1, do: 0, else: 1
+    Mixer.put_setting(key, value)
+
+    st =
+      if key == :stb_lid do
+        standby = HelloKioskBrain.Standby.configure(st.standby, lid_standby: value == 1)
+        %{st | standby: standby}
+      else
+        st
+      end
+
+    st = display_event(st, :activity)
+    Audio.touch()
+    repaint(st)
+  end
+
+  defp stb_dialog do
+    lid = stb_lid?()
+    touch = stb_touch?()
+
+    [
+      Draw.text(div(@w, 2), 58, :mc, :jp28, @fg, "スタンバイ設定"),
+      Draw.text(div(@w, 2), 96, :mc, :jp16, @dim, "電源ボタン短押しと無操作120秒で standby に入ります"),
+      route_button(
+        @stb_lid_toggle,
+        "蓋を閉じたら自動で standby#{if(lid, do: "  ON", else: "  OFF")}",
+        lid
+      ),
+      route_button(@stb_touch_toggle, "タッチで復帰#{if(touch, do: "  ON", else: "  OFF")}", touch),
+      Draw.text(div(@w, 2), 316, :mc, :jp16, @dim, "蓋が開いている間はキー・電源ボタンで復帰します"),
+      Draw.rrect(
+        elem(@vol_close, 0),
+        elem(@vol_close, 1),
+        elem(@vol_close, 2),
+        elem(@vol_close, 3),
+        10,
+        @tab_off
+      ),
+      Draw.text(
+        elem(@vol_close, 0) + div(elem(@vol_close, 2), 2),
+        elem(@vol_close, 1) + div(elem(@vol_close, 3), 2),
+        :mc,
+        :jp24,
+        @fg,
+        "閉じる"
+      )
+    ]
+  end
+
   defp vol_row_button do
     {x, y, w, h} = @vol_row_btn
     [Draw.rframe(x, y, w, h, 8, @tab_off)]
@@ -2520,7 +2690,8 @@ defmodule HelloKioskBrain.Kiosk do
         @accent,
         "確認 >"
       ),
-      Draw.text(50, 350, :ml, :jp16, @dim, "時計、Wi-Fi、カメラ URL、firmware の設定"),
+      dim_row(),
+      stb_row(),
       settings_msgs(st)
     ]
   end
@@ -2559,6 +2730,32 @@ defmodule HelloKioskBrain.Kiosk do
         if(configured, do: @ok, else: @dim),
         if(configured, do: "snapshot URL 設定済み", else: "snapshot URL 未設定")
       ),
+      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >")
+    ]
+  end
+
+  defp dim_row do
+    {x, y, w, h} = @set_dim_btn
+    seconds = dim_secs()
+    text = if seconds == 0, do: "減光しない", else: "#{dim_label(seconds)} 後に減光"
+
+    [
+      Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "減光"),
+      Draw.rframe(x, y, w, h, 8, @tab_off),
+      Draw.text(x + 14, y + div(h, 2), :ml, :jp20, if(seconds == 0, do: @dim, else: @ok), text),
+      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >")
+    ]
+  end
+
+  defp stb_row do
+    {x, y, w, h} = @set_stb_btn
+    lid = if stb_lid?(), do: "蓋で standby", else: "蓋連動なし"
+    touch = if stb_touch?(), do: "タッチ復帰 ON", else: "タッチ復帰 OFF"
+
+    [
+      Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "スタンバイ"),
+      Draw.rframe(x, y, w, h, 8, @tab_off),
+      Draw.text(x + 14, y + div(h, 2), :ml, :jp20, @ok, "#{lid} ・ #{touch}"),
       Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >")
     ]
   end
@@ -2869,19 +3066,33 @@ defmodule HelloKioskBrain.Kiosk do
 
   # 設定画面の下部に出す結果(時計の設定結果、Wi-Fi の保存・接続確認の結果)
   defp settings_msgs(st) do
-    [
+    set_result =
       case st.set_msg do
-        {:ok, text} -> Draw.text(50, 380, :ml, :jp20, @ok, text)
-        {:error, text} -> Draw.text(50, 380, :ml, :jp20, @warn, text)
-        _ -> []
-      end,
-      case HelloKioskBrain.WifiConfig.result() do
-        {:ok, text} -> Draw.text(50, 410, :ml, :jp20, @ok, text)
-        {:pending, text} -> Draw.text(50, 410, :ml, :jp20, @accent, text)
-        {:error, text} -> Draw.text(50, 410, :ml, :jp20, @warn, text)
-        _ -> []
+        {:ok, text} -> {text, @ok}
+        {:error, text} -> {text, @warn}
+        _ -> nil
       end
-    ]
+
+    wifi_result =
+      case HelloKioskBrain.WifiConfig.result() do
+        {:ok, text} -> {text, @ok}
+        {:pending, text} -> {text, @accent}
+        {:error, text} -> {text, @warn}
+        _ -> nil
+      end
+
+    results = Enum.reject([set_result, wifi_result], &is_nil/1)
+
+    case results do
+      [] ->
+        []
+
+      [{_first_text, first_color} | _] ->
+        text = results |> Enum.map(&elem(&1, 0)) |> Enum.join(" ・ ")
+        text = if String.length(text) > 35, do: String.slice(text, 0, 34) <> "…", else: text
+        color = if Enum.any?(results, &(elem(&1, 1) == @warn)), do: @warn, else: first_color
+        Draw.text(50, 428, :ml, :jp16, color, text)
+    end
   end
 
   # --- Wi-Fi ダイアログ(画面キーボード) ---

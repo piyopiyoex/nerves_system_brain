@@ -11,6 +11,53 @@ defmodule HelloKioskBrain.StandbyTest do
     assert Standby.event(s, :activity, 0).mode == :active
   end
 
+  test "dim can be disabled while automatic idle standby remains active" do
+    s = Standby.new(0, dim_ms: 0, off_ms: 20)
+
+    assert Standby.event(s, :tick, 9).mode == :active
+    assert Standby.event(s, :tick, 19).mode == :active
+    assert Standby.event(s, :tick, 20).mode == :standby
+  end
+
+  test "closed-lid standby can be disabled without disabling lid state tracking" do
+    s = Standby.new(0, dim_ms: 10, off_ms: 20, lid_standby: false)
+    s = Standby.event(s, {:lid, :closed}, 1)
+
+    assert s.lid == :closed
+    assert s.mode == :active
+    assert Standby.keyboard_blocked?(s)
+    assert Standby.event(s, :tick, 9).mode == :active
+    assert Standby.event(s, :tick, 10).mode == :dimmed
+    assert Standby.event(s, :tick, 20).mode == :standby
+  end
+
+  test "re-enabling closed-lid standby immediately turns the display off" do
+    s = Standby.new(0, lid_standby: false) |> Standby.event({:lid, :closed}, 1)
+    s = Standby.configure(s, lid_standby: true)
+
+    assert s.mode == :standby
+    assert s.lid_standby
+  end
+
+  test "touch and pen wake behavior follows the standby touch setting" do
+    standby = Standby.event(Standby.new(0), :power_button, 1)
+    dimmed = %{standby | mode: :dimmed}
+
+    refute Standby.activity_wakes?(standby, :touch, false)
+    assert Standby.activity_wakes?(standby, :touch, true)
+    assert Standby.activity_wakes?(standby, :key, false)
+    refute Standby.activity_wakes?(standby, :pen, true)
+    assert Standby.activity_wakes?(dimmed, :touch, false)
+  end
+
+  test "dimming and standby choices restore from the shared settings file" do
+    assert HelloKioskBrain.Mixer.parse_settings("%{bl_dim: 30, stb_lid: 0, stb_touch: 1}") == %{
+             bl_dim: 30,
+             stb_lid: 0,
+             stb_touch: 1
+           }
+  end
+
   test "closed lid blocks wake until opened" do
     s = Standby.new(0) |> Standby.event({:lid, :closed}, 1)
     assert Standby.keyboard_blocked?(s)
