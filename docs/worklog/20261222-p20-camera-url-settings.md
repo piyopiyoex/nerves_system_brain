@@ -16,10 +16,11 @@
 - `mise exec -- just app-check`: 108件成功（1 doctest、107 tests）
 - `git diff --check`: 成功
 - `Mixer.parse_settings/1` でcamera URLの復元、未知の文字列設定の除外、512 byte上限を確認した。
-- System build、firmware build、CI、PW-SH6での設定画面・再起動後の復元・カメラ映像表示は未確認。
+- PR #90 は merge 済み。CI run #185 の5 jobがすべて成功し、System build と firmware build もCI上で確認した。
+- PW-SH6での設定画面・再起動後の復元・カメラ映像表示は未確認。確認時はホストから `172.31.85.213` に ping 応答がなく、SSHもtimeoutした。
 
 ## 残作業
 
-- CIが通った後にPW-SH6で設定画面の配置、記号入力、保存・削除、再起動後の表示を確認する。
+- PW-SH6で設定画面の配置、記号入力、保存・削除、再起動後の表示を確認する。
 - ネットワークカメラが利用できる場合に映像取得と再接続を確認する。
-- P20のaudio output mode、減光時間、蓋連動、touch wakeの利用者設定を続ける。
+- P20の後続項目は [audio output mode](20261222-p20-audio-output-mode.md) に記録し、減光時間、蓋連動、touch wakeの利用者設定を続ける。

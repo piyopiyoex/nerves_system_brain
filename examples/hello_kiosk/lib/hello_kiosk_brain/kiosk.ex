@@ -96,6 +96,8 @@ defmodule HelloKioskBrain.Kiosk do
   @mic_minus {70, 270, 90, 70}
   @mic_plus {694, 270, 90, 70}
   @vol_close {327, 390, 200, 60}
+  @aout_auto {40, 390, 250, 60}
+  @aout_usb {564, 390, 250, 60}
   # ホーム「ディスプレイ」行のボタン(明るさ 5 段階ダイアログ)
   @bl_row_btn {510, 90, 344, 36}
   # 設定画面の「時計」行(ボタン)と、時計ダイアログの部品。5 つの欄(年/月/日/時/分)それぞれに [+] 値 [-]
@@ -650,6 +652,8 @@ defmodule HelloKioskBrain.Kiosk do
       in_rect?(x, y, @vol_close) -> go(st, :home)
       in_rect?(x, y, @route_spk) -> route_set(st, :speaker)
       in_rect?(x, y, @route_hp) -> route_set(st, :headphone)
+      in_rect?(x, y, @aout_auto) -> aout_set(st, :auto)
+      in_rect?(x, y, @aout_usb) -> aout_set(st, :usb)
       true -> {:noreply, st}
     end
   end
@@ -2148,6 +2152,13 @@ defmodule HelloKioskBrain.Kiosk do
     repaint(st)
   end
 
+  # 自動 = 本体優先、USB = USB オーディオ優先。切替後に新しい出力先でタッチ音を鳴らす。
+  defp aout_set(st, mode) do
+    Audio.set_out_mode(mode)
+    Audio.touch()
+    repaint(st)
+  end
+
   defp route_button({x, y, w, h}, label, selected) do
     [
       Draw.rrect(x, y, w, h, 10, if(selected, do: @panel, else: @bg)),
@@ -2174,6 +2185,13 @@ defmodule HelloKioskBrain.Kiosk do
   defp vol_dialog do
     ctl = Mixer.controls()
 
+    output_note =
+      cond do
+        ctl == nil -> "(音量は BT スピーカー本体で調整)"
+        Audio.out_mode() == :usb and Audio.usb_card() == nil -> "(USB オーディオなし)"
+        true -> ""
+      end
+
     [
       Draw.text(div(@w, 2), 54, :mc, :jp32, @fg, "音量・マイク"),
       if(ctl != nil and Map.get(ctl, :route, false),
@@ -2189,9 +2207,10 @@ defmodule HelloKioskBrain.Kiosk do
         :mc,
         :jp16,
         @dim,
-        "出力: #{Audio.output_label() || "なし"}" <>
-          if(ctl == nil, do: "(音量は BT スピーカー本体で調整)", else: "")
+        "出力: #{Audio.output_label() || "なし"}" <> output_note
       ),
+      route_button(@aout_auto, "自動(本体優先)", Audio.out_mode() == :auto),
+      route_button(@aout_usb, "USB", Audio.out_mode() == :usb),
       vol_gauge("スピーカー", 134, @vol_minus, @vol_plus, Mixer.level(:vol), ctl != nil),
       vol_gauge("マイク", 254, @mic_minus, @mic_plus, Mixer.level(:mic), ctl != nil),
       Draw.rrect(

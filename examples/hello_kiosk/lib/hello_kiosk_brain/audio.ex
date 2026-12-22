@@ -19,8 +19,9 @@ defmodule HelloKioskBrain.Audio do
   * `play_seq/1` … 複数 WAV と無音を **連結して 1 回で** 再生(時報 = h + m)。
     出力は常に S16_LE ステレオ。素材は全て 48kHz/16bit(モノ/ステレオ混在可)。
 
-  優先順は `config :hello_kiosk_brain, audio_prefer: [...]`。各要素は `cardN/usbid`・`cardN/id`・
-  `/proc/asound/cards` の長い名前に対する大小無視の部分一致。無ければ再生 PCM を持つ最初のカード。
+  出力先カードは保存済みの `:audio_out` で選ぶ。自動では本体コーデックを優先し、USBではUSBオーディオを優先する。
+  接続済みのBTスピーカーは両モードより優先する。`config :hello_kiosk_brain, audio_prefer: [...]` が明示されていれば、
+  その優先順でカードを選ぶ。
   """
   use GenServer
   require Logger
@@ -30,7 +31,6 @@ defmodule HelloKioskBrain.Audio do
   # BT スピーカー(BlueALSA)経路: alsa-lib の aplay で bluealsa PCM プラグインへ出す(tinyalsa は ALSA プラグイン不可)
   @aplay "/usr/bin/aplay"
   @device "0"
-  @default_prefer ["bluetooth", "1b3f:2008"]
   # 音声列(play_seq)の最大待ち件数。超えたら新規投入を捨てる。
   @max_pending 2
   @seq_path "/tmp/hkb_seq.wav"
@@ -146,11 +146,47 @@ defmodule HelloKioskBrain.Audio do
     |> Enum.sort_by(& &1.card)
   end
 
-  @doc "現在の出力先カード(優先順リストで解決)。無ければ nil。"
+  @doc "出力モード(:auto = 本体優先、:usb = USB優先)。保存済み、既定は :auto。"
+  def out_mode do
+    case HelloKioskBrain.Mixer.get_setting(:audio_out, 0) do
+      1 -> :usb
+      _ -> :auto
+    end
+  rescue
+    _ -> :auto
+  end
+
+  @doc "出力モードを保存し、選択先へ保存済み音量・マイク設定を反映する。"
+  def set_out_mode(mode) when mode in [:auto, :usb] do
+    HelloKioskBrain.Mixer.put_setting(:audio_out, if(mode == :usb, do: 1, else: 0))
+    HelloKioskBrain.Mixer.apply_saved()
+    mode
+  end
+
+  @doc "接続中のUSBオーディオカード(最初の1枚)。無ければ nil。"
+  def usb_card, do: Enum.find(cards(), &(&1.usbid not in [nil, ""]))
+
+  @doc "現在の出力先カード。明示的な `audio_prefer` 設定は出力モードより優先する。"
   def current_card do
-    prefer = Application.get_env(:hello_kiosk_brain, :audio_prefer, @default_prefer)
-    cs = cards()
-    Enum.find_value(prefer, fn pat -> Enum.find(cs, &matches?(&1, pat)) end) || List.first(cs)
+    resolve_current_card(
+      cards(),
+      Application.get_env(:hello_kiosk_brain, :audio_prefer),
+      out_mode()
+    )
+  end
+
+  @doc false
+  def resolve_current_card(cards, prefer, mode) when is_list(cards) and mode in [:auto, :usb] do
+    case prefer do
+      patterns when is_list(patterns) and patterns != [] ->
+        Enum.find_value(patterns, fn pat -> Enum.find(cards, &matches?(&1, pat)) end) ||
+          List.first(cards)
+
+      _ ->
+        onboard = Enum.find(cards, &(&1.id == "BrainBU26154"))
+        usb = Enum.find(cards, &(&1.usbid not in [nil, ""]))
+        if(mode == :usb, do: usb || onboard, else: onboard || usb) || List.first(cards)
+    end
   end
 
   @doc "出力先の表示名(画面用)。BT スピーカー接続中は \"BT: 名前\"、次に USB カード名。無ければ nil。"
