@@ -33,8 +33,12 @@ defmodule HelloKioskBrain.BatteryScreen do
   def default, do: %{range: 86_400, off: 0, sel: nil}
 
   def render(bat, current) do
+    render(bat, current, PowerLog.snapshot())
+  end
+
+  @doc false
+  def render(bat, current, %{hist: hist, events: events}) do
     bat = bat || default()
-    %{hist: hist, events: events} = PowerLog.snapshot()
     now = System.os_time(:second)
 
     if now < @min_epoch do
