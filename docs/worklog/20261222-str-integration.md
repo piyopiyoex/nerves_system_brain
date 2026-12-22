@@ -26,7 +26,7 @@ STR module と app の両方を明示 opt-in にする。firmware build では `
 - `mise exec -- elixir tools/check_markdown_links.exs`
 - `git diff --check`
 
-CI では pinned kernel / STR module build、STR module 同梱 firmware build、続けて通常 firmware から module が除去されることを確認する。
+CI run #153 では pinned kernel / STR module build、STR module 同梱 firmware build、続けて通常 firmware から module が除去されることを確認した。
 
 ## 未確認と制約
 
@@ -35,6 +35,6 @@ CI では pinned kernel / STR module build、STR module 同梱 firmware build、
 - この作業中、実機は低電池のため利用できないとの連絡があった。STR suspend/resume、RTC alarm、表示・入力・USB・音声・network 復帰は未実施。実機の `/root/str_enabled` も作成していない。
 - CI が成功しても実機 wake path、kernel module の runtime compatibility、給電別動作、電池耐久は未確認のままとする。
 
-## 次の確認
+## PR と次の確認
 
-P12 PR #80 は CI run #149 の全 job 成功後に squash merge された（merge commit `4246716`）。この branch はその `main` を基点にしている。host test は完了し、P16 PR #81 を作成した。CI run #152 は host / checks / System project が成功し、Buildroot の clean build も完了した。pinned Linux archive の codeload が HTTP 429 を返して `boot-build` が失敗したため、download retry を延長して再実行する。実機試験の安全な電源条件と別 SD 復旧手順が用意できるまでは `/root/str_enabled` を作らない。
+P12 PR #80 は CI run #149 の全 job 成功後に squash merge された（merge commit `4246716`）。P16 PR #81 も CI run #153 の全 job 成功後に squash merge された（merge commit `0490073`）。run #152 は pinned Linux archive の codeload が HTTP 429 を返したため失敗したが、download retry を延長した run #153 で通過した。実機試験の安全な電源条件と別 SD 復旧手順が用意できるまでは `/root/str_enabled` を作らない。

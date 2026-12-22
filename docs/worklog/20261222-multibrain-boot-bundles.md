@@ -1,0 +1,32 @@
+# 2026-12-22: PW-SH 系 model 別 boot bundle
+
+## 対象
+
+P19 の最初の範囲として、PW-SH1 / PW-SH5 / PW-SH6 / PW-SH7 向けの通常 boot assets を選択して初回 SD firmware を作れるようにする。
+モデル別 NK/U-Boot loader、Linux DTB、USB HOST/NCM の DTB 名を混ぜない。
+
+固定 buildbrain release `2026-03-25-024518` の release asset を使用する。Linux archive には `zImage` と PW-SH 系の各 DTB があり、U-Boot archive は各 SH model ごとに分かれている。取得した ZIP 全体の SHA-256 を検証してから必要なファイルを展開する。
+
+## 実装
+
+- `tools/fetch_model_boot_assets.sh` が `sh1`, `sh5`, `sh6`, `sh7` を受け付け、model 別 loader / DTB と `zImage` を新しい出力先へ抽出する。
+- DTB の `model` / `compatible` と HOST `dr_mode` を検査し、USB0 `dr_mode` だけを `peripheral` に変えた NCM DTB を生成する。
+- `BRAIN_MODEL` を指定した firmware build が model 別 boot filenames を `fwup.conf` に渡す。`tools/check_fwup.sh` は同じ `complete`, `usb_host`, `usb_ncm` tasks を各 model の fake SD image で確認する。
+- `/usr/bin/brain-usb-mode` は `/proc/device-tree/model` を読み、該当 model の active DTB と HOST/NCM reference を選ぶ。
+- PW-SH6 の既定 build と既存の実験 kernel bundle path は維持する。
+
+## 機種別ハードウェアの状況
+
+本作業は boot asset の選択と fwup 上のモデル名整合までである。PW-SH5 / PW-SH7 のキー・蓋・USB wiring、PW-SH1 の audio codec と 800×480 UI、各モデルの実機 boot と復旧は未確認である。PW-SH6 向け experimental kernel patches、STR module、追加 keymap / lid overlay は通常 release bundle に含めない。
+
+## 確認
+
+- `bash -n` と ShellCheck: fetcher、`rel2fw.sh`、`check_fwup.sh` は成功。
+- `just --list` と Markdown link check: 成功。
+- `tools/check_fwup.sh`: 4 model の合成 boot bundle で `complete` / `usb_host` / `usb_ncm` task を確認。loader / kernel / DTB は合成 fixture のため、release asset の確認ではない。
+- 実際の固定 release asset の取得・検証と full CI: branch CI で確認する。
+
+## 未確認
+
+- 4機種それぞれの実機 boot、HOST/NCM 切替、USB peripheral enumeration、復旧手順。
+- SH1 / SH5 / SH7 向けの audio・keymap・lid・screen profile の動作。

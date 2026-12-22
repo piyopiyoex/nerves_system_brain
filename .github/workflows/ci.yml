@@ -52,6 +52,16 @@ jobs:
       - name: Check fwup tasks
         run: tools/check_fwup.sh
 
+      - name: Validate model-specific boot bundles and firmware tasks
+        env:
+          BRAIN_BOOT_CACHE: ${{ runner.temp }}/brain-boot-cache
+        run: |
+          for model in sh1 sh5 sh6 sh7; do
+            bundle="$RUNNER_TEMP/brain-boot-$model"
+            tools/fetch_model_boot_assets.sh "$model" "$bundle"
+            BRAIN_MODEL="$model" BRAIN_BOOT_DIR="$bundle" tools/check_fwup.sh
+          done
+
   system-project:
     runs-on: ubuntu-latest
     steps:

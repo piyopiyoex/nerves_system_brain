@@ -131,6 +131,11 @@ app-clean:
 boot-build output:
     @CROSS_COMPILE="{{brain_build_dir}}/host/opt/ext-toolchain/bin/arm-buildroot-linux-gnueabi-" tools/build_boot_assets.sh "{{output}}"
 
+# 固定 buildbrain release から指定 PW-SH の通常 boot bundle を作る。
+[positional-arguments]
+model-boot-build model output:
+    @tools/fetch_model_boot_assets.sh "$1" "$2"
+
 # 実験用 Kiosk firmware を作る。
 firmware: kiosk-firmware
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Select the PW-SH6 USB0 role for the next boot.
+# Select the model-specific USB0 role for the next boot.
 #
 # User-facing modes are HOST and NCM. The NCM mode corresponds to the
 # Device Tree's dr_mode="peripheral" setting.
@@ -8,9 +8,7 @@ set -eu
 BOOT_DEV=${BRAIN_USB_BOOT_DEV:-/dev/mmcblk1p1}
 MOUNT_DIR=${BRAIN_USB_MOUNT_DIR:-/tmp/brain-usb-mode}
 DR_MODE=/proc/device-tree/ahb@80080000/usb@80080000/dr_mode
-ACTIVE_DTB=imx28-pwsh6.dtb
-HOST_DTB=imx28-pwsh6-host.dtb
-NCM_DTB=imx28-pwsh6-peripheral.dtb
+MODEL_FILE=/proc/device-tree/model
 mounted=0
 
 usage()
@@ -42,13 +40,37 @@ current_mode()
     esac
 }
 
+active_dtb_name()
+{
+    if [ ! -r "$MODEL_FILE" ]; then
+        echo "brain-usb-mode: cannot read $MODEL_FILE" >&2
+        return 1
+    fi
+
+    model=$(tr -d '\000' < "$MODEL_FILE")
+    case "$model" in
+        *"PW-SH1"*) model_id=sh1 ;;
+        *"PW-SH5"*) model_id=sh5 ;;
+        *"PW-SH6"*) model_id=sh6 ;;
+        *"PW-SH7"*) model_id=sh7 ;;
+        *)
+            echo "brain-usb-mode: unsupported model: $model" >&2
+            return 1
+            ;;
+    esac
+    printf 'imx28-pw%s.dtb\n' "$model_id"
+}
+
 set_mode()
 {
     case "$1" in
-        host) source_name=$HOST_DTB ;;
-        ncm) source_name=$NCM_DTB ;;
+        host | ncm) ;;
         *) usage ;;
     esac
+
+    ACTIVE_DTB=$(active_dtb_name)
+    HOST_DTB=${ACTIVE_DTB%.dtb}-host.dtb
+    NCM_DTB=${ACTIVE_DTB%.dtb}-peripheral.dtb
 
     mkdir -p "$MOUNT_DIR"
     trap cleanup 0
@@ -59,6 +81,11 @@ set_mode()
     mount -t vfat -o rw,noatime "$BOOT_DEV" "$MOUNT_DIR"
     mounted=1
 
+    if [ "$1" = host ]; then
+        source_name=$HOST_DTB
+    else
+        source_name=$NCM_DTB
+    fi
     source_path="$MOUNT_DIR/$source_name"
     target_path="$MOUNT_DIR/$ACTIVE_DTB"
     temp_path="$target_path.new"

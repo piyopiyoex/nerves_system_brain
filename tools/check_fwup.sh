@@ -39,11 +39,20 @@ require_command rm
 require_command strings
 
 BRAIN_BOOT_DIR=${BRAIN_BOOT_DIR:-"$REPO_ROOT/boot"}
+BRAIN_MODEL=${BRAIN_MODEL:-sh6}
+case "$BRAIN_MODEL" in
+    sh1) BRAIN_BOOTLOADER_FILENAME=edsa1exe.bin ;;
+    sh5 | sh6 | sh7) BRAIN_BOOTLOADER_FILENAME="ed${BRAIN_MODEL}exe.bin" ;;
+    *) printf 'error: unsupported BRAIN_MODEL: %s\n' "$BRAIN_MODEL" >&2; exit 1 ;;
+esac
+BRAIN_DTB_FILENAME="imx28-pw${BRAIN_MODEL}.dtb"
+BRAIN_HOST_DTB_FILENAME="imx28-pw${BRAIN_MODEL}-host.dtb"
+BRAIN_PERIPHERAL_DTB_FILENAME="imx28-pw${BRAIN_MODEL}-peripheral.dtb"
 
-require_file "$BRAIN_BOOT_DIR/edsh6exe.bin"
+require_file "$BRAIN_BOOT_DIR/$BRAIN_BOOTLOADER_FILENAME"
 require_file "$BRAIN_BOOT_DIR/zImage"
-require_file "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb"
-require_file "$BRAIN_BOOT_DIR/imx28-pwsh6-peripheral.dtb"
+require_file "$BRAIN_BOOT_DIR/$BRAIN_DTB_FILENAME"
+require_file "$BRAIN_BOOT_DIR/$BRAIN_PERIPHERAL_DTB_FILENAME"
 require_file "$REPO_ROOT/boot/uEnv.a.txt"
 require_file "$REPO_ROOT/boot/uEnv.b.txt"
 require_file "$REPO_ROOT/boot/uEnv.auto-a.txt"
@@ -66,9 +75,9 @@ done
 
 # automatic selector は固定 U-Boot に含まれる command のみを使う。
 # boot bundle が非互換の build に変わった場合は、ここで検出する。
-strings "$BRAIN_BOOT_DIR/edsh6exe.bin" | grep -F 'env export [-t | -b | -c]' >/dev/null
-strings "$BRAIN_BOOT_DIR/edsh6exe.bin" | grep -F 'env import [-d] [-t [-r] | -b | -c]' >/dev/null
-strings "$BRAIN_BOOT_DIR/edsh6exe.bin" | grep -F 'mmc write addr blk# cnt' >/dev/null
+strings "$BRAIN_BOOT_DIR/$BRAIN_BOOTLOADER_FILENAME" | grep -F 'env export [-t | -b | -c]' >/dev/null
+strings "$BRAIN_BOOT_DIR/$BRAIN_BOOTLOADER_FILENAME" | grep -F 'env import [-d] [-t [-r] | -b | -c]' >/dev/null
+strings "$BRAIN_BOOT_DIR/$BRAIN_BOOTLOADER_FILENAME" | grep -F 'mmc write addr blk# cnt' >/dev/null
 
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/nerves-brain-fwup.XXXXXX")
 trap 'rm -rf -- "$work_dir"' EXIT
@@ -95,7 +104,9 @@ NERVES_SYSTEM="$system_dir"
 NERVES_SDK_VERSION=ci
 NERVES_FW_VCS_IDENTIFIER=ci
 NERVES_FW_MISC=ci
-export NERVES_SYSTEM BRAIN_BOOT_DIR NERVES_SDK_VERSION
+export NERVES_SYSTEM BRAIN_BOOT_DIR NERVES_SDK_VERSION BRAIN_MODEL
+export BRAIN_BOOTLOADER_FILENAME BRAIN_DTB_FILENAME BRAIN_HOST_DTB_FILENAME
+export BRAIN_PERIPHERAL_DTB_FILENAME
 export NERVES_FW_VCS_IDENTIFIER NERVES_FW_MISC
 
 printf '==> create fwup archive\n'
@@ -160,7 +171,7 @@ assert_active_dtb()
     local expected=$1
     local mode=$2
 
-    extract_boot_file imx28-pwsh6.dtb "$active_dtb"
+    extract_boot_file "$BRAIN_DTB_FILENAME" "$active_dtb"
     if ! cmp -s "$active_dtb" "$expected"; then
         printf 'error: active DTB does not match %s mode reference\n' "$mode" >&2
         exit 1
@@ -177,10 +188,11 @@ partition_hash()
 
 printf '==> complete selects slot A and HOST\n'
 NERVES_SERIAL_NUMBER=ci-serial fwup -a -d "$disk_image" -i "$firmware" -t complete
-assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" HOST
+assert_active_dtb "$BRAIN_BOOT_DIR/$BRAIN_DTB_FILENAME" HOST
 assert_boot_file_matches zImage "$BRAIN_BOOT_DIR/zImage" 'kernel'
-assert_boot_file_matches imx28-pwsh6-host.dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" 'HOST DTB reference'
-assert_boot_file_matches imx28-pwsh6-peripheral.dtb "$BRAIN_BOOT_DIR/imx28-pwsh6-peripheral.dtb" 'NCM DTB reference'
+assert_boot_file_matches "$BRAIN_HOST_DTB_FILENAME" "$BRAIN_BOOT_DIR/$BRAIN_DTB_FILENAME" 'HOST DTB reference'
+assert_boot_file_matches "$BRAIN_PERIPHERAL_DTB_FILENAME" \
+    "$BRAIN_BOOT_DIR/$BRAIN_PERIPHERAL_DTB_FILENAME" 'NCM DTB reference'
 assert_boot_file_matches uEnv.a.txt "$REPO_ROOT/boot/uEnv.a.txt" 'slot A selector reference'
 assert_boot_file_matches uEnv.b.txt "$REPO_ROOT/boot/uEnv.b.txt" 'slot B selector reference'
 assert_boot_file_matches uEnv.auto-a.txt "$REPO_ROOT/boot/uEnv.auto-a.txt" 'slot A automatic selector reference'
@@ -189,7 +201,7 @@ assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-a.txt" 'active auto
 rootfs_a_offset=$((boot_offset_bytes / 512 + 131072))
 rootfs_b_offset=$((rootfs_a_offset + 524288))
 app_offset=$((rootfs_b_offset + 524288))
-printf '==> PW-SH6 MBR keeps the partition layout\n'
+printf '==> PW-%s MBR keeps the partition layout\n' "${BRAIN_MODEL^^}"
 expected_mbr="$work_dir/expected.mbr"
 dd if="$disk_image" of="$expected_mbr" bs=512 count=1 status=none
 printf '\043\374\177' | dd of="$expected_mbr" bs=1 seek=499 conv=notrunc status=none
@@ -268,12 +280,12 @@ assert_data_partitions_unchanged
 
 printf '==> usb_ncm selects peripheral DTB without changing slot selector\n'
 fwup -a -d "$disk_image" -i "$firmware" -t usb_ncm
-assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6-peripheral.dtb" NCM
+assert_active_dtb "$BRAIN_BOOT_DIR/$BRAIN_PERIPHERAL_DTB_FILENAME" NCM
 assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-b.txt" 'active slot selector after usb_ncm'
 
 printf '==> usb_host restores HOST DTB without changing slot selector\n'
 fwup -a -d "$disk_image" -i "$firmware" -t usb_host
-assert_active_dtb "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" HOST
+assert_active_dtb "$BRAIN_BOOT_DIR/$BRAIN_DTB_FILENAME" HOST
 assert_boot_file_matches uEnv.txt "$REPO_ROOT/boot/uEnv.auto-b.txt" 'active slot selector after usb_host'
 
 # The real upgrade.a/upgrade.b tasks require / to be mounted from a PW-SH6

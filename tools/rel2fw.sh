@@ -102,9 +102,35 @@ SYSTEM_BOOT_DIR="$NERVES_SDK_IMAGES/brain-boot"
 if [[ ! -d "$SYSTEM_BOOT_DIR" && -d "$NERVES_SYSTEM/boot" ]]; then
     SYSTEM_BOOT_DIR="$NERVES_SYSTEM/boot"
 fi
-BRAIN_BOOT_DIR=${BRAIN_BOOT_DIR:-"$SYSTEM_BOOT_DIR"}
+BRAIN_MODEL=${BRAIN_MODEL:-sh6}
+case "$BRAIN_MODEL" in
+    sh1 | sh5 | sh6 | sh7) ;;
+    *)
+        echo "$SCRIPT_NAME: ERROR: Unsupported BRAIN_MODEL: $BRAIN_MODEL" >&2
+        echo "$SCRIPT_NAME: Supported models are sh1, sh5, sh6, and sh7." >&2
+        exit 1
+        ;;
+esac
+
+if [[ -z ${BRAIN_BOOT_DIR:-} ]]; then
+    if [[ "$BRAIN_MODEL" == sh6 ]]; then
+        BRAIN_BOOT_DIR=$SYSTEM_BOOT_DIR
+    else
+        BRAIN_BOOT_DIR="$SYSTEM_BOOT_DIR/$BRAIN_MODEL"
+    fi
+fi
+
+case "$BRAIN_MODEL" in
+    sh1) BRAIN_BOOTLOADER_FILENAME=edsa1exe.bin ;;
+    sh5 | sh7) BRAIN_BOOTLOADER_FILENAME="ed${BRAIN_MODEL}exe.bin" ;;
+    sh6) BRAIN_BOOTLOADER_FILENAME=edsh6exe.bin ;;
+esac
+BRAIN_DTB_FILENAME="imx28-pw${BRAIN_MODEL}.dtb"
+BRAIN_HOST_DTB_FILENAME="imx28-pw${BRAIN_MODEL}-host.dtb"
+BRAIN_PERIPHERAL_DTB_FILENAME="imx28-pw${BRAIN_MODEL}-peripheral.dtb"
 BRAIN_SELECTORS_DIR=${BRAIN_SELECTORS_DIR:-"$SYSTEM_BOOT_DIR"}
 BOOT_ASSET_FETCHER=$NERVES_SYSTEM/scripts/fetch_boot_assets.sh
+MODEL_BOOT_ASSET_FETCHER=$NERVES_SYSTEM/scripts/fetch_model_boot_assets.sh
 
 if [[ ! -f "$ROOTFS_TAR" ]]; then
     echo "$SCRIPT_NAME: ERROR: Missing base rootfs tarball: $ROOTFS_TAR"
@@ -121,17 +147,48 @@ if [[ ! -x "$BOOT_ASSET_FETCHER" ]]; then
     exit 1
 fi
 
-if [[ ! -f "$BRAIN_BOOT_DIR/zImage" && ! -f "$BRAIN_BOOT_DIR/imx28-pwsh6.dtb" ]]; then
-    echo "Fetching pinned brain-hackers boot assets into $BRAIN_BOOT_DIR..."
-    "$BOOT_ASSET_FETCHER" "$BRAIN_BOOT_DIR"
+if [[ "$BRAIN_MODEL" == sh6 ]]; then
+    if [[ ! -s "$BRAIN_BOOT_DIR/$BRAIN_DTB_FILENAME" ||
+          ! -s "$BRAIN_BOOT_DIR/$BRAIN_PERIPHERAL_DTB_FILENAME" ||
+          ! -s "$BRAIN_BOOT_DIR/$BRAIN_BOOTLOADER_FILENAME" ||
+          ! -s "$BRAIN_BOOT_DIR/zImage" ]]; then
+        echo "Fetching pinned PW-SH6 boot assets into $BRAIN_BOOT_DIR..."
+        "$BOOT_ASSET_FETCHER" "$BRAIN_BOOT_DIR"
+    fi
+elif [[ ! -s "$BRAIN_BOOT_DIR/$BRAIN_DTB_FILENAME" ||
+        ! -s "$BRAIN_BOOT_DIR/$BRAIN_PERIPHERAL_DTB_FILENAME" ||
+        ! -s "$BRAIN_BOOT_DIR/$BRAIN_BOOTLOADER_FILENAME" ||
+        ! -s "$BRAIN_BOOT_DIR/zImage" ]]; then
+    echo "Fetching pinned $BRAIN_MODEL boot assets into $BRAIN_BOOT_DIR..."
+    "$MODEL_BOOT_ASSET_FETCHER" "$BRAIN_MODEL" "$BRAIN_BOOT_DIR"
 fi
 
-for asset in edsh6exe.bin zImage imx28-pwsh6.dtb imx28-pwsh6-peripheral.dtb; do
+for asset in "$BRAIN_BOOTLOADER_FILENAME" zImage "$BRAIN_DTB_FILENAME" \
+    "$BRAIN_PERIPHERAL_DTB_FILENAME"; do
     if [[ ! -s "$BRAIN_BOOT_DIR/$asset" ]]; then
         echo "$SCRIPT_NAME: ERROR: Incomplete boot bundle: missing $BRAIN_BOOT_DIR/$asset" >&2
         exit 1
     fi
 done
+
+expected_model="SHARP Brain PW-${BRAIN_MODEL^^}"
+for dtb in "$BRAIN_DTB_FILENAME" "$BRAIN_PERIPHERAL_DTB_FILENAME"; do
+    actual_model=$(fdtget -t s "$BRAIN_BOOT_DIR/$dtb" / model)
+    if [[ "$actual_model" != "$expected_model" ]]; then
+        echo "$SCRIPT_NAME: ERROR: $dtb identifies as '$actual_model', expected '$expected_model'" >&2
+        exit 1
+    fi
+done
+if [[ $(fdtget -t s "$BRAIN_BOOT_DIR/$BRAIN_DTB_FILENAME" \
+    /ahb@80080000/usb@80080000 dr_mode) != host ]]; then
+    echo "$SCRIPT_NAME: ERROR: $BRAIN_DTB_FILENAME is not a HOST DTB" >&2
+    exit 1
+fi
+if [[ $(fdtget -t s "$BRAIN_BOOT_DIR/$BRAIN_PERIPHERAL_DTB_FILENAME" \
+    /ahb@80080000/usb@80080000 dr_mode) != peripheral ]]; then
+    echo "$SCRIPT_NAME: ERROR: $BRAIN_PERIPHERAL_DTB_FILENAME is not an NCM DTB" >&2
+    exit 1
+fi
 
 mkdir -p "$(dirname "$FW_FILENAME")"
 
@@ -183,7 +240,12 @@ if [[ -n "${POST_PROCESSING_SCRIPT}" ]]; then
 fi
 
 echo "Building $FW_FILENAME..."
-BRAIN_BOOT_DIR="$BRAIN_BOOT_DIR" BRAIN_SELECTORS_DIR="$BRAIN_SELECTORS_DIR" \
+BRAIN_MODEL="$BRAIN_MODEL" BRAIN_BOOT_DIR="$BRAIN_BOOT_DIR" \
+BRAIN_BOOTLOADER_FILENAME="$BRAIN_BOOTLOADER_FILENAME" \
+BRAIN_DTB_FILENAME="$BRAIN_DTB_FILENAME" \
+BRAIN_HOST_DTB_FILENAME="$BRAIN_HOST_DTB_FILENAME" \
+BRAIN_PERIPHERAL_DTB_FILENAME="$BRAIN_PERIPHERAL_DTB_FILENAME" \
+BRAIN_SELECTORS_DIR="$BRAIN_SELECTORS_DIR" \
     ROOTFS="$ROOTFS_IMG" "$FWUP" -c -f "$FWUP_CONFIG" -o "$FW_FILENAME"
 
 metadata=$("$FWUP" -m -i "$FW_FILENAME")

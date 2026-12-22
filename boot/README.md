@@ -1,7 +1,8 @@
-# PW-SH6 のブート用ファイル
+# PW-SH 系のブート用ファイル
 
 `mix firmware` で blank SD カードを既存の direct-SD boot path から起動可能にするには、
-このディレクトリに boot loader、kernel、Device Tree がそろっている必要がある。
+通常の PW-SH6 boot loader、kernel、Device Tree はこのディレクトリに置く。
+PW-SH1 / PW-SH5 / PW-SH7 用の bundle は別ディレクトリへ生成し、誤った機種の loader や DTB を同じ場所で混在させない。
 
 ## upstream から取得する固定 asset
 
@@ -36,6 +37,34 @@ USB NCM 用の Device Tree は本リポジトリで管理する。
 - `imx28-pwsh6-peripheral.dtb`: 上記 DTS から生成した DTB
 
 再生成方法と検査方法は [`../docs/usb-mode.md`](../docs/usb-mode.md) を参照する。
+
+## PW-SH1 / PW-SH5 / PW-SH7 の bundle
+
+固定 buildbrain release には各 PW-SH 用の NK/U-Boot loader と、Linux kernel archive 内のモデル別 DTB がある。
+`tools/fetch_model_boot_assets.sh` は release archive 全体の SHA-256 を確認した後、loader、`zImage`、モデル別 DTB を抽出する。
+DTB の `model` と `compatible`、HOST の `dr_mode` を確認し、HOST DTB の `dr_mode` だけを `peripheral` に変えた NCM DTB を作る。
+生成先は新規ディレクトリである。
+
+```sh
+tools/fetch_model_boot_assets.sh sh1 "$PWD/o/boot-sh1"
+tools/fetch_model_boot_assets.sh sh5 "$PWD/o/boot-sh5"
+tools/fetch_model_boot_assets.sh sh7 "$PWD/o/boot-sh7"
+```
+
+生成した bundle を使って各モデル向けの初回 firmware image を作る例:
+
+```sh
+BRAIN_MODEL=sh5 BRAIN_BOOT_DIR="$PWD/o/boot-sh5" \
+  MIX_TARGET=brain mix firmware
+```
+
+`BRAIN_MODEL` は `sh1`, `sh5`, `sh6`, `sh7` を受け付ける。`BRAIN_BOOT_DIR` には同じモデルの loader / kernel / DTB bundle を指定する。
+新規 SD にはそのモデルの実行ファイル名と DTB 名を記録する。A/B OTA は共有 boot partition を書き換えないため、OTA ではモデル変更や boot bundle 更新を行わない。
+既定の PW-SH6 build は従来どおり `boot/` の固定 assets を使う。
+
+この fetcher は buildbrain の通常 Linux / U-Boot release を使う。PW-SH6 用の experimental kernel patch、STR module、追加 keymap、lid switch overlay は含めない。
+PW-SH5 / PW-SH7 のキー・蓋・音声と PW-SH1 の audio / 800×480 UI はこの bundle 対応だけで有効になったとは扱わない。
+各機種の実機 boot、USB HOST/NCM、復旧手順は未確認である。
 
 ## 実験用カーネルと DTB
 
