@@ -26,6 +26,7 @@ P19 の最初の範囲として、PW-SH1 / PW-SH5 / PW-SH6 / PW-SH7 向けの通
 - `just --list` と Markdown link check: 成功。
 - `tools/check_fwup.sh`: 4 model の合成 boot bundle で `complete` / `usb_host` / `usb_ncm` task を確認。loader / kernel / DTB は合成 fixture のため、release asset の確認ではない。
 - CI run #156: clean Buildroot System build と pinned kernel bundle は成功。通常 firmware build は、最終 fwup に `BRAIN_*` が渡らず失敗した。
+- CI run #157: model bundle / fwup task、System project、REUSE check は成功。host test では、Nerves 環境なしに target config を読む2件が失敗したため、`NERVES_SYSTEM` がある firmware build 時だけ helper を実行するよう修正した。System build は継続中。
 - `tools/prepare_fwup_config.sh` で生成した SH6 config を使う `fwup -9 -c` archive 作成はローカルで成功。修正後の branch CI は再実行待ち。
 
 ## 未確認
