@@ -62,8 +62,9 @@ BRAIN_MODEL=sh5 BRAIN_BOOT_DIR="$PWD/o/boot-sh5" \
 新規 SD にはそのモデルの実行ファイル名と DTB 名を記録する。A/B OTA は共有 boot partition を書き換えないため、OTA ではモデル変更や boot bundle 更新を行わない。
 既定の PW-SH6 build は従来どおり `boot/` の固定 assets を使う。
 
-この fetcher は buildbrain の通常 Linux / U-Boot release を使う。PW-SH6 用の experimental kernel patch、STR module、追加 keymap、lid switch overlay は含めない。
-PW-SH5 / PW-SH7 のキー・蓋・音声と PW-SH1 の audio / 800×480 UI はこの bundle 対応だけで有効になったとは扱わない。
+この fetcher は buildbrain の通常 Linux / U-Boot release を使い、experimental kernel patch や STR module を含めない。
+別の `tools/build_boot_assets.sh sh7 ...` は PW-SH7 の keymap と BU26154 reset / speaker mode を含む pinned kernel を構築する。
+PW-SH7 の蓋、PW-SH5 の key / audio / lid、PW-SH1 の audio / 800×480 UI は未対応のままである。
 各機種の実機 boot、USB HOST/NCM、復旧手順は未確認である。
 
 ## 実験用カーネルと DTB
@@ -71,18 +72,19 @@ PW-SH5 / PW-SH7 のキー・蓋・音声と PW-SH1 の audio / 800×480 UI は�
 固定リリースの Linux は [linux-brain a9f534c7f53e7ee6bb2cb3581fd471cc964f1601](https://github.com/brain-hackers/linux-brain/tree/a9f534c7f53e7ee6bb2cb3581fd471cc964f1601)。
 上流は `brain_defconfig` と Ubuntu 24.04 の `arm-linux-gnueabi-gcc 13.3.0` でビルドしている。
 実験用ビルドでは同じ source revision と defconfig を使用し、System の Bootlin ARMv5 GCC 14.3.0 でクロスコンパイルする。
-[patches](patches) の順に音量−・戻る・記号キー、BU26154、PWM0 調光を適用する。
+[patches](patches) の順に SH6 の音量−・戻る・記号キー、BU26154、PWM0 調光と、SH7 の戻る・音量−・記号キーを適用する。
 BU26154 と USB Bluetooth（Classic、LE、Realtek RTL8761BU）を組み込みにする。
 RTL8761BU の firmware は System の rootfs に含まれる。
 音声 codec は I2C0 を使い、PWM0 とピンを共有する I2C1 は PW-SH6 の DTB で無効にする。
 NCM 用 DTB は同一の HOST 用 DTB から生成し、USB0 の `dr_mode` だけを変更する。
-蓋スイッチは GPIO0_6 を `SW_LID`、GPIO0_7 を `SW_TABLET_MODE` として公開する。
-実験用 build script は `CONFIG_KEYBOARD_GPIO=y` を確認し、固定 Linux source から生成した HOST DTB に入力ノードを追加する。
+PW-SH6 の実験 DTB には、確認済みの蓋スイッチ GPIO0_6 (`SW_LID`) と GPIO0_7 (`SW_TABLET_MODE`) を追加する。
+PW-SH7 の実験 DTB には3つのキー割り当てを追加する。SH7 の基板で GPIO0_6 / GPIO0_7 が同じ蓋センサーにつながる根拠がないため、SH7 用 DTB には蓋ノードを追加しない。
+実験用 build script は `CONFIG_KEYBOARD_GPIO=y` を確認し、固定 Linux source から指定モデルの HOST DTB を作る。
 NCM DTB はその結果を複製して USB0 の `dr_mode` だけを変更する。GPIO controller は DT alias から解決する。
 CDC ACM は `CONFIG_USB_ACM=m` として同じ kernel build で `cdc-acm.ko` を生成し、bundle の `kmod/` に含める。
-STR の `strres.ko` も `CONFIG_SUSPEND=y` を確認したうえで、同じ Linux source と `Module.symvers` に対して構築し、vermagic を照合する。
-これらの module は `6.1.70-pwsh6-port` kernel 専用で、別 kernel へ流用しない。通常の boot bundle には適用されず、対応する app firmware を作る場合だけ `BRAIN_KMOD_DIR` に bundle の `kmod` directory を指定して app 内へ梱包する。
-STR helper はさらに `BRAIN_STR=1` が必要である。実行時には `/root/str_enabled` がある場合にだけ module を読み込み、電池駆動を新しく確認できた場合だけ STR に入る。
+STR の `strres.ko` は PW-SH6 だけで `CONFIG_SUSPEND=y` を確認して構築し、vermagic を照合する。PW-SH7 の resume path は未確認のため、この model bundle に STR module を含めない。
+module は同じ bundle に含まれる model-specific kernel 専用で、別 kernel へ流用しない。通常の boot bundle には適用されず、対応する app firmware を作る場合だけ `BRAIN_KMOD_DIR` に bundle の `kmod` directory を指定して app 内へ梱包する。
+PW-SH6 の STR helper はさらに `BRAIN_STR=1` が必要である。実行時には `/root/str_enabled` がある場合にだけ module を読み込み、電池駆動を新しく確認できた場合だけ STR に入る。
 `BRAIN_KERNEL_GIT_DIR` には pinned revision を含む既存 Linux checkout、`BRAIN_KERNEL_ARCHIVE` には検証対象の source archive を指定できる。
 既定では checksum 検証済み archive をユーザー cache に保存する。
 
@@ -94,7 +96,15 @@ System のローカルビルド後に、リポジトリのルートから次の�
 mix brain.system.build
 tools/build_boot_assets.sh "$PWD/o/pwsh6-port-boot"
 BRAIN_BOOT_DIR="$PWD/o/pwsh6-port-boot" tools/check_fwup.sh
+
+# PW-SH7 用の kernel、キーを含む DTB、HOST/NCM DTB、module をまとめる
+tools/build_boot_assets.sh sh7 "$PWD/o/pwsh7-port-boot"
+BRAIN_MODEL=sh7 BRAIN_BOOT_DIR="$PWD/o/pwsh7-port-boot" tools/check_fwup.sh
 ```
+
+PW-SH7 は PW-SH6 と同じ BU26154 codec と GPIO keyboard driver を使う。実験 DTB には codec reset GPIO0_28 と class-D speaker mode を記述する。keymap の `KEY_BACK`、`KEY_VOLUMEDOWN`、`KEY_COMPOSE` は移植元の SH7 実機調査で確認された位置を使うが、この repository の PW-SH7 実機は未検証である。
+PW-SH7 のフタ・タブレット状態は、GPIO 配線が確認できるまで公開しない。
+SH6 の出力 kernel version は `6.1.70-pwsh6-port`、SH7 は `6.1.70-pwsh7-port` とし、それぞれの kernel 用 module を同じ bundle に置く。
 
 QR reader 用 module は、上の build が作成した bundle を使って app firmware のみに追加する。
 A/B OTA は共有 boot partition を変更しないため、device の kernel version と module vermagic が一致することを先に確認する。

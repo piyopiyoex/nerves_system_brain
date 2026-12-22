@@ -133,7 +133,7 @@ jobs:
           sudo apt-get install --yes \
             bc binutils bison build-essential bzip2 cpio curl device-tree-compiler diffutils \
             e2fsprogs file findutils flex gawk git gzip kmod libelf-dev libmnl-dev \
-            libncurses-dev libssl-dev make patch perl python3 rsync sed tar unzip wget which
+            libncurses-dev libssl-dev make mtools patch perl python3 rsync sed tar u-boot-tools unzip wget which
 
       - name: Install fwup
         run: |
@@ -166,6 +166,20 @@ jobs:
         env:
           BRAIN_KERNEL_GIT_DIR: ${{ github.workspace }}/linux-brain-source
         run: just boot-build "$RUNNER_TEMP/pwsh6-str-boot"
+
+      - name: PW-SH7 のキーと音声設定を含む実験 boot bundle を作成
+        env:
+          BRAIN_KERNEL_GIT_DIR: ${{ github.workspace }}/linux-brain-source
+        run: |
+          bundle="$RUNNER_TEMP/pwsh7-device-boot"
+          just boot-model-build sh7 "$bundle"
+          (cd "$bundle" && sha256sum --check SHA256SUMS)
+          BRAIN_MODEL=sh7 BRAIN_BOOT_DIR="$bundle" tools/check_fwup.sh
+          BRAIN_MODEL=sh7 BRAIN_BOOT_DIR="$bundle" BRAIN_KMOD_DIR="$bundle/kmod" just kiosk-firmware
+          app_kmods=examples/hello_kiosk/_build/brain_dev/lib/hello_kiosk_brain/priv/kmod
+          test -s "$app_kmods/cdc-acm.ko"
+          test -s "$app_kmods/hid-cp2112.ko"
+          test ! -e "$app_kmods/strres.ko"
 
       - name: 開発用コマンドで hello_kiosk の firmware を作成
         run: just kiosk-firmware

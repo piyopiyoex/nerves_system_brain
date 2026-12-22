@@ -1,0 +1,44 @@
+From: NISHIGUCHI Masatoshi <7563926+mnishiguchi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 11:30:00 +0900
+Subject: [PATCH] ARM: dts: imx28-pwsh7: map Back, Volume Down, and Symbols
+
+Map the three PW-SH7 matrix positions that the kiosk input layer uses. The
+generic brain-kbd-gpio driver change in 0002 also reports the symbol key when
+this DT maps it to KEY_COMPOSE.
+---
+ arch/arm/boot/dts/imx28-pwsh7.dts | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm/boot/dts/imx28-pwsh7.dts b/arch/arm/boot/dts/imx28-pwsh7.dts
+index 7aab46f15..8d84b0e37 100644
+--- a/arch/arm/boot/dts/imx28-pwsh7.dts
++++ b/arch/arm/boot/dts/imx28-pwsh7.dts
+@@ -53,7 +53,7 @@
+ 		<0 0 KEY_V>,          /* V */
+ 		<0 1 KEY_H>,          /* H */
+ 		<0 2 KEY_Y>,          /* Y */
+-		/*<0 3 Modoru>, */
++		<0 3 KEY_BACK>,       /* Modoru */
+ 		<0 4 KEY_C>,          /* C */
+ 		<0 5 KEY_D>,          /* D */
+ 		/* <0x01 6 Home>, */
+@@ -72,7 +72,7 @@
+ 		<2 1 KEY_J>,          /* J */
+ 		<2 2 KEY_U>,          /* U */
+ 		<2 3 KEY_LEFT>,       /* Left */
+-		<2 4 0>,              /* Symbols (specify 0 to mark this key used) */
++		<2 4 KEY_COMPOSE>,    /* Symbols */
+ 		<2 5 KEY_X>,          /* X */
+ 
+ 		/* Bank 0x08 */
+@@ -80,7 +80,7 @@
+ 		<3 1 KEY_I>,          /* I */
+ 		<3 2 KEY_PAGEDOWN>,   /* My Dictionary */
+ 		<3 3 KEY_UP>,         /* Up */
+-		/*<3 4 PageDown> */
++		<3 4 KEY_VOLUMEDOWN>, /* Page Down / volume down */
+ 		<3 5 KEY_Q>,          /* Q */
+ 		<3 6 KEY_ESC>,        /* Home */
+ 
+-- 
+2.52.0

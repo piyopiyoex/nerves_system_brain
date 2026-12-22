@@ -1,0 +1,46 @@
+From: NISHIGUCHI Masatoshi <7563926+mnishiguchi@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 12:20:00 +0900
+Subject: [PATCH] ARM: dts: imx28-pwsh7: describe BU26154 reset and speaker mode
+
+The BU26154 driver can create an I2C client when the DT node is missing.
+Describe the known PW-SH7 reset GPIO and class-D speaker configuration so
+the custom kernel uses the same explicit codec setup as PW-SH6.
+---
+ arch/arm/boot/dts/imx28-pwsh7.dts | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/arch/arm/boot/dts/imx28-pwsh7.dts b/arch/arm/boot/dts/imx28-pwsh7.dts
+index 7aab46f15..f3a8c77d4 100644
+--- a/arch/arm/boot/dts/imx28-pwsh7.dts
++++ b/arch/arm/boot/dts/imx28-pwsh7.dts
+@@ -11,6 +11,28 @@ / {
+ 	compatible = "sharp,pw-sh7", "sharp,brain", "fsl,imx28";
+ };
+ 
++&pinctrl {
++	bu26154_reset_pin: bu26154-reset@0 {
++		reg = <0>;
++		fsl,pinmux-ids = <MX28_PAD_GPMI_RESETN__GPIO_0_28>;
++		fsl,drive-strength = <MXS_DRIVE_4mA>;
++		fsl,voltage = <MXS_VOLTAGE_HIGH>;
++		fsl,pull-up = <MXS_PULL_DISABLE>;
++	};
++};
++
++&i2c0 {
++	bu26154: codec@1a {
++		compatible = "rohm,bu26154";
++		reg = <0x1a>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&bu26154_reset_pin>;
++		reset-gpios = <&gpio0 28 GPIO_ACTIVE_LOW>;
++		rohm,speaker-class-d;
++		#sound-dai-cells = <0>;
++	};
++};
++
+ &brainlcd {
+ 	status = "okay";
+ 
+-- 
+2.52.0
