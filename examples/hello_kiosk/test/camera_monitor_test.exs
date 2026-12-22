@@ -32,6 +32,9 @@ defmodule HelloKioskBrain.CameraMonitorTest do
 
     assert {:error, :invalid_camera_url} = CameraMonitor.validate_snapshot_url("")
     assert {:error, :invalid_camera_url} = CameraMonitor.validate_snapshot_url("camera.local")
+
+    assert {:error, :camera_url_too_long} =
+             CameraMonitor.validate_snapshot_url("http://" <> String.duplicate("a", 512))
   end
 
   test "does not start the renderer without a configured camera" do

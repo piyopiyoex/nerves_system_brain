@@ -305,6 +305,13 @@ defmodule HelloKioskBrainTest do
            ) == %{vol: 7, bl: 3, route: :headphone, chg: 1, net_mode: 2}
 
     assert HelloKioskBrain.Mixer.parse_settings("%{vol: System.system_time()}") == %{}
+
+    assert HelloKioskBrain.Mixer.parse_settings(
+             "%{camera_url: \"http://camera.local/snapshot.jpg\", unknown_setting: \"ignored\"}"
+           ) == %{camera_url: "http://camera.local/snapshot.jpg"}
+
+    oversized_url = String.duplicate("a", 513)
+    assert HelloKioskBrain.Mixer.parse_settings("%{camera_url: #{inspect(oversized_url)}}") == %{}
   end
 
   test "flight, world and planetarium frames normalize without hardware" do

@@ -111,9 +111,11 @@ defmodule HelloKioskBrain.Kiosk do
   # 設定画面の「Wi-Fi」行(ボタン)と、Wi-Fi ダイアログの部品(2 つの入力欄 + 画面キーボード 5 行 + ボタン 3 つ)
   @set_wifi_btn {196, 134, 600, 36}
   @set_net_btn {196, 178, 600, 36}
+  @set_camera_btn {196, 222, 600, 36}
+  @set_camera_chg_btn {196, 266, 600, 36}
   @set_chg_btn {196, 222, 600, 36}
-  @set_update_btn {196, 222, 600, 36}
-  @set_update_chg_btn {196, 266, 600, 36}
+  @set_update_btn {196, 266, 600, 36}
+  @set_update_chg_btn {196, 310, 600, 36}
   @update_action_btn {332, 364, 190, 52}
   @update_rollback_btn {584, 364, 220, 52}
   @chg_steps [50, 80, 120, 200, 300]
@@ -141,6 +143,7 @@ defmodule HelloKioskBrain.Kiosk do
   @wl_close {597, 418, 240, 52}
   @wf_ssid_max 32
   @wf_pw_max 63
+  @camera_url_max 512
   # 出力先の切替ボタン(本体コーデックのみ表示): スピーカー / ヘッドフォン
   @route_spk {24, 30, 190, 48}
   @route_hp {640, 30, 190, 48}
@@ -233,7 +236,17 @@ defmodule HelloKioskBrain.Kiosk do
   # 毎秒の再描画でヘッダだけ描き直す画面と、本体まで全面再描画する間隔(秒)
   @header_only_screens [:home, :touch, :spare2, :settings, :demo_menu, :battery, :fw]
   # 毎秒の再描画をしない画面(入力中の画面を勝手に描き直さない / デモは自前で更新する)
-  @no_tick_screens [:wifi_dialog, :chg_dialog, :papapa, :credits, :flight, :anim, :camera, :video]
+  @no_tick_screens [
+    :wifi_dialog,
+    :camera_dialog,
+    :chg_dialog,
+    :papapa,
+    :credits,
+    :flight,
+    :anim,
+    :camera,
+    :video
+  ]
   # 「デモ」の選択画面のカード(増やすときはここに足す)。id は開始時の動作: :moving_icons / :papapa
   @demo_cards [
     %{
@@ -781,6 +794,32 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  # カメラ URL ダイアログ: 画面キーボードで URL を入力し、保存または削除する。
+  defp on_touch(%{screen: :camera_dialog, wf: wf} = st, x, y) do
+    cond do
+      in_rect?(x, y, @wf_ssid_box) or in_rect?(x, y, @wf_pw_box) ->
+        wf_repaint_fields(%{st | wf: %{wf | field: :url}})
+
+      in_rect?(x, y, @wf_show) ->
+        wf_repaint_fields(%{st | wf: %{wf | url: "", err: nil}})
+
+      in_rect?(x, y, @wf_save) ->
+        camera_url_save(st)
+
+      wf.idx != nil and in_rect?(x, y, @wf_del) ->
+        camera_url_delete(st)
+
+      in_rect?(x, y, @wf_cancel) ->
+        go(%{st | wf: nil, set_msg: nil}, :settings)
+
+      action = wf_key_at(st, x, y) ->
+        wf_press(st, action)
+
+      true ->
+        {:noreply, st}
+    end
+  end
+
   defp on_touch(%{screen: :usb_result} = st, _x, _y), do: go(st, :home)
 
   defp on_touch(%{screen: :battery} = st, x, y) do
@@ -904,6 +943,10 @@ defmodule HelloKioskBrain.Kiosk do
         Audio.touch()
         repaint(%{st | screen: :wifi_list, set_msg: nil})
 
+      st.screen == :settings and in_rect?(x, y, camera_setting_btn()) ->
+        Audio.touch()
+        camera_url_open(st)
+
       st.screen == :settings and in_rect?(x, y, @set_net_btn) ->
         Audio.touch()
 
@@ -1023,8 +1066,9 @@ defmodule HelloKioskBrain.Kiosk do
   defp on_key(%{screen: :fw} = st, _code), do: go(st, :settings)
   defp on_key(%{screen: :fw_rollback_confirm} = st, _code), do: go(st, :fw)
 
-  # Wi-Fi ダイアログの物理キー: 英字・数字・「-」「.」・空白・削除(14)・Enter(28、入力欄の切替)。他のキーは無視
-  defp on_key(%{screen: :wifi_dialog, wf: wf} = st, code) do
+  # Wi-Fi / カメラ URL ダイアログの物理キー: 英字・数字・記号・削除(14)・Enter(28)。
+  defp on_key(%{screen: screen, wf: wf} = st, code)
+       when screen in [:wifi_dialog, :camera_dialog] do
     ch =
       cond do
         (l = LetterSpeaker.letter_for(code)) != nil ->
@@ -1054,7 +1098,14 @@ defmodule HelloKioskBrain.Kiosk do
         wf_press(st, :bs)
 
       code == 28 ->
-        wf_repaint_fields(%{st | wf: %{wf | field: if(wf.field == :ssid, do: :pw, else: :ssid)}})
+        next_field =
+          case {screen, wf.field} do
+            {:wifi_dialog, :ssid} -> :pw
+            {:wifi_dialog, :pw} -> :ssid
+            _ -> wf.field
+          end
+
+        wf_repaint_fields(%{st | wf: %{wf | field: next_field}})
 
       true ->
         {:noreply, st}
@@ -1661,6 +1712,9 @@ defmodule HelloKioskBrain.Kiosk do
       :wifi_dialog ->
         Native.render([Draw.clear(@bg), wifi_dialog(st)])
 
+      :camera_dialog ->
+        Native.render([Draw.clear(@bg), camera_dialog(st)])
+
       :wifi_list ->
         Native.render([Draw.clear(@bg), wifi_list(st)])
 
@@ -1725,7 +1779,7 @@ defmodule HelloKioskBrain.Kiosk do
       if CameraMonitor.status().snapshot_url do
         {"カメラに接続中…", "タッチまたはキー入力でホームへ戻ります"}
       else
-        {"カメラが設定されていません", "IEx から snapshot URL を設定してください"}
+        {"カメラが設定されていません", "設定画面から snapshot URL を登録してください"}
       end
 
     [
@@ -2385,7 +2439,6 @@ defmodule HelloKioskBrain.Kiosk do
     {x, y, w, h} = @set_clock_btn
     {clock, _col} = clock_label()
     {update_x, update_y, update_w, update_h} = update_btn()
-    message_y = if Charger.control_available?(), do: 314, else: 270
 
     [
       header("設定"),
@@ -2428,6 +2481,7 @@ defmodule HelloKioskBrain.Kiosk do
         "設定 >"
       ),
       network_mode_row(),
+      camera_row(),
       chg_row(),
       Draw.text(50, update_y + div(update_h, 2), :ml, :jp20, @dim, "ファームウェア"),
       Draw.rframe(update_x, update_y, update_w, update_h, 8, @tab_off),
@@ -2447,14 +2501,7 @@ defmodule HelloKioskBrain.Kiosk do
         @accent,
         "確認 >"
       ),
-      Draw.text(
-        50,
-        message_y,
-        :ml,
-        :jp16,
-        @dim,
-        "時計、Wi-Fi 接続先・接続モード、署名済み Nerves firmware を設定します。"
-      ),
+      Draw.text(50, 350, :ml, :jp16, @dim, "時計、Wi-Fi、カメラ URL、firmware の設定"),
       settings_msgs(st)
     ]
   end
@@ -2472,6 +2519,29 @@ defmodule HelloKioskBrain.Kiosk do
 
   defp update_btn do
     if Charger.control_available?(), do: @set_update_chg_btn, else: @set_update_btn
+  end
+
+  defp camera_setting_btn do
+    if Charger.control_available?(), do: @set_camera_chg_btn, else: @set_camera_btn
+  end
+
+  defp camera_row do
+    {x, y, w, h} = camera_setting_btn()
+    configured = is_binary(CameraMonitor.status().snapshot_url)
+
+    [
+      Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "カメラ"),
+      Draw.rframe(x, y, w, h, 8, @tab_off),
+      Draw.text(
+        x + 14,
+        y + div(h, 2),
+        :ml,
+        :jp20,
+        if(configured, do: @ok, else: @dim),
+        if(configured, do: "snapshot URL 設定済み", else: "snapshot URL 未設定")
+      ),
+      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >")
+    ]
   end
 
   defp chg_row do
@@ -2780,18 +2850,16 @@ defmodule HelloKioskBrain.Kiosk do
 
   # 設定画面の下部に出す結果(時計の設定結果、Wi-Fi の保存・接続確認の結果)
   defp settings_msgs(st) do
-    offset = if Charger.control_available?(), do: 44, else: 0
-
     [
       case st.set_msg do
-        {:ok, text} -> Draw.text(50, 310 + offset, :ml, :jp20, @ok, text)
-        {:error, text} -> Draw.text(50, 310 + offset, :ml, :jp20, @warn, text)
+        {:ok, text} -> Draw.text(50, 380, :ml, :jp20, @ok, text)
+        {:error, text} -> Draw.text(50, 380, :ml, :jp20, @warn, text)
         _ -> []
       end,
       case HelloKioskBrain.WifiConfig.result() do
-        {:ok, text} -> Draw.text(50, 350 + offset, :ml, :jp20, @ok, text)
-        {:pending, text} -> Draw.text(50, 350 + offset, :ml, :jp20, @accent, text)
-        {:error, text} -> Draw.text(50, 350 + offset, :ml, :jp20, @warn, text)
+        {:ok, text} -> Draw.text(50, 410, :ml, :jp20, @ok, text)
+        {:pending, text} -> Draw.text(50, 410, :ml, :jp20, @accent, text)
+        {:error, text} -> Draw.text(50, 410, :ml, :jp20, @warn, text)
         _ -> []
       end
     ]
@@ -2865,12 +2933,20 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   defp wf_value(%{field: :ssid, ssid: v}), do: v
+  defp wf_value(%{field: :url, url: v}), do: v
   defp wf_value(%{pw: v}), do: v
   defp wf_put(%{field: :ssid} = wf, v), do: %{wf | ssid: v, err: nil}
+  defp wf_put(%{field: :url} = wf, v), do: %{wf | url: v, err: nil}
   defp wf_put(wf, v), do: %{wf | pw: v, err: nil}
 
   defp wf_append(wf, c) do
-    max = if wf.field == :ssid, do: @wf_ssid_max, else: @wf_pw_max
+    max =
+      case wf.field do
+        :ssid -> @wf_ssid_max
+        :url -> @camera_url_max
+        _ -> @wf_pw_max
+      end
+
     v = wf_value(wf)
     if String.length(v) >= max, do: wf, else: wf_put(wf, v <> c)
   end
@@ -3313,6 +3389,59 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  defp camera_url_open(st) do
+    url = CameraMonitor.status().snapshot_url || ""
+
+    wf = %{
+      idx: if(url == "", do: nil, else: :configured),
+      ssid: "",
+      pw: "",
+      url: url,
+      field: :url,
+      shift: false,
+      sym: false,
+      show: false,
+      err: nil
+    }
+
+    repaint(%{st | screen: :camera_dialog, wf: wf, set_msg: nil})
+  end
+
+  defp camera_url_save(%{wf: wf} = st) do
+    url = String.trim(wf.url)
+
+    result =
+      if url == "",
+        do: CameraMonitor.clear_snapshot_url(),
+        else: CameraMonitor.set_snapshot_url(url)
+
+    case result do
+      :ok ->
+        Audio.touch()
+        message = if url == "", do: "カメラ URL を削除しました", else: "カメラ URL を保存しました"
+        go(%{st | wf: nil, set_msg: {:ok, message}}, :settings)
+
+      {:error, reason} ->
+        repaint(%{st | wf: %{wf | err: camera_url_error(reason)}})
+    end
+  end
+
+  defp camera_url_delete(st) do
+    case CameraMonitor.clear_snapshot_url() do
+      :ok ->
+        Audio.touch()
+        go(%{st | wf: nil, set_msg: {:ok, "カメラ URL を削除しました"}}, :settings)
+
+      {:error, reason} ->
+        repaint(%{st | wf: %{st.wf | err: camera_url_error(reason)}})
+    end
+  end
+
+  defp camera_url_error(:https_not_supported), do: "HTTPS URL は未対応です。HTTP URL を入力してください"
+  defp camera_url_error(:camera_url_too_long), do: "URL は512 byte以内で入力してください"
+  defp camera_url_error(:invalid_camera_url), do: "http:// から始まる URL を入力してください"
+  defp camera_url_error(reason), do: "保存できませんでした: #{inspect(reason)}"
+
   defp wifi_error(reason) do
     case reason do
       :ssid -> "SSID は 1〜32 文字で入力してください"
@@ -3380,6 +3509,13 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   defp wf_top(%{wf: wf}) do
+    title =
+      case wf do
+        %{url: _} -> "ネットワークカメラ URL"
+        %{idx: nil} -> "Wi-Fi の追加"
+        _ -> "Wi-Fi の編集"
+      end
+
     [
       Draw.rect(0, 0, @w, 34, @bg),
       Draw.text(
@@ -3388,9 +3524,19 @@ defmodule HelloKioskBrain.Kiosk do
         :ml,
         :jp20,
         @accent,
-        if(wf.idx == nil, do: "Wi-Fi の追加", else: "Wi-Fi の編集")
+        title
       ),
       if(wf.err, do: Draw.text(@w - 17, 17, :mr, :jp16, @warn, wf.err), else: [])
+    ]
+  end
+
+  defp wf_fields(%{screen: :camera_dialog, wf: wf}) do
+    value = wf.url
+    shown = if String.length(value) > 58, do: "…" <> String.slice(value, -57, 57), else: value
+
+    [
+      wf_field(@wf_ssid_box, "URL", shown, true),
+      wf_field(@wf_pw_box, "形式", "http://host/path (最大 #{@camera_url_max} 文字)", false)
     ]
   end
 
@@ -3460,6 +3606,55 @@ defmodule HelloKioskBrain.Kiosk do
         do: [
           Draw.rrect(dx, dy, dw, dh, 10, @tab_off),
           Draw.text(dx + div(dw, 2), dy + div(dh, 2), :mc, :jp24, @warn, "削除")
+        ],
+        else: []
+      ),
+      Draw.rrect(cx, cy, cw, ch, 10, @tab_off),
+      Draw.text(cx + div(cw, 2), cy + div(ch, 2), :mc, :jp24, @fg, "キャンセル")
+    ]
+  end
+
+  defp camera_dialog(st) do
+    keys =
+      for {col, n, row, action, label} <- wf_keys(st) do
+        {x, y, w, h} = wf_key_rect(col, n, row)
+        on = (action == :shift and st.wf.shift) or (action == :mode and st.wf.sym)
+        dim = action == :shift and st.wf.sym
+
+        [
+          Draw.rrect(x, y, w, h, 8, if(on, do: @accent, else: @tab_off)),
+          Draw.text(
+            x + div(w, 2),
+            y + div(h, 2),
+            :mc,
+            :jp20,
+            cond do
+              on -> @bg
+              dim -> @dim
+              true -> @fg
+            end,
+            label
+          )
+        ]
+      end
+
+    {sx, sy, sw, sh} = @wf_show
+    {ax, ay, aw, ah} = @wf_save
+    {dx, dy, dw, dh} = @wf_del
+    {cx, cy, cw, ch} = @wf_cancel
+
+    [
+      wf_top(st),
+      wf_fields(st),
+      keys,
+      Draw.rrect(sx, sy, sw, sh, 10, @tab_off),
+      Draw.text(sx + div(sw, 2), sy + div(sh, 2), :mc, :jp20, @fg, "入力を消す"),
+      Draw.rrect(ax, ay, aw, ah, 10, @accent),
+      Draw.text(ax + div(aw, 2), ay + div(ah, 2), :mc, :jp24, @bg, "保存"),
+      if(st.wf.idx != nil,
+        do: [
+          Draw.rrect(dx, dy, dw, dh, 10, @tab_off),
+          Draw.text(dx + div(dw, 2), dy + div(dh, 2), :mc, :jp20, @warn, "設定を削除")
         ],
         else: []
       ),

@@ -16,12 +16,15 @@ defmodule HelloKioskBrain.CameraMonitor do
   use GenServer
   require Logger
 
+  alias HelloKioskBrain.Mixer
+
   @default_interval_ms 500
   @default_retry_ms 1_000
   @default_request_timeout_ms 4_000
   @default_stop_timeout_ms 1_000
   @default_max_jpeg_bytes 2 * 1024 * 1024
   @default_scale 4
+  @max_snapshot_url_bytes 512
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -38,12 +41,21 @@ defmodule HelloKioskBrain.CameraMonitor do
   def set_snapshot_url(url) when is_binary(url),
     do: GenServer.call(__MODULE__, {:set_snapshot_url, String.trim(url)})
 
+  @doc "Clear the saved snapshot URL and stop camera rendering."
+  def clear_snapshot_url do
+    with :ok <- disable(), do: GenServer.call(__MODULE__, :clear_snapshot_url)
+  end
+
   @doc false
   def validate_snapshot_url(url) when is_binary(url) do
-    case URI.parse(url) do
-      %URI{scheme: "http", host: host} when is_binary(host) and host != "" -> :ok
-      %URI{scheme: "https"} -> {:error, :https_not_supported}
-      _ -> {:error, :invalid_camera_url}
+    if byte_size(url) > @max_snapshot_url_bytes do
+      {:error, :camera_url_too_long}
+    else
+      case URI.parse(url) do
+        %URI{scheme: "http", host: host} when is_binary(host) and host != "" -> :ok
+        %URI{scheme: "https"} -> {:error, :https_not_supported}
+        _ -> {:error, :invalid_camera_url}
+      end
     end
   end
 
@@ -146,9 +158,18 @@ defmodule HelloKioskBrain.CameraMonitor do
 
   def handle_call({:set_snapshot_url, url}, _from, state) do
     case validate_snapshot_url(url) do
-      :ok -> {:reply, :ok, %{state | snapshot_url: url}}
-      {:error, reason} -> {:reply, {:error, reason}, state}
+      :ok ->
+        Mixer.put_setting(:camera_url, url)
+        {:reply, :ok, %{state | snapshot_url: url}}
+
+      {:error, reason} ->
+        {:reply, {:error, reason}, state}
     end
+  end
+
+  def handle_call(:clear_snapshot_url, _from, state) do
+    Mixer.delete_setting(:camera_url)
+    {:reply, :ok, %{state | snapshot_url: nil}}
   end
 
   @impl true
@@ -318,11 +339,22 @@ defmodule HelloKioskBrain.CameraMonitor do
 
   defp initial_state do
     config = Application.get_env(:hello_kiosk_brain, :camera_monitor, [])
+    configured_url = Mixer.get_setting(:camera_url, Keyword.get(config, :snapshot_url))
+
+    snapshot_url =
+      case configured_url do
+        url when is_binary(url) ->
+          url = String.trim(url)
+          if validate_snapshot_url(url) == :ok, do: url
+
+        _ ->
+          nil
+      end
 
     %{
       enabled: false,
       state: :idle,
-      snapshot_url: Keyword.get(config, :snapshot_url),
+      snapshot_url: snapshot_url,
       interval_ms: Keyword.get(config, :interval_ms, @default_interval_ms),
       retry_ms: Keyword.get(config, :retry_ms, @default_retry_ms),
       request_timeout_ms: Keyword.get(config, :request_timeout_ms, @default_request_timeout_ms),
