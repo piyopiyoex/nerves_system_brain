@@ -28,7 +28,7 @@
 
 | 段階 | 機能 | 対象と受入条件 |
 |---|---|---|
-| P20 設定 parity | camera、audio route、減光・standby設定 | camera snapshot URL をGUIから永続設定する。speaker/headphone routeと並べてautomatic/USB output modeを選べるようにする。減光時間、蓋連動、touch wakeの利用者設定を追加する。 |
+| P20 設定 parity | camera URL のGUI設定・永続化をブランチで実装。host test 108件成功（1 doctest、107 tests）。P20 CI / PW-SH6 UI・再起動後の復元確認は未実施 | PW-SH6で URL の編集・保存・削除と再起動後の復元を確認する。audio route の automatic/USB output mode、減光時間、蓋連動、touch wake の利用者設定は引き続き移植する。 | [P20 camera URL worklog](worklog/20261222-p20-camera-url-settings.md) |
 | P21 電池履歴・起動診断 | BootTrace → PowerLog の起動履歴連携を実装。host test 108件成功 | PW-SH6で前回終了理由の表示を確認する。charge/full/supply、standby、低電池しきい値の履歴追加は別途進める。電流を表示する場合は推定値と明記し、実測値と混同させない。 |
 | P22 network復旧 | VintageNet所有下でのUSB/Wi-Fi recovery | USB Wi-Fiの切断・hotplug・5V interruptionをPW-SH6で調査し、VintageNetのinterface state/retryと整合する復旧処理だけを追加する。 |
 | P23 endurance / storage test | PW-SH6向けの反復試験ツール | 明示的な開始・停止、電池駆動の前提、永続進捗、cycle上限、CSV結果を持つ。既存のStoragePowerCutTestのchecksum検査と重複させない。 |
@@ -36,7 +36,7 @@
 
 ### P20 / P21 の静的調査メモ
 
-- cameraはCameraMonitorに取得・再試行処理がある。一方、target configのsnapshot_urlはnilで、camera画面はIExでのURL設定を案内している。利用者向けの永続設定が不足している。
+- cameraはCameraMonitorに取得・再試行処理がある。target configのsnapshot_urlはnil。P20ブランチでは設定画面の画面キーボードからHTTP URLを編集・保存し、共有設定ファイルに永続化する。host testは108件成功（1 doctest、107 tests）。P20 CIとPW-SH6でのUI・再起動後復元は未確認。
 - Mixerは本体のspeaker/headphone routeを保存・適用する。移植元にあるautomatic/USB output modeの選択は現行コードに見当たらない。減光時間や蓋・touchに関するStandby設定も、設定画面での利用者変更項目になっていない。
 - BootTraceは/data/hello_kiosk/boot.logへprevious_exit=...を記録する。PowerLogを同じpathとformatに合わせ、最新のapplication start行から前回終了理由を取り込むようにした。同期済み時計で起動イベントを読み込み前に捨てないよう、初期イベントをload後にflushする。host test で通常ログ、ungraceful (reboot)、後続のU-Boot情報を確認した。PW-SH6 OTA/runtime確認は未実施。
 - P22では移植元のWifiWatchが行う直接的なnetwork process再起動やUSB resetをそのまま持ち込まない。Nerves環境ではVintageNetにinterface状態とretryを任せる。
@@ -44,7 +44,7 @@
 ## 次の作業順
 
 1. BootTraceとPowerLogの起動履歴連携をPW-SH6へOTAし、前回終了理由の表示を確認する。
-2. P20のcamera URL永続設定とaudio output modeから設定 parityを進める。既存のCameraMonitor、Mixer、Standbyを拡張し、置き換えない。
+2. P20 camera URL設定をCI・PW-SH6で確認し、audio output mode、減光・standby設定へ進む。既存のCameraMonitor、Mixer、Standbyを拡張し、置き換えない。
 3. P21のread-only履歴項目を整え、推定値と実測値の境界を表示上で明確にする。
 4. P22をVintageNetの責務に沿って設計し、対象USB Wi-Fi adapterで切断・hotplug・5V復帰を調べる。
 5. P16の浅いstandbyでdemo停止・復帰画面を確認する。STR / RTCは外部5Vを外す安全手順と復旧経路が揃ってから試験する。

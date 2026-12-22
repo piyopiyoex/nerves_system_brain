@@ -28,7 +28,8 @@ defmodule HelloKioskBrain.Mixer do
     "papa_off" => :papa_off,
     "net_mode" => :net_mode,
     "chg" => :chg,
-    "chg_code" => :chg_code
+    "chg_code" => :chg_code,
+    "camera_url" => :camera_url
   }
 
   @doc "現在の出力カードのコントロール定義。無ければ nil。"
@@ -212,12 +213,20 @@ defmodule HelloKioskBrain.Mixer do
   defp hp_value(_max, 0), do: 0
   defp hp_value(max, n), do: round(60 + (max - 60) * (n - 1) / (@steps - 1))
 
-  @doc "整数の設定値を 1 つ読む(明るさなど他モジュールが `/data/hello_kiosk/kiosk_settings.term` を共有する)。"
+  @doc "保存済みの設定値を読む(明るさやカメラ URL など他モジュールも共有する)。"
   def get_setting(key, default), do: Map.get(load(), key, default)
 
-  @doc "整数の設定値を 1 つ保存する。"
+  @doc "設定値を 1 つ保存する。"
+  def put_setting(key, value)
+
   def put_setting(key, value) when is_atom(key) and is_integer(value),
     do: save(Map.put(load(), key, value))
+
+  def put_setting(:camera_url, value) when is_binary(value) and byte_size(value) <= 512,
+    do: save(Map.put(load(), :camera_url, value))
+
+  @doc "保存済み設定を削除する。"
+  def delete_setting(key) when is_atom(key), do: save(Map.delete(load(), key))
 
   # 設定はメモリ(:persistent_term)に保持し、ファイル(SD)への保存は別プロセスで行う。SD への書き込みは約 70 ms かかり、
   # 音量の +/- を押すたびに同期で保存すると画面の反応が重くなっていた。読み込みは初回だけファイルから。
@@ -248,7 +257,7 @@ defmodule HelloKioskBrain.Mixer do
       {:ok, {:%{}, _, kv}} ->
         for {key, value} <- kv,
             is_atom(key),
-            is_integer(value) or value in [:speaker, :headphone],
+            valid_setting_value?(key, value),
             into: %{},
             do: {key, value}
 
@@ -256,6 +265,14 @@ defmodule HelloKioskBrain.Mixer do
         %{}
     end
   end
+
+  defp valid_setting_value?(_key, value) when is_integer(value), do: true
+  defp valid_setting_value?(_key, value) when value in [:speaker, :headphone], do: true
+
+  defp valid_setting_value?(:camera_url, value) when is_binary(value),
+    do: byte_size(value) <= 512
+
+  defp valid_setting_value?(_key, _value), do: false
 
   defp setting_atom(name, _metadata) do
     case @setting_atoms do
