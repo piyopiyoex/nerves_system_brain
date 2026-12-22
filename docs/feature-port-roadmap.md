@@ -14,7 +14,7 @@
 |---|---|---|---|
 | P11 保存・電源断耐性 | 実装済み。host、System build と A/B 更新を確認 | p4 mount failure 時の保存不可表示を確認・整備する。予備 SD で物理電源断を最大30回行い、各回の checksum と cut count を照合する。 | [storage worklog](worklog/20261217-storage-powercut.md) |
 | P12 電池観測・接続回復 | 電池推定・履歴、4モード選択を実装。PR #80 merge 済み、CI run #149 成功 | 実画面でタッチと表示を確認する。mode 切替と hotplug を実機確認し、5V 復帰処理、RTL8822BU の source/config/firmware 整合を進める。 | [battery worklog](worklog/20261222-p12-battery-history.md)、[接続モード worklog](worklog/20261222-p12-network-mode.md)、[電池履歴 worklog](worklog/20261218-battery-history.md) |
-| P13 蓋・タッチ・表示・浅い standby | 蓋、TouchWatch、バックライト、PSWITCH を実装。CI / firmware build / OTA 起動を確認。2026-12-22 のOTAでは入力準備完了、開蓋、standby 状態とIEx activityによる復帰を確認 | 物理 PSWITCH 短押し・長押し、TouchWatch の固着復旧、画面の完全消灯、物理キー・タッチ復帰、入力・音声・BT/BLE・5V 条件、アイドル時の CPU 負荷と操作応答を確認する。 | [P13 worklog 索引](worklog/README.md)、[今回のOTA/runtime確認](worklog/20261222-sh6-ota-runtime-verification.md) |
+| P13 蓋・タッチ・表示・浅い standby | 蓋、TouchWatch、バックライト、PSWITCH を実装。CI / firmware build / OTA 起動を確認。2026-12-22 のOTAでは入力準備完了、開蓋、standby 状態とIEx activityによる復帰を確認 | PSWITCH の物理短押し・約2秒長押しは確認済み。TouchWatch の固着復旧、画面の完全消灯と物理復帰、入力・音声・BT/BLE・5V 条件での回帰、アイドル時の CPU 負荷と操作応答を確認する。 | [P13 worklog 索引](worklog/README.md)、[今回のOTA/runtime確認](worklog/20261222-sh6-ota-runtime-verification.md) |
 | P14 USB 周辺機器・センサー | QR reader と CP2112 / ENV II・III・IV を実装。CI / firmware build / OTA 起動を確認 | scanner と ENV 機器が手元にないため、read / hotplug / 実測と機種判別は未確認のまま記録する。 | [QR worklog](worklog/20261221-p14-qr-reader.md)、[ENV worklog](worklog/20261221-env-sensors.md) |
 | P15 充電制御 | 実装、host test、CI 済み。PR #78 を merge | 実験制御 build の PMU 書き込みと充電動作は未試験。電池・回路仕様、温度保護、実電流計測、異常時停止、復旧方法を確認するまで実際の充電制御は有効化しない。 | [P15 worklog](worklog/20261222-charging-control.md)、[ADR 0016](adr/0016-charge-controlは明示opt-inにする.md) |
 | P16 STR / RTC 起床 | PR #81 merge 済み、CI run #153 成功。host test 済み。通常OTAではSTR flag/moduleがなく、5V検出中は浅い standby を維持することを確認 | standby 前の動画・音声付きデモ停止、復帰後の demo menu、手動・RTC起床、時刻復元、表示・入力・USB・音声・networkの復帰を、必要な給電条件が整った場合に確認する。 | [STR worklog](worklog/20261222-str-integration.md)、[今回のOTA/runtime確認](worklog/20261222-sh6-ota-runtime-verification.md) |
@@ -24,7 +24,7 @@
 
 ## 次の作業順
 
-1. PW-SH6 の P13 を実機確認する。PSWITCH 短押し・長押し、TouchWatch、画面消灯と物理復帰を順に記録する。
+1. PW-SH6 の P13 物理確認を続ける。PSWITCH 短押し・約2秒長押しは確認済み。TouchWatch、画面消灯と物理復帰、各入力・音声・BT/BLE・5V 条件での回帰を記録する。
 2. P16 の shallow standby とデモ停止・復帰を確認する。STR / RTC は外部電源を外した安全な試験手順と復旧経路が揃った場合に確認する。
 3. P11 の p4 mount-failure 表示と予備 SD 電源断試験、P12 の NCM / HOST 切替・hotplug、P17 / P18 の物理 UI をPW-SH6上で追試する。
 4. P14 は対象機器が利用可能になるまで未確認として管理する。P15 は安全性の根拠が揃うまで充電制御を有効化しない。
