@@ -172,6 +172,36 @@ defmodule HelloKioskBrain.Kiosk do
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
+  @doc false
+  def endurance_show_battery do
+    case Process.whereis(__MODULE__) do
+      nil ->
+        {:error, :kiosk_unavailable}
+
+      pid ->
+        try do
+          GenServer.call(pid, :endurance_show_battery, 5_000)
+        catch
+          :exit, _ -> {:error, :kiosk_unavailable}
+        end
+    end
+  end
+
+  @doc false
+  def endurance_sleep(owner, ref, wake_after_s)
+      when is_pid(owner) and is_reference(ref) and is_integer(wake_after_s) and wake_after_s > 0 do
+    case Process.whereis(__MODULE__) do
+      nil ->
+        send(owner, {:endurance_str_result, ref, {:error, :kiosk_unavailable}})
+        {:error, :kiosk_unavailable}
+
+      pid ->
+        monitor = Process.monitor(pid)
+        GenServer.cast(pid, {:endurance_sleep, owner, ref, wake_after_s})
+        {:ok, monitor}
+    end
+  end
+
   @impl true
   def init(_opts) do
     unbind_fbcon()
@@ -207,6 +237,7 @@ defmodule HelloKioskBrain.Kiosk do
       pswitch_ready: false,
       posture_changed_at: nil,
       str_resumed_ms: nil,
+      endurance_request: nil,
       input_monitor: nil,
       swallow_touch: false,
       screen: :home,
@@ -538,6 +569,29 @@ defmodule HelloKioskBrain.Kiosk do
   def handle_info(:flight_tick, %{screen: :flight} = st), do: {:noreply, flight_tick(st)}
 
   def handle_info(_, st), do: {:noreply, st}
+
+  @impl true
+  def handle_cast({:endurance_sleep, owner, ref, wake_after_s}, st) do
+    case endurance_sleep_ready?(st, wake_after_s) do
+      :ok ->
+        on_5v = HelloKioskBrain.Battery.on_5v_now()
+
+        if HelloKioskBrain.Str.allowed?(HelloKioskBrain.Str.enabled?(), on_5v) do
+          request = %{owner: owner, ref: ref, wake_after_s: wake_after_s}
+          st = %{st | endurance_request: request}
+          {:noreply, display_event(st, :power_button)}
+        else
+          send(owner, {:endurance_str_result, ref, :no_str})
+          {:noreply, st}
+        end
+
+      {:error, reason} ->
+        send(owner, {:endurance_str_result, ref, {:error, reason}})
+        {:noreply, st}
+    end
+  end
+
+  def handle_cast(_, st), do: {:noreply, st}
 
   @doc false
   def ensure_input_subscription(%{input_monitor: nil} = st) do
@@ -1452,38 +1506,62 @@ defmodule HelloKioskBrain.Kiosk do
   defp standby_reason(_), do: "入力"
 
   defp maybe_enter_str(st) do
+    request = st.endurance_request
     on_5v = HelloKioskBrain.Battery.on_5v_now()
+    wake_after_s = if request, do: request.wake_after_s, else: 0
 
-    cond do
-      not HelloKioskBrain.Str.allowed?(HelloKioskBrain.Str.enabled?(), on_5v) ->
-        st
+    {result, st} =
+      cond do
+        not HelloKioskBrain.Str.allowed?(HelloKioskBrain.Str.enabled?(), on_5v) ->
+          {:no_str, if(request, do: display_event(st, :activity), else: st)}
 
-      true ->
-        case HelloKioskBrain.Str.suspend(st.devmem) do
-          {:ok, seconds, clock, wake_source} ->
-            Logger.info(
-              "Str: resumed seconds=#{inspect(seconds)} source=#{wake_source} clock=#{inspect(clock)}"
-            )
+        true ->
+          case HelloKioskBrain.Str.suspend(st.devmem, wake_after_s) do
+            {:ok, seconds, clock, wake_source} = result ->
+              Logger.info(
+                "Str: resumed seconds=#{inspect(seconds)} source=#{wake_source} clock=#{inspect(clock)}"
+              )
 
-            resumed = display_event(st, :activity)
-            %{resumed | str_resumed_ms: System.monotonic_time(:millisecond)}
+              resumed = display_event(st, :activity)
+              {result, %{resumed | str_resumed_ms: System.monotonic_time(:millisecond)}}
 
-          {:error, reason, seconds, clock, wake_source} ->
-            Logger.warning(
-              "Str: suspend failed reason=#{inspect(reason)} seconds=#{inspect(seconds)} source=#{wake_source} clock=#{inspect(clock)}"
-            )
+            {:error, reason, seconds, clock, wake_source} = result ->
+              Logger.warning(
+                "Str: suspend failed reason=#{inspect(reason)} seconds=#{inspect(seconds)} source=#{wake_source} clock=#{inspect(clock)}"
+              )
 
-            st
-        end
-    end
+              {result, if(request, do: display_event(st, :activity), else: st)}
+          end
+      end
+
+    if request, do: send(request.owner, {:endurance_str_result, request.ref, result})
+    %{st | endurance_request: nil}
   rescue
     error ->
       Logger.warning("Str: suspend skipped: #{inspect(error)}")
-      st
+
+      if st.endurance_request do
+        request = st.endurance_request
+        send(request.owner, {:endurance_str_result, request.ref, {:error, error}})
+      end
+
+      st = if st.endurance_request, do: display_event(st, :activity), else: st
+      %{st | endurance_request: nil}
   end
 
   @doc "P13 の要求状態・適用状態・直近のエラーを取得する。"
   def display_status, do: GenServer.call(__MODULE__, :display_status)
+
+  @impl true
+  def handle_call(:endurance_show_battery, _from, st) do
+    if endurance_display_ready?(st) do
+      st = display_event(st, :activity)
+      {:noreply, st} = go(st, :battery)
+      {:reply, :ok, st}
+    else
+      {:reply, {:error, :display_not_ready}, st}
+    end
+  end
 
   @impl true
   def handle_call(:display_status, _from, st) do
@@ -1498,6 +1576,27 @@ defmodule HelloKioskBrain.Kiosk do
        tablet: st.standby.tablet,
        startup_input_ready: st.startup_input_ready
      }, st}
+  end
+
+  @doc false
+  def endurance_display_ready?(st),
+    do: st.standby_enabled and st.startup_input_ready and st.standby.lid == :open
+
+  @doc false
+  def endurance_sleep_ready?(st, wake_after_s) do
+    cond do
+      not endurance_display_ready?(st) ->
+        {:error, :display_not_ready}
+
+      st.standby.mode == :standby ->
+        {:error, :already_standby}
+
+      not is_integer(wake_after_s) or wake_after_s <= 0 or wake_after_s > 86_400 ->
+        {:error, :wake_after_s}
+
+      true ->
+        :ok
+    end
   end
 
   defp open_confirm_off(%{screen: :demo} = st) do
