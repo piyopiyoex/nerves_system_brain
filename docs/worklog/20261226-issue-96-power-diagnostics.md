@@ -18,8 +18,14 @@
 - 同じ実験ブランチの2026-11-25引き継ぎ書は対象を PW-SH6 と明記し、80 / 200 mA運用、200 mA上限、SoC温度75℃停止・65℃未満再開を3台に配備したと記録している。`.61` では試験用しきい値を使った停止・再開を確認している。これはSoC温度ガードの実機試験であり、電池温度や実充電電流の測定ではない。
 - `brain-hackers/linux-brain` の `drivers/power/supply` と `drivers/power/reset` を確認したが、i.MX28 HW_POWER の充電制御 driver は見当たらない。Linux 側で charge write が必要になった理由と整合する。`brain-hackers/buildbrain` は `linux-brain` / `u-boot-brain` を submodule として使うため、Brainux と本 Nerves image は同じ kernel 系統を土台にするが、Brainux 独自 user-space が充電制御を行うかは公開資料だけで確定できなかった。
 - `brain-hackers/u-boot-brain` の `regs-power-mx28.h` は `BATTCHRG_I` を 10 / 20 / 50 / 100 / 200 / 400 mA の各bit、`STOP_ILIMIT` を 10 / 20 / 50 / 100 mA の各bitとして定義している。Linux-brain repository は GitHub Issues を無効にしているため、同 repository の Issue history は対象外。
+- upstream の履歴を追加確認した。`linux-brain` の power 関連 Pull Request 43件には、充電制御の変更は見当たらず、関連するものは `syscon-poweroff` の追加だった。`u-boot-brain` の register header の履歴5件はファイル移動・名称変更・ライセンス表記で、充電 field の定義変更は見つからなかった。独立した GitHub Issue 欄は無効だが、Pull Request の履歴は参照できる。
+- NXP の i.MX28 EVK Linux Reference Manual Chapter 27 には `CONFIG_BATTERY_STMP3XXX` と `ddi_bc_*` の charger / power source manager state machine が記載されている。5 V 検出、電池電圧、die temperature、battery-temperature channel と安全電流の設定を扱う。ただしこれは EVK 用 Freescale BSP の実装資料であり、現行 `linux-brain` には同 driver がなく、PW-SH6 の基板配線や設定を示す資料でもない。
+- `buildbrain` の submodule 定義と `os-brainux/setup_brainux.sh` を確認した。Brainux は `linux-brain` / `u-boot-brain` を使い、rootfs では `brain-config` を導入する。`brain-config` の公開 source は USB role やネットワーク等の設定を扱い、充電制御画面は見つからなかった。一方、標準 Brain OS と Nerves の同条件比較、起動時の USB / 5 V timing 比較、および Brainux の外部 package や実機で動く全処理の比較は未実施。
+- シャープの公開説明書で確認できるのは、内蔵 Li-ion 電池 1 個、3.7 V / 1800 mAh、付属 AC adapter 5 V / 1 A、充電温度 0〜40℃、目安の満充電時間約5時間までである。セル型番、許容充電電流、終止条件、thermistor の配線と閾値は公開説明書からは分からない。
+- 測定値の取り方を整理した。電池電圧は現行アプリの LRADC 7 値を読む。充電電流は PMU の設定値や `CHRGSTS` bit ではなく、電池 path の実電流を外部計測器で測る必要がある。5 V 入力電流は 4P2 rail とシステム負荷との共有があるため電池充電電流の代用にならない。電池温度は thermistor を LRADC で読む設計が候補だが、PW-SH6 の thermistor 配線・チャンネル・校正は未確認であり、現時点で測定方法を実機に結び付けられない。
 
-参照: [シャープ PW-SS6 / PW-SH6 / PW-SB6 取扱説明書](https://jp.sharp/support/dictionary/doc/pw_ss6_sh6_sb6_mn.pdf)、[NXP AN4199](https://www.nxp.com/docs/en/application-note/AN4199.pdf)、[i.MX28 Reference Manual](https://www.nxp.com/docs/en/reference-manual/MCIMX28RM.pdf)、[brain-hackers Linux power drivers](https://github.com/brain-hackers/linux-brain/tree/brain/drivers/power)、[buildbrain 構成](https://github.com/brain-hackers/buildbrain)、[brain-hackers U-Boot i.MX28 power register definitions](https://github.com/brain-hackers/u-boot-brain/blob/brain/arch/arm/include/asm/arch-mxs/regs-power-mx28.h)。
+
+追加参照: [i.MX28 EVK Linux Reference Manual Chapter 27](https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imx-processors/77425/1/MX28_EVK_Linux_Reference_Manual.pdf)、[linux-brain power Pull Requests](https://github.com/brain-hackers/linux-brain/pulls?q=is%3Apr+power)、[linux-brain charger directory](https://github.com/brain-hackers/linux-brain/tree/brain/drivers/power/supply)、[u-boot-brain register header history](https://github.com/brain-hackers/u-boot-brain/commits/brain/arch/arm/include/asm/arch-mxs/regs-power-mx28.h)、[buildbrain submodules](https://github.com/brain-hackers/buildbrain/blob/master/.gitmodules)、[Brainux rootfs setup](https://github.com/brain-hackers/buildbrain/blob/master/os-brainux/setup_brainux.sh)、[brain-config source](https://github.com/brain-hackers/brain-config/blob/master/brain-config)。
 
 ## 実装
 
@@ -51,6 +57,35 @@ OTA 前に接続中の PW-SH6 で IEx から PMU register を読み取った。�
 移植元 `feature/lid-tablet-mode` の同型PW-SH6・3台の運用記録を根拠に、通常 build は read-only のまま、接続中の1台だけ opt-in firmware を適用した。生成 `sys.config` と実機 IEx で build opt-in が有効であり、ソフトウェア設定をONにした後、80 mA要求とCHARGE register readbackが一致することを確認した。以降の監視周期でもON状態が保たれた。公開 worklog には接続先、firmware UUID、raw値、電圧・温度の個別サンプルを含めない。
 
 実電流・電池温度は未測定。実機で75℃停止を意図的に発生させる試験は行っていない。しきい値ロジックは host test で境界とヒステリシスを確認し、移植元では `.61` のPW-SH6で試験用しきい値による停止・再開が記録されている。通常 firmware は引き続き read-only。
+
+### 再現手順
+
+以下の `<PW-SH6 の Nerves 接続先>` は、実際に検証する機体の NervesSSH 接続先へ置き換える。接続先や個体識別子はログへ転記しない。
+
+```sh
+nerves_host="<PW-SH6 の Nerves 接続先>"
+# 通常 build は診断のみ。charger register への書き込みは許可しない。
+BRAIN_KIOSK_CHARGER_CONTROL=0 mise exec -- just upload "$nerves_host"
+mise exec -- just console "$nerves_host"
+```
+
+IEx では `HelloKioskBrain.Charger.control_available?()` が `false`、`HelloKioskBrain.Charger.diagnostics()` が read-only snapshot を返すことを確認する。
+
+当該 PW-SH6 に限定した opt-in 実験を再現する場合は、次の build / upload を行い、IEx から明示的にONにする。`set_enabled(true)` は PMU register に書き込む。
+
+```sh
+nerves_host="<PW-SH6 の Nerves 接続先>"
+BRAIN_KIOSK_CHARGER_CONTROL=1 mise exec -- just upload "$nerves_host"
+mise exec -- just console "$nerves_host"
+```
+
+```elixir
+HelloKioskBrain.Charger.control_available?()
+HelloKioskBrain.Charger.set_enabled(true)
+HelloKioskBrain.Charger.diagnostics()
+```
+
+診断 snapshot で build opt-in、software enabled、5 V 検出、charge request、4P2 設定を別々に確認する。actual charge current と battery temperature はこの出力から得られないため、充電成功や電池保護の実測根拠にはしない。
 
 ## 確認結果と残作業
 
