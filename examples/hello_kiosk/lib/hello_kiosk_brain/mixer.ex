@@ -33,6 +33,7 @@ defmodule HelloKioskBrain.Mixer do
     "stb_touch" => :stb_touch,
     "chg" => :chg,
     "chg_code" => :chg_code,
+    "chg_ma" => :chg_ma,
     "camera_url" => :camera_url
   }
 

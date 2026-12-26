@@ -16,6 +16,7 @@
 - [TouchWatch](20261221-touch-watch.md)、[backlight 消灯・復帰](20261221-backlight-off-restore.md)、[PSWITCH 短押し・長押し](20261221-p13-power-button.md)
 - P14: [USB QR reader](20261221-p14-qr-reader.md)、[CP2112 / ENV センサー](20261221-env-sensors.md)
 - P15: [充電制御と通常 build での既定無効化](20261222-charging-control.md)
+- [Issue #96: PW-SH6 充電・電源経路の読み取り専用診断](20261226-issue-96-power-diagnostics.md)
 - P16: [STR / RTC 復帰](20261222-str-integration.md)
 - P17: [署名付き Nerves firmware の HTTPS 更新](20261222-in-app-firmware-update.md)
 - P18: [動画](20261222-video-playback.md)、[MIDI](20261222-midi-playback.md)

@@ -130,7 +130,7 @@ defmodule HelloKioskBrain.Kiosk do
   @stb_touch_toggle {177, 218, 540, 60}
   @update_action_btn {332, 364, 190, 52}
   @update_rollback_btn {584, 364, 220, 52}
-  @chg_steps [50, 80, 120, 200, 300]
+  @chg_steps [50, 80, 120, 150, 200]
   @chg_btn_w 130
   @chg_btn_gap 20
   @chg_btn_y 110
@@ -2905,13 +2905,13 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
-  defp chg_state_text(%{charging: true}), do: "充電中"
+  defp chg_state_text(%{charging: true}), do: "充電回路ON(実電流未測定)"
 
   defp chg_state_text(_status) do
     case safe_battery() do
       %{mv: mv, on_5v: true} when is_integer(mv) ->
         if mv >= ChargerPolicy.stop_mv(),
-          do: "満充電",
+          do: "満充電判定(電圧)",
           else: "待機(#{Float.round(ChargerPolicy.start_mv() / 1000, 2)} V 以下で開始)"
 
       %{on_5v: true} ->
