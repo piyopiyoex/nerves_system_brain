@@ -21,6 +21,7 @@
 - upstream の履歴を追加確認した。`linux-brain` の power 関連 Pull Request 43件には、充電制御の変更は見当たらず、関連するものは `syscon-poweroff` の追加だった。`u-boot-brain` の register header の履歴5件はファイル移動・名称変更・ライセンス表記で、充電 field の定義変更は見つからなかった。独立した GitHub Issue 欄は無効だが、Pull Request の履歴は参照できる。
 - NXP の i.MX28 EVK Linux Reference Manual Chapter 27 には `CONFIG_BATTERY_STMP3XXX` と `ddi_bc_*` の charger / power source manager state machine が記載されている。5 V 検出、電池電圧、die temperature、battery-temperature channel と安全電流の設定を扱う。ただしこれは EVK 用 Freescale BSP の実装資料であり、現行 `linux-brain` には同 driver がなく、PW-SH6 の基板配線や設定を示す資料でもない。
 - `buildbrain` の submodule 定義と `os-brainux/setup_brainux.sh` を確認した。Brainux は `linux-brain` / `u-boot-brain` を使い、rootfs では `brain-config` を導入する。`brain-config` の公開 source は USB role やネットワーク等の設定を扱い、充電制御画面は見つからなかった。一方、標準 Brain OS と Nerves の同条件比較、起動時の USB / 5 V timing 比較、および Brainux の外部 package や実機で動く全処理の比較は未実施。
+- `hello_kiosk_brain` の CE service menu 調査記録は、eMMC の read-only copy を逆アセンブルした推定であり、CE 実機での動作確認ではない。charger slow / fast / disable、THIN 温度表示、CE software 側の満充電停止処理が記述されているが、しきい値や分岐は未解読部分があるため、Nerves に移植する根拠にはしない。
 - シャープの公開説明書で確認できるのは、内蔵 Li-ion 電池 1 個、3.7 V / 1800 mAh、付属 AC adapter 5 V / 1 A、充電温度 0〜40℃、目安の満充電時間約5時間までである。セル型番、許容充電電流、終止条件、thermistor の配線と閾値は公開説明書からは分からない。
 - 測定値の取り方を整理した。電池電圧は現行アプリの LRADC 7 値を読む。充電電流は PMU の設定値や `CHRGSTS` bit ではなく、電池 path の実電流を外部計測器で測る必要がある。5 V 入力電流は 4P2 rail とシステム負荷との共有があるため電池充電電流の代用にならない。電池温度は thermistor を LRADC で読む設計が候補だが、PW-SH6 の thermistor 配線・チャンネル・校正は未確認であり、現時点で測定方法を実機に結び付けられない。
 
