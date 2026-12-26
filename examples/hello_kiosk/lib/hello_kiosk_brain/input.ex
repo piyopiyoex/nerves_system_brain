@@ -84,8 +84,28 @@ defmodule HelloKioskBrain.Input do
     :exit, _ -> :unknown
   end
 
+  @doc "現在のタッチ座標の換算範囲を生の ADC 値で返す。"
+  def cal, do: GenServer.call(__MODULE__, :cal)
+
+  @doc "タッチ座標の既定の換算範囲を返す。"
+  def default_cal, do: {@cal_x_min, @cal_x_max, @cal_y_min, @cal_y_max}
+
+  @doc "換算範囲を実行中だけ変更する。:default で既定値に戻す。"
+  def set_cal(:default), do: set_cal(default_cal())
+
+  def set_cal({x0, x1, y0, y1} = cal)
+      when is_integer(x0) and is_integer(x1) and is_integer(y0) and is_integer(y1) and
+             x0 >= 0 and y0 >= 0 and x1 <= 4095 and y1 <= 4095 and x1 - x0 >= 1000 and
+             y1 - y0 >= 1000 do
+    GenServer.call(__MODULE__, {:set_cal, cal})
+  end
+
+  def set_cal(_), do: {:error, :invalid_calibration}
+
   @impl true
   def handle_call(:posture, _from, state), do: {:reply, state.posture, state}
+  def handle_call(:cal, _from, state), do: {:reply, Map.get(state, :cal, default_cal()), state}
+  def handle_call({:set_cal, cal}, _from, state), do: {:reply, :ok, Map.put(state, :cal, cal)}
 
   def subscribe(pid), do: subscribe(__MODULE__, pid)
   def subscribe(server, pid), do: GenServer.cast(server, {:subscribe, pid})
@@ -382,9 +402,10 @@ defmodule HelloKioskBrain.Input do
   defp touch_btn(state, _), do: state
 
   defp screen_xy(state) do
-    px = map_axis(state.x, @cal_x_min, @cal_x_max, @scr_w - 1)
-    # Y is inverted vs the screen (touching the top switched the bottom tabs).
-    py = @scr_h - 1 - map_axis(state.y, @cal_y_min, @cal_y_max, @scr_h - 1)
+    {x0, x1, y0, y1} = Map.get(state, :cal, default_cal())
+    px = map_axis(state.x, x0, x1, @scr_w - 1)
+    # 画面の Y 軸は ADC と逆向き。
+    py = @scr_h - 1 - map_axis(state.y, y0, y1, @scr_h - 1)
     {px, py}
   end
 

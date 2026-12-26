@@ -37,10 +37,24 @@
 ### P20 / P21 の静的調査メモ
 
 - P20はcamera URL (PR #90 / CI #185)、audio output mode (PR #91 / CI #187)、減光・standby設定 (PR #92 / CI #189)を実装済み。画面操作、永続化と実機の遷移はPW-SH6で未確認。
-- Mixerは本体のspeaker/headphone routeを保存・適用する。移植元にあるautomatic/USB output modeの選択は現行コードに見当たらない。減光時間や蓋・touchに関するStandby設定も、設定画面での利用者変更項目になっていない。
 - P21はBootTraceの前回終了理由連携 (PR #89 / CI #183)と、電源・standby・低残量イベント (PR #93 / CI #191)を実装済み。イベントの画面表示はPW-SH6で未確認。
 - P22は移植元のWifiWatchによるnetwork process再起動やUSB resetを持ち込まず、VintageNet propertyの監視とPowerLog記録に置き換えた。NetModeがinterface再出現時に選択中modeを適用し、接続retryはVintageNetに任せる。VintageNetはretry回数を公開していないため、Kiosk互換tupleのcountは回数を示さない。
 - P23は移植元の設定ファイルによる自動開始をIExの明示開始へ変更し、cycle数を30以下に制限する。再起動でrun中だった場合は勝手に続行せず、中断記録から明示resumeを要求する。STR実験module/flagがないbuildでは開始できない。
+
+### 移植元の追加変更
+
+比較対象は `hello_kiosk_brain` の `feature/lid-tablet-mode`、HEAD `55dffd7`。
+
+| 移植元 | PW-SH6 での対応と確認項目 |
+|---|---|
+| `2cbbc70` 最後の Wi-Fi 接続先を削除 | 最後の1件を削除したときは VintageNet で空の一覧を保存する。接続先が残る場合は既存の接続確認を行う。実機では削除後の切断、再起動後に一覧が空のままであること、再登録後の接続を確認する。 |
+| `1efeb5d` タブレット姿勢の電源ボタン | 短押しでの standby 開始と長押しでの電源オフ確認を抑止する。実機ではタブレット姿勢での短押し・長押しによる復帰と、通常姿勢での従来動作を確認する。 |
+| `6f682f5` タッチ座標の調整 | IEx の `HelloKioskBrain.Input.cal/0` と `set_cal/1` で実行中の換算範囲を確認・変更できる。引数は `{x_min, x_max, y_min, y_max}` の ADC 値。 `:default` で既定値に戻る。実機では四隅と手書きの座標を確認する。 |
+| `7567544`、`6ca2e34`、`ba99ab5` 起動直後の応答 | PW-SH6 の操作応答と起動負荷を計測する。結果を見て、操作中に走る処理の延期やモジュールの先読みを検討する。 |
+| `b7081de` 仮想コンソールへのキー入力 | 本 System の `erlinit.config` は保守用のローカル IEx に `tty1` を使用する。Kiosk 稼働中のキー伝播を実機で確認し、保守時にコンソールへ戻れる条件と合わせて対策を評価する。 |
+| `b150bff` 低残量時の 4.2 V 電源経路の復旧 | [Issue #96 の実機記録](worklog/20261226-issue-96-power-diagnostics.md)を参照。電源経路の書き換えを検討する前に、PW-SH6 の電池と保護回路を確認し、USB 再接続時の状態を観測する。 |
+
+この変更の host 確認は `mise exec -- just app-check` で 135 件成功。充電制御を明示 opt-in にした firmware を既存のローカル System artifact で生成し、USB 経由の OTA 後に PW-SH6 の起動、firmware の検証済み状態、Kiosk と Wi-Fi 設定プロセスの稼働を確認した。IEx でタッチ座標の設定・不正値の拒否・元の設定への復元と、模擬タブレット状態でのボタン操作の抑止を確認した。充電制御は有効で、要求電流設定は 80 mA だった。Wi-Fi アダプターは検出されておらず、接続先の実際の削除・再登録、物理ボタン、画面四隅の操作は未確認。
 
 ## 次の作業順
 

@@ -2,6 +2,38 @@ defmodule HelloKioskBrain.InputRecoveryTest do
   use ExUnit.Case, async: true
   alias HelloKioskBrain.Input
 
+  test "タッチ座標の調整が描画とタップの両方に反映される" do
+    pid = start_supervised!({Input, hardware: false})
+    Input.subscribe(self())
+    send(pid, :startup_input_timeout)
+
+    assert Input.cal() == Input.default_cal()
+    assert {:error, :invalid_calibration} = Input.set_cal({0, 0, 0, 4095})
+    assert {:error, :invalid_calibration} = Input.set_cal({0, 4096, 0, 4095})
+    assert :ok = Input.set_cal({500, 3500, 600, 3600})
+
+    send(pid, {:ev, :touch, 3, 0, 500})
+    send(pid, {:ev, :touch, 3, 1, 600})
+    send(pid, {:ev, :touch, 1, 0x14A, 1})
+    send(pid, {:ev, :touch, 0, 0, 0})
+    send(pid, {:ev, :touch, 1, 0x14A, 0})
+    assert_receive {:pen, :down, 0, 479}
+    assert_receive {:touch, 0, 479}
+
+    assert :ok = Input.set_cal(:default)
+    assert Input.cal() == Input.default_cal()
+  end
+
+  test "タブレット姿勢では表示中の電源ボタン操作を無視する" do
+    alias HelloKioskBrain.{Kiosk, Standby}
+
+    standby = Standby.new(0) |> Standby.event({:tablet, true}, 1)
+    state = %{startup_input_ready: true, standby: standby}
+
+    assert {:noreply, ^state} = Kiosk.handle_info({:pswitch, :short}, state)
+    assert {:noreply, ^state} = Kiosk.handle_info({:pswitch, :long}, state)
+  end
+
   test "startup waits for both switch states or the timeout" do
     refute Input.startup_ready?(%{})
     refute Input.startup_ready?(%{0 => {:lid, :open}})

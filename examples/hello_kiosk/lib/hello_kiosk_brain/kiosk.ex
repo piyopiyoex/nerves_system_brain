@@ -1365,6 +1365,9 @@ defmodule HelloKioskBrain.Kiosk do
       is_integer(posture_changed_at) and now - posture_changed_at < 1_500 ->
         st
 
+      st.standby.tablet == true and st.standby.mode != :standby ->
+        st
+
       st.standby_enabled ->
         display_event(st, :power_button)
 
@@ -1384,6 +1387,9 @@ defmodule HelloKioskBrain.Kiosk do
 
       str_resume_press?(st, System.monotonic_time(:millisecond)) ->
         st
+
+      st.standby.tablet == true ->
+        if st.standby.mode == :standby, do: display_event(st, :activity), else: st
 
       true ->
         st = display_event(st, :activity)
@@ -3690,10 +3696,19 @@ defmodule HelloKioskBrain.Kiosk do
     {yx, yy, yw, yh} = @confirm_yes
     {nx, ny, nw, nh} = @confirm_no
 
+    message =
+      case HelloKioskBrain.WifiConfig.list() do
+        [%{idx: idx}] when idx == wf.idx ->
+          "最後の接続先です。削除すると Wi-Fi が切断されます。"
+
+        _ ->
+          "削除後、残りの接続先で接続し直します(つながらなければ元に戻ります)"
+      end
+
     [
       Draw.text(div(@w, 2), 150, :mc, :jp32, @fg, "この接続先を削除しますか?"),
       Draw.text(div(@w, 2), 210, :mc, :jp24, @accent, wf.ssid),
-      Draw.text(div(@w, 2), 256, :mc, :jp16, @dim, "削除後、残りの接続先で接続し直します(つながらなければ元に戻ります)"),
+      Draw.text(div(@w, 2), 256, :mc, :jp16, @dim, message),
       Draw.rect(yx, yy, yw, yh, @warn),
       Draw.text(yx + div(yw, 2), yy + div(yh, 2), :mc, :jp24, @bg, "削除する"),
       Draw.rect(nx, ny, nw, nh, @tab_off),
@@ -3736,7 +3751,7 @@ defmodule HelloKioskBrain.Kiosk do
         go(%{st | wf: nil, set_msg: nil}, :wifi_list)
 
       {:error, reason} ->
-        repaint(%{st | wf: %{wf | err: wifi_error(reason)}})
+        repaint(%{st | screen: :wifi_dialog, wf: %{wf | err: wifi_error(reason)}})
     end
   end
 
@@ -3798,7 +3813,7 @@ defmodule HelloKioskBrain.Kiosk do
       :ssid -> "SSID は 1〜32 文字で入力してください"
       :pw -> "パスワードは 8〜63 文字で入力してください"
       :chars -> "使えない文字があります(英数字と記号。「\"」は不可)"
-      :last -> "最後の 1 件は削除できません"
+      {:delete_failed, message} -> message
       :full -> "登録は #{HelloKioskBrain.WifiConfig.max_networks()} 件までです"
       other -> "保存できませんでした: #{inspect(other)}"
     end
