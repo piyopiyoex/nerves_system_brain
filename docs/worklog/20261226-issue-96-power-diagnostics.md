@@ -83,10 +83,13 @@ mise exec -- just console "$nerves_host"
 ```elixir
 HelloKioskBrain.Charger.control_available?()
 HelloKioskBrain.Charger.set_enabled(true)
+Process.sleep(35_000)
 HelloKioskBrain.Charger.diagnostics()
 ```
 
 診断 snapshot で build opt-in、software enabled、5 V 検出、charge request、4P2 設定を別々に確認する。actual charge current と battery temperature はこの出力から得られないため、充電成功や電池保護の実測根拠にはしない。
+
+追加の stop / restart smoke check では、実機 IEx から `Charger.set_enabled(false)` を呼んで停止 register readback が OFF になることを確認し、続けて `Charger.set_enabled(true)` を呼んだ。直後は開始電圧 policy により register が OFF のままだったが、次の policy cycle では 5 V が検出され、battery voltage が start threshold 以下になった状態で 80 mA request の register readback が ON に戻った。`status.actual_charge_current_ma` は引き続き `:not_measured`。これは制御要求と register readback の動作確認で、電池へ流れた実電流の測定ではない。
 
 ## 確認結果と残作業
 
