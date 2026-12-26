@@ -4,25 +4,37 @@ defmodule HelloKioskBrain.Charger do
 
   Register writes require the explicit `:charger_control_enabled` target
   configuration. It defaults to false. Read-only status remains available in
-  the default build. The battery temperature and actual charge current are not
-  measured by this application, so enabling the control is an experimental
-  hardware action that must be reviewed separately.
+  the default build. Battery temperature and actual charge current are not
+  measured by this application. Charge starts are gated by the SoC sensor with
+  a 75 C stop / 65 C restart hysteresis; that is not a battery temperature
+  measurement.
   """
   use GenServer
   require Logger
 
-  alias HelloKioskBrain.{Battery, ChargerPolicy, Mixer}
+  alias HelloKioskBrain.{Battery, ChargerPolicy, Mixer, PowerDiagnostics}
 
   @charge 0x80044030
+  @v5ctrl 0x80044010
+  @dcdc4p2 0x80044080
+  @thermal 0x80044120
+  @sts 0x800440C0
   @set 0x80044034
   @clr 0x80044038
   @pwd 0x10000
   @iset_mask 0x3F
-  @start_code 8
+  @start_ma 80
   @poll_ms 30_000
   @rest_ms 1_500
   @log "/root/charger.log"
   @log_max 300
+  @diagnostic_registers [
+    charge: @charge,
+    v5ctrl: @v5ctrl,
+    dcdc4p2: @dcdc4p2,
+    thermal: @thermal,
+    status: @sts
+  ]
 
   def start_link(opts \\ []) do
     case Keyword.get(opts, :name, __MODULE__) do
@@ -38,11 +50,14 @@ defmodule HelloKioskBrain.Charger do
   @doc "Read the control status without enabling charge control."
   def status(server \\ __MODULE__), do: GenServer.call(server, :status)
 
+  @doc "Read a one-shot PMU and battery snapshot. This function never writes to HW_POWER registers."
+  def diagnostics(server \\ __MODULE__), do: GenServer.call(server, :diagnostics)
+
   @doc "Set the desired charge-control state. Enabling is rejected unless the target build opted in."
   def set_enabled(on?, server \\ __MODULE__) when is_boolean(on?),
     do: GenServer.call(server, {:set_enabled, on?})
 
-  @doc "Set the requested current (10 mA steps, 40..300 mA); this only persists a preference."
+  @doc "Set the requested current to the nearest supported PMU value (50, 80, 120, 150, or 200 mA)."
   def set_current_ma(ma, server \\ __MODULE__) when is_integer(ma),
     do: GenServer.call(server, {:set_current, ma})
 
@@ -57,7 +72,7 @@ defmodule HelloKioskBrain.Charger do
 
   def ir_drop_mv(server \\ __MODULE__) do
     case status(server) do
-      %{charging: true, current_code: code} -> round(code * 10 * 0.65)
+      %{charging: true, current_code: code} -> round(ChargerPolicy.current_ma(code) * 0.65)
       _ -> 0
     end
   catch
@@ -68,8 +83,7 @@ defmodule HelloKioskBrain.Charger do
   def init(opts) do
     Process.send_after(self(), :poll, @poll_ms)
     enabled = Keyword.get(opts, :enabled, Mixer.get_setting(:chg, 0) == 1)
-    code = Keyword.get(opts, :current_code, Mixer.get_setting(:chg_code, @start_code))
-    code = ChargerPolicy.current_code(code * 10)
+    code = configured_current_code(opts)
 
     state = %{
       io: Keyword.get(opts, :io),
@@ -78,7 +92,10 @@ defmodule HelloKioskBrain.Charger do
       current_code: code,
       charging: nil,
       why: "起動",
-      power_state: nil
+      power_state: nil,
+      temperature_reader: Keyword.get(opts, :temperature_reader),
+      cpu_temp_c: nil,
+      thermal_hold: false
     }
 
     {:ok, %{state | charging: read_charging(state)}}
@@ -91,11 +108,32 @@ defmodule HelloKioskBrain.Charger do
        enabled: state.enabled and state.hardware_enabled,
        hardware_control_enabled: state.hardware_enabled,
        charging: state.charging,
+       charge_register_enabled: state.charging,
+       actual_charge_current_ma: :not_measured,
        current_code: state.current_code,
        ma: ChargerPolicy.current_ma(state.current_code),
+       cpu_temp_c: state.cpu_temp_c,
+       thermal_hold: state.thermal_hold,
        start_mv: ChargerPolicy.start_mv(),
        stop_mv: ChargerPolicy.stop_mv(),
        why: state.why
+     }, state}
+  end
+
+  def handle_call(:diagnostics, _from, state) do
+    registers = read_diagnostic_registers(state)
+
+    {:reply,
+     %{
+       sampled_at: DateTime.utc_now(),
+       battery: safe_battery_status(),
+       five_v_present_now: safe_5v_present_now(),
+       control: %{
+         build_allows_register_writes: state.hardware_enabled,
+         software_enabled: state.enabled
+       },
+       registers: registers,
+       decoded: PowerDiagnostics.decode(registers)
      }, state}
   end
 
@@ -107,20 +145,30 @@ defmodule HelloKioskBrain.Charger do
     state = %{state | enabled: on?}
 
     state =
-      if not on? and state.charging == true and state.hardware_enabled,
+      if not on? and state.hardware_enabled,
         do: stop(state, :disabled),
         else: state
 
-    send(self(), :poll)
+    if on?, do: send(self(), :poll)
     {:reply, :ok, state}
   end
 
   def handle_call({:set_current, ma}, _from, state) do
     code = ChargerPolicy.current_code(ma)
-    Mixer.put_setting(:chg_code, code)
+    selected_ma = ChargerPolicy.current_ma(code)
+    Mixer.put_setting(:chg_ma, selected_ma)
     state = %{state | current_code: code}
-    state = if state.charging == true and state.hardware_enabled, do: resume(state), else: state
-    {:reply, ChargerPolicy.current_ma(code), state}
+
+    state =
+      cond do
+        not state.hardware_enabled -> state
+        not state.enabled and state.charging != false -> stop(state, :disabled)
+        state.enabled and state.charging == true -> resume(state)
+        state.enabled and is_nil(state.charging) -> stop(state, :charge_state_unavailable)
+        true -> state
+      end
+
+    {:reply, selected_ma, state}
   end
 
   @impl true
@@ -173,6 +221,14 @@ defmodule HelloKioskBrain.Charger do
     _, _ -> nil
   end
 
+  defp safe_5v_present_now do
+    Battery.on_5v_now()
+  rescue
+    _ -> nil
+  catch
+    _, _ -> nil
+  end
+
   defp decide(%{hardware_enabled: false} = state), do: %{state | charging: read_charging(state)}
 
   defp decide(state) do
@@ -180,11 +236,18 @@ defmodule HelloKioskBrain.Charger do
       %{mv: mv, on_5v: on_5v} = sample when is_integer(mv) and is_boolean(on_5v) ->
         state = %{state | charging: read_charging(state)}
 
-        case ChargerPolicy.action(state.enabled, state.charging, sample, state.current_code) do
-          {:stop, reason} -> stop(state, reason, mv)
-          :start -> start_charge(state, mv)
-          :measure_rest -> measure_rest(state, mv)
-          :idle -> state
+        cond do
+          not state.enabled and state.charging == true ->
+            stop(state, :disabled, mv)
+
+          not state.enabled ->
+            state
+
+          true ->
+            case temperature_gate(state) do
+              {state, {:stop, reason}} -> block_charge(state, reason, mv)
+              {state, :continue} -> decide_enabled(state, sample, mv)
+            end
         end
 
       _ ->
@@ -210,7 +273,7 @@ defmodule HelloKioskBrain.Charger do
   defp stop_on_sample_failure(state) do
     state = %{state | charging: read_charging(state)}
 
-    if state.hardware_enabled and state.charging == true,
+    if state.hardware_enabled and state.charging != false,
       do: stop(state, :battery_read_failed),
       else: state
   rescue
@@ -219,13 +282,57 @@ defmodule HelloKioskBrain.Charger do
     _, _ -> state
   end
 
+  defp decide_enabled(state, sample, mv) do
+    case ChargerPolicy.action(state.enabled, state.charging, sample, state.current_code) do
+      {:stop, reason} -> stop(state, reason, mv)
+      :start -> start_charge(state, mv)
+      :measure_rest -> measure_rest(state, mv)
+      :idle -> state
+    end
+  end
+
+  defp temperature_gate(state) do
+    temperature_c = read_temperature(state)
+    hot_c = Application.get_env(:hello_kiosk_brain, :chg_hot_c, 75)
+    cool_c = Application.get_env(:hello_kiosk_brain, :chg_cool_c, 65)
+
+    case ChargerPolicy.temperature_action(state.thermal_hold, temperature_c, hot_c, cool_c) do
+      {:stop, reason, holding?} ->
+        {%{state | cpu_temp_c: temperature_c, thermal_hold: holding?}, {:stop, reason}}
+
+      {:continue, holding?} ->
+        {%{state | cpu_temp_c: temperature_c, thermal_hold: holding?}, :continue}
+    end
+  end
+
+  defp read_temperature(%{temperature_reader: reader}) when is_function(reader, 0) do
+    reader.()
+  rescue
+    _ -> nil
+  catch
+    _, _ -> nil
+  end
+
+  defp read_temperature(_state), do: Battery.cpu_temp_c()
+
+  defp block_charge(%{charging: false} = state, reason, _mv),
+    do: %{state | why: "充電開始を保留: #{temperature_reason(reason)}"}
+
+  defp block_charge(state, reason, mv), do: stop(state, reason, mv)
+
   defp measure_rest(state, mv) do
     if write_ok?(write(state, @set, @pwd)) do
-      Process.sleep(@rest_ms)
+      case verify_powered_down(state) do
+        :ok ->
+          Process.sleep(@rest_ms)
 
-      case ChargerPolicy.after_rest(Battery.read_mv_now()) do
-        {:stop, reason} -> stop(state, reason, mv)
-        :resume -> resume(state)
+          case ChargerPolicy.after_rest(Battery.read_mv_now()) do
+            {:stop, reason} -> stop(state, reason, mv)
+            :resume -> resume(state)
+          end
+
+        {:error, reason} ->
+          stop(state, "pause_readback_failed #{inspect(reason)}", mv)
       end
     else
       stop(state, :pause_write_failed, mv)
@@ -233,16 +340,76 @@ defmodule HelloKioskBrain.Charger do
   end
 
   defp start_charge(state, mv) do
-    case run_start_writes(state, ChargerPolicy.start_writes(state.current_code)) do
-      :ok -> finish(state, true, "充電開始(#{ChargerPolicy.current_ma(state.current_code)} mA)", mv)
-      {:error, command} -> stop(state, "start_write_failed #{inspect(command)}", mv)
+    case temperature_gate(state) do
+      {state, {:stop, reason}} ->
+        block_charge(state, reason, mv)
+
+      {state, :continue} ->
+        start_charge_if_powered(state, mv)
     end
   end
 
+  defp start_charge_if_powered(state, mv) do
+    case safe_5v_present_now() do
+      true ->
+        case run_start_writes(state, ChargerPolicy.start_writes(state.current_code)) do
+          :ok ->
+            case verify_charge_register(state, true, state.current_code, 0x4) do
+              :ok ->
+                finish(
+                  state,
+                  true,
+                  "充電開始(#{ChargerPolicy.current_ma(state.current_code)} mA)",
+                  mv
+                )
+
+              {:error, reason} ->
+                stop(state, "start_readback_failed #{inspect(reason)}", mv)
+            end
+
+          {:error, command} ->
+            stop(state, "start_write_failed #{inspect(command)}", mv)
+        end
+
+      false ->
+        stop(state, :no_5v, mv)
+
+      _ ->
+        stop(state, :power_source_read_failed, mv)
+    end
+  end
+
+  defp resume(%{enabled: false} = state), do: stop(state, :disabled)
+
   defp resume(state) do
-    case run_start_writes(state, ChargerPolicy.start_writes(state.current_code)) do
-      :ok -> %{state | charging: read_charging(state)}
-      {:error, command} -> stop(state, "resume_write_failed #{inspect(command)}")
+    case temperature_gate(state) do
+      {state, {:stop, reason}} ->
+        block_charge(state, reason, nil)
+
+      {state, :continue} ->
+        resume_if_powered(state)
+    end
+  end
+
+  defp resume_if_powered(state) do
+    case safe_5v_present_now() do
+      true ->
+        case run_start_writes(state, ChargerPolicy.start_writes(state.current_code)) do
+          :ok ->
+            case verify_charge_register(state, true, state.current_code, 0x4) do
+              :ok -> %{state | charging: read_charging(state)}
+              {:error, reason} -> stop(state, "resume_readback_failed #{inspect(reason)}")
+            end
+
+          {:error, command} ->
+            stop(state, "resume_write_failed #{inspect(command)}")
+        end
+
+      false ->
+        stop(state, :no_5v)
+
+      _ ->
+        stop(state, :power_source_read_failed)
     end
   end
 
@@ -250,11 +417,20 @@ defmodule HelloKioskBrain.Charger do
     errors =
       Enum.reject(Enum.map(ChargerPolicy.stop_writes(), &run_write(state, &1)), &write_ok?/1)
 
-    if errors != [],
-      do: Logger.error("Charger: stop sequence had write failures #{inspect(errors)}")
+    readback = verify_charge_register(state, false, 0, 0)
 
-    finish(state, false, "充電停止: #{reason}", mv)
+    if errors != [] or readback != :ok,
+      do:
+        Logger.error(
+          "Charger: stop sequence failed writes=#{inspect(errors)} readback=#{inspect(readback)}"
+        )
+
+    finish(state, false, "充電停止: #{temperature_reason(reason)}", mv)
   end
+
+  defp temperature_reason(:temperature_high), do: "チップ温度が高い"
+  defp temperature_reason(:temperature_unavailable), do: "チップ温度を読めない"
+  defp temperature_reason(reason), do: reason
 
   defp finish(state, wanted, why, mv) do
     actual = read_charging(state)
@@ -280,6 +456,63 @@ defmodule HelloKioskBrain.Charger do
       {:ok, value} -> Bitwise.band(value, @pwd) == 0 and Bitwise.band(value, @iset_mask) != 0
       _ -> nil
     end
+  end
+
+  defp verify_charge_register(state, enabled?, expected_code, expected_stop_code) do
+    case read(state, @charge) do
+      {:ok, raw} ->
+        decoded = PowerDiagnostics.decode_charge_register(raw)
+
+        if decoded.register_enabled == enabled? and
+             decoded.current_request_code == expected_code and
+             decoded.stop_current_code == expected_stop_code do
+          :ok
+        else
+          {:error, {:unexpected_register, raw, decoded}}
+        end
+
+      _ ->
+        {:error, :readback_failed}
+    end
+  end
+
+  defp verify_powered_down(state) do
+    case read(state, @charge) do
+      {:ok, raw} ->
+        if Bitwise.band(raw, @pwd) != 0, do: :ok, else: {:error, {:unexpected_register, raw}}
+
+      _ ->
+        {:error, :readback_failed}
+    end
+  end
+
+  defp configured_current_code(opts) do
+    case Keyword.fetch(opts, :current_code) do
+      {:ok, code} when is_integer(code) and code >= 0 ->
+        Bitwise.band(code, @iset_mask)
+
+      _ ->
+        case Mixer.get_setting(:chg_ma, nil) do
+          ma when is_integer(ma) ->
+            ChargerPolicy.current_code(ma)
+
+          _ ->
+            legacy_code = Mixer.get_setting(:chg_code, div(@start_ma, 10))
+            ChargerPolicy.current_code(legacy_code * 10)
+        end
+    end
+  end
+
+  defp read_diagnostic_registers(state) do
+    Map.new(@diagnostic_registers, fn {name, address} ->
+      value =
+        case read(state, address) do
+          {:ok, value} when is_integer(value) -> value
+          _ -> nil
+        end
+
+      {name, value}
+    end)
   end
 
   defp read(%{io: %{read: fun}}, addr) when is_function(fun, 1) do
