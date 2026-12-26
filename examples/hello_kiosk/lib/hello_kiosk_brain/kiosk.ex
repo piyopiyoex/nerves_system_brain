@@ -451,6 +451,14 @@ defmodule HelloKioskBrain.Kiosk do
     {:noreply, cancel_touch(st)}
   end
 
+  def handle_info({:timed_input, us, event}, st) do
+    started = System.monotonic_time(:millisecond)
+    HelloKioskBrain.InputLag.input_now()
+    result = handle_info(event, st)
+    HelloKioskBrain.InputLag.note(elem(event, 0), us, started, st.screen)
+    result
+  end
+
   def handle_info({:touch, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
   def handle_info({:key, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
   def handle_info({:pen, _, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
@@ -556,6 +564,7 @@ defmodule HelloKioskBrain.Kiosk do
 
   # 手書きの入力(Input の {:pen, ...})を、pen/4 を持つデモへ
   def handle_info({:pen, phase, x, y}, st) do
+    HelloKioskBrain.InputLag.input_now()
     {st, consume} = display_activity(st, :pen)
 
     if consume or st.swallow_touch do
@@ -601,7 +610,7 @@ defmodule HelloKioskBrain.Kiosk do
 
       pid ->
         ref = Process.monitor(pid)
-        Input.subscribe(pid, self())
+        Input.subscribe_timed(pid, self())
         %{st | input_monitor: ref, startup_input_ready: false}
     end
   end

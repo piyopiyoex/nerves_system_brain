@@ -2,6 +2,32 @@ defmodule HelloKioskBrain.InputRecoveryTest do
   use ExUnit.Case, async: true
   alias HelloKioskBrain.Input
 
+  test "時刻付き購読では入力と時刻が一緒に届き、従来の購読に戻せる" do
+    pid = start_supervised!({Input, hardware: false})
+    Input.subscribe_timed(pid, self())
+    send(pid, :startup_input_timeout)
+    send(pid, {:timed_event, 123, {:ev, :key, 1, 42, 1}})
+    assert_receive {:timed_input, 123, {:key, 42, :down}}
+    send(pid, {:ev, :key, 1, 42, 0})
+    assert_receive {:key, 42, :up}
+    Input.subscribe(pid, self())
+    send(pid, {:timed_event, 456, {:ev, :key, 1, 42, 1}})
+    assert_receive {:key, 42, :down}
+  end
+
+  test "入力待ちと処理時間を分け、大幅な時計補正を除外する" do
+    alias HelloKioskBrain.InputLag
+    assert InputLag.split(100_000, 430_000, 20) == {330, 310}
+    assert InputLag.split(100_000, 101_000, 2) == {2, 0}
+    assert InputLag.split(100_000, 0, 10) == :skip
+    assert InputLag.split(0, 61_000_000, 10) == :skip
+  end
+
+  test "先読み一覧にはリリース内のモジュールだけを採用する" do
+    assert HelloKioskBrain.Preload.parse("Elixir.HelloKioskBrain.Input\nUnknownModule123\n") ==
+             [Input]
+  end
+
   test "タッチ座標の調整が描画とタップの両方に反映される" do
     pid = start_supervised!({Input, hardware: false})
     Input.subscribe(self())
