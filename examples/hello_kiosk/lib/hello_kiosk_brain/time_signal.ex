@@ -143,10 +143,18 @@ defmodule HelloKioskBrain.TimeSignal do
   end
 
   def handle_info(:render, st) do
-    case Audio.render_seq(countdown_items(), @countdown_path) do
-      :ok -> Logger.info("TimeSignal: countdown WAV rendered")
-      other -> Logger.warning("TimeSignal: render failed #{inspect(other)}")
-    end
+    Task.start(fn ->
+      Process.flag(:priority, :low)
+      HelloKioskBrain.InputLag.wait_idle()
+      tmp = @countdown_path <> ".tmp"
+
+      with :ok <- Audio.render_seq(countdown_items(), tmp),
+           :ok <- File.rename(tmp, @countdown_path) do
+        Logger.info("TimeSignal: countdown WAV rendered")
+      else
+        other -> Logger.warning("TimeSignal: render failed #{inspect(other)}")
+      end
+    end)
 
     {:noreply, st}
   end
