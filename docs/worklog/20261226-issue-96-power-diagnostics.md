@@ -91,6 +91,8 @@ HelloKioskBrain.Charger.diagnostics()
 
 追加の stop / restart smoke check では、実機 IEx から `Charger.set_enabled(false)` を呼んで停止 register readback が OFF になることを確認し、続けて `Charger.set_enabled(true)` を呼んだ。直後は開始電圧 policy により register が OFF のままだったが、次の policy cycle では 5 V が検出され、battery voltage が start threshold 以下になった状態で 80 mA request の register readback が ON に戻った。`status.actual_charge_current_ma` は引き続き `:not_measured`。これは制御要求と register readback の動作確認で、電池へ流れた実電流の測定ではない。
 
+その後の読み取り専用 status 確認でも、opt-in と software control が有効、80 mA request と charge register ON が継続し、thermal hold は発生していなかった。実充電電流は引き続き `:not_measured`。これは制御状態のみの確認であり、満充電停止、USB 再接続、低残量での開始、電池温度保護の検証には当たらない。
+
 ## 確認結果と残作業
 
 この issue の制御方針判断は完了した。通常 build / 他機種へ広げる前の残作業は次のとおり。
