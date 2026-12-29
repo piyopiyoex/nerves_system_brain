@@ -20,20 +20,93 @@ defmodule HelloKioskBrain.BrainClock do
   def valid_epoch?(epoch),
     do: is_integer(epoch) and epoch >= @min_valid and epoch < @max_valid
 
-  @doc "Read the hardware clock as UNIX seconds."
-  def read_rtc do
-    case System.cmd(@rtc, ["read"], stderr_to_stdout: true) do
-      {output, 0} ->
-        case Integer.parse(String.trim(output)) do
-          {epoch, ""} -> {:ok, epoch}
-          _ -> {:error, :invalid_rtc_output}
-        end
+  @doc "Linux 時計を日本時間で返す。時刻補正が BEAM に反映されるまでの遅れを避ける。"
+  def local_time(epoch \\ System.os_time(:second)) do
+    if valid_epoch?(epoch), do: :calendar.system_time_to_universal_time(epoch + 9 * 3600, :second)
+  end
 
-      {_, status} ->
-        {:error, {:exit_status, status}}
-    end
+  @doc "RTC の UNIX 秒を読む。未設定とレジスタへのアクセス失敗を区別する。"
+  def read_rtc do
+    System.cmd(@rtc, ["read"], stderr_to_stdout: true) |> decode_rtc()
   rescue
     _ -> {:error, :unavailable}
+  end
+
+  @doc false
+  def decode_rtc({output, 0}) do
+    with {epoch, ""} <- Integer.parse(String.trim(output)),
+         true <- valid_epoch?(epoch) do
+      {:ok, epoch}
+    else
+      _ -> {:error, :invalid_rtc_output}
+    end
+  end
+
+  def decode_rtc({output, 1}) do
+    case String.trim(output) do
+      "brain-rtc: clock unset" ->
+        {:error, :clock_unset}
+
+      "brain-rtc: seconds register unavailable" ->
+        {:error, :register_unavailable}
+
+      "brain-rtc: PW-SH6 with the kernel RTC disabled is required" ->
+        {:error, :unsupported_target}
+
+      "brain-rtc: lock:" <> _ ->
+        {:error, :lock_failed}
+
+      _ ->
+        {:error, {:exit_status, 1}}
+    end
+  end
+
+  def decode_rtc({_, status}), do: {:error, {:exit_status, status}}
+
+  @doc "NTP の同期状態を返す。サービス停止中は不明とする。"
+  def ntp_status do
+    if NervesTime.synchronized?(), do: :synced, else: :unsynced
+  catch
+    _, _ -> :unknown
+  end
+
+  @doc "NTP 同期を優先し、未同期なら今回の起動中に時計を合わせた方法を返す。"
+  def calendar_status do
+    case ntp_status() do
+      :unsynced -> GenServer.call(__MODULE__, :clock_source)
+      status -> status
+    end
+  catch
+    _, _ -> :unknown
+  end
+
+  @doc "SSH で受け取った PC 時刻を Linux 時計だけに反映する。"
+  def sync_from_host(epoch) do
+    if valid_epoch?(epoch) and Application.get_env(:hello_kiosk_brain, :target) == :brain do
+      GenServer.call(__MODULE__, {:sync_from_host, epoch}, 8_000)
+    else
+      {:error, :invalid_host_time}
+    end
+  end
+
+  @doc false
+  def host_action(ntp, rtc, now, epoch) do
+    cond do
+      ntp == :synced -> :ntp_synced
+      ntp != :unsynced -> :ntp_unknown
+      rtc -> :rtc_writes_enabled
+      abs(now - epoch) <= 2 -> :already_close
+      true -> :adjust
+    end
+  end
+
+  def diagnostics do
+    %{
+      linux_epoch: System.os_time(:second),
+      rtc: read_rtc(),
+      rtc_writes: rtc_writes_enabled?(),
+      ntp: ntp_status()
+    }
   end
 
   @doc "Linux 時計を設定する。実験用の設定を有効にすると RTC にも保存する。"
@@ -66,6 +139,20 @@ defmodule HelloKioskBrain.BrainClock do
   end
 
   @impl true
+  def handle_call(:clock_source, _, state),
+    do: {:reply, Map.get(state, :source, :unsynced), state}
+
+  def handle_call({:sync_from_host, epoch}, _, state) do
+    result =
+      case host_action(ntp_status(), rtc_writes_enabled?(), System.os_time(:second), epoch) do
+        :adjust -> set_linux_time(epoch)
+        other -> other
+      end
+
+    next = if result in [:ok, :already_close], do: Map.put(state, :source, :host), else: state
+    {:reply, result, next}
+  end
+
   def handle_call({:set_time, epoch}, _from, state) do
     result =
       with :ok <- set_linux_time(epoch) do
@@ -82,6 +169,7 @@ defmodule HelloKioskBrain.BrainClock do
     last_write =
       if result == :ok and rtc_writes_enabled?(), do: monotonic(), else: state.last_write
 
+    state = if result == :ok, do: Map.put(state, :source, :manual), else: state
     {:reply, result, %{state | last_write: last_write}}
   end
 
@@ -131,23 +219,27 @@ defmodule HelloKioskBrain.BrainClock do
     now = monotonic()
     epoch = System.os_time(:second)
 
-    with true <- is_nil(last_write) or now - last_write >= @write_interval,
+    with true <- rtc_writes_enabled?(),
+         true <- is_nil(last_write) or now - last_write >= @write_interval,
          true <- valid_epoch?(epoch),
-         true <- rtc_needs_update?(epoch) do
-      if write_rtc(epoch) != :ok, do: Logger.warning("BrainClock: RTC sync failed")
-      now
+         true <- rtc_needs_update?(epoch, read_rtc()) do
+      case write_rtc(epoch) do
+        :ok ->
+          now
+
+        _ ->
+          Logger.warning("BrainClock: RTC sync failed")
+          last_write
+      end
     else
       _ -> last_write
     end
   end
 
-  defp rtc_needs_update?(epoch) do
-    case read_rtc() do
-      {:ok, rtc_epoch} -> abs(rtc_epoch - epoch) > 2
-      {:error, {:exit_status, _}} -> true
-      {:error, _} -> false
-    end
-  end
+  @doc false
+  def rtc_needs_update?(epoch, {:ok, rtc_epoch}), do: abs(rtc_epoch - epoch) > 2
+  def rtc_needs_update?(_, {:error, :clock_unset}), do: true
+  def rtc_needs_update?(_, _), do: false
 
   defp monotonic, do: System.monotonic_time(:second)
 

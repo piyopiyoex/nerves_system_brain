@@ -118,15 +118,31 @@ defmodule HelloKioskBrain.Audio do
   def cards do
     now = System.monotonic_time(:millisecond)
 
-    case :persistent_term.get({__MODULE__, :cards}, nil) do
+    case cached_cards() do
       {at, list} when now - at < @cards_ttl_ms ->
         list
 
       _ ->
         list = scan_cards()
-        :persistent_term.put({__MODULE__, :cards}, {now, list})
+        cache_cards(now, list)
         list
     end
+  end
+
+  # Audio の再起動中も呼び出し元は直接カードを列挙できる。
+  defp cached_cards do
+    case :ets.lookup(__MODULE__, :cards) do
+      [{:cards, at, list}] -> {at, list}
+      [] -> nil
+    end
+  rescue
+    ArgumentError -> nil
+  end
+
+  defp cache_cards(now, list) do
+    :ets.insert(__MODULE__, {:cards, now, list})
+  rescue
+    ArgumentError -> :ok
   end
 
   defp scan_cards do
@@ -255,6 +271,7 @@ defmodule HelloKioskBrain.Audio do
 
   @impl true
   def init(_) do
+    :ets.new(__MODULE__, [:named_table, :public, read_concurrency: true])
     Process.send_after(self(), :bt_check, @bt_check_ms)
     {:ok, %{bt: nil, lead_ms: @bt_lead_ms}}
   end

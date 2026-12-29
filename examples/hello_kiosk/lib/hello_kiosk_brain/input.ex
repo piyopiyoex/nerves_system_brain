@@ -71,6 +71,8 @@ defmodule HelloKioskBrain.Input do
        switch_present: false,
        configured: Enum.map(configured, &to_string/1),
        switch_readers: %{},
+       resync: nil,
+       resync_count: 0,
        fixed_readers: fixed_readers,
        sources: %{},
        pressed_keys: MapSet.new()
@@ -84,26 +86,57 @@ defmodule HelloKioskBrain.Input do
     :exit, _ -> :unknown
   end
 
+  @doc "現在のタッチ座標の換算範囲を生の ADC 値で返す。"
+  def cal, do: GenServer.call(__MODULE__, :cal)
+
+  @doc "タッチ座標の既定の換算範囲を返す。"
+  def default_cal, do: {@cal_x_min, @cal_x_max, @cal_y_min, @cal_y_max}
+
+  @doc "換算範囲を実行中だけ変更する。:default で既定値に戻す。"
+  def set_cal(:default), do: set_cal(default_cal())
+
+  def set_cal({x0, x1, y0, y1} = cal)
+      when is_integer(x0) and is_integer(x1) and is_integer(y0) and is_integer(y1) and
+             x0 >= 0 and y0 >= 0 and x1 <= 4095 and y1 <= 4095 and x1 - x0 >= 1000 and
+             y1 - y0 >= 1000 do
+    GenServer.call(__MODULE__, {:set_cal, cal})
+  end
+
+  def set_cal(_), do: {:error, :invalid_calibration}
+
   @impl true
   def handle_call(:posture, _from, state), do: {:reply, state.posture, state}
+
+  def handle_call(:posture_status, _from, state),
+    do: {:reply, %{mode: state.posture, resync_count: state.resync_count}, state}
+
+  def handle_call(:cal, _from, state), do: {:reply, Map.get(state, :cal, default_cal()), state}
+  def handle_call({:set_cal, cal}, _from, state), do: {:reply, :ok, Map.put(state, :cal, cal)}
+
+  def subscribe_timed(server, pid), do: GenServer.cast(server, {:subscribe_timed, pid})
 
   def subscribe(pid), do: subscribe(__MODULE__, pid)
   def subscribe(server, pid), do: GenServer.cast(server, {:subscribe, pid})
 
   @impl true
-  def handle_cast({:subscribe, pid}, state) do
+  def handle_cast({mode, pid}, state) when mode in [:subscribe, :subscribe_timed] do
     for {code, fallback} <- [{0, {:lid, :unknown}}, {1, {:tablet, :unknown}}] do
       send(pid, {:display_switch, Map.get(state.switches, code, fallback)})
     end
 
     send(pid, {:posture, state.posture})
     unless state.startup_pending, do: send(pid, :startup_input_ready)
-    {:noreply, %{state | sub: pid}}
+    {:noreply, Map.put(%{state | sub: pid}, :timed, mode == :subscribe_timed)}
   end
 
   @impl true
   # 触れている間は、サンプルの区切り(EV_SYN)ごとに座標を {:pen, ...} で送る(手書きメモ用)。
   # state の :pen は後から足した項目なので Map.get/put で扱う(ホットロードでも落ちない)
+  def handle_info({:timed_event, us, event}, state) do
+    {:noreply, next} = handle_info(event, Map.put(state, :event_us, us))
+    {:noreply, Map.delete(next, :event_us)}
+  end
+
   def handle_info(:startup_input_timeout, state) do
     state = state |> finish_startup() |> update_posture()
     {:noreply, state}
@@ -142,6 +175,38 @@ defmodule HelloKioskBrain.Input do
       {pressed, dir} = key_transition(state.pressed_keys, code, value)
       if dir, do: notify(state, {:key, code, dir})
       {:noreply, %{state | pressed_keys: pressed}}
+    end
+  end
+
+  # 復帰直後はセンサーが変化するため、同じ値を間隔を空けて確認する。
+  def handle_info(:verify_posture, state) do
+    ref = make_ref()
+    parent = self()
+
+    for {path, pid} <- state.switch_readers do
+      Task.start(fn ->
+        with {:ok, values} when length(values) == 2 <- snapshot(path),
+             :ok <- Process.sleep(300),
+             {:ok, ^values} <- snapshot(path) do
+          send(parent, {:verified_switch, ref, path, pid, values})
+        end
+      end)
+    end
+
+    {:noreply, %{state | resync: ref}}
+  end
+
+  def handle_info({:verified_switch, ref, path, pid, values}, state) do
+    if is_reference(ref) and ref == state.resync and state.switch_readers[path] == pid do
+      sources = replace_source(state.sources, pid, values)
+
+      if sources == state.sources do
+        {:noreply, state}
+      else
+        {:noreply, update_sources(%{state | resync_count: state.resync_count + 1}, sources)}
+      end
+    else
+      {:noreply, state}
     end
   end
 
@@ -257,7 +322,7 @@ defmodule HelloKioskBrain.Input do
       notify(state, {:display_switch, event})
     end
 
-    state = %{state | sources: sources, switches: switches}
+    state = %{state | sources: sources, switches: switches, resync: nil}
 
     state =
       if startup_ready?(switches),
@@ -382,9 +447,10 @@ defmodule HelloKioskBrain.Input do
   defp touch_btn(state, _), do: state
 
   defp screen_xy(state) do
-    px = map_axis(state.x, @cal_x_min, @cal_x_max, @scr_w - 1)
-    # Y is inverted vs the screen (touching the top switched the bottom tabs).
-    py = @scr_h - 1 - map_axis(state.y, @cal_y_min, @cal_y_max, @scr_h - 1)
+    {x0, x1, y0, y1} = Map.get(state, :cal, default_cal())
+    px = map_axis(state.x, x0, x1, @scr_w - 1)
+    # 画面の Y 軸は ADC と逆向き。
+    py = @scr_h - 1 - map_axis(state.y, y0, y1, @scr_h - 1)
     {px, py}
   end
 
@@ -392,6 +458,12 @@ defmodule HelloKioskBrain.Input do
   defp map_axis(raw, lo, hi, out) do
     v = div((raw - lo) * out, hi - lo)
     v |> max(0) |> min(out)
+  end
+
+  defp notify(%{sub: pid, timed: true, event_us: us}, msg)
+       when is_pid(pid) and
+              (elem(msg, 0) == :touch or (elem(msg, 0) == :key and elem(msg, 2) == :down)) do
+    send(pid, {:timed_input, us, msg})
   end
 
   defp notify(%{sub: pid}, msg) when is_pid(pid), do: send(pid, msg)
@@ -434,15 +506,7 @@ defmodule HelloKioskBrain.Input do
   # Dedicated switch readers must retry a failed snapshot even if no further
   # input arrives. Keyboard/touch readers remain usable without the helper.
   defp sync_switches(dev, parent, tag) do
-    helper = Application.app_dir(:hello_kiosk_brain, "priv/bin/input_switches")
-
-    result =
-      case System.cmd(helper, [List.to_string(dev)], stderr_to_stdout: true) do
-        {output, 0} -> parse_switch_snapshot(output)
-        _ -> :error
-      end
-
-    case result do
+    case snapshot(List.to_string(dev)) do
       {:ok, values} ->
         send(parent, {:switch_snapshot, self(), values})
         :ok
@@ -450,8 +514,17 @@ defmodule HelloKioskBrain.Input do
       :error ->
         switch_sync_failed(parent, tag)
     end
+  end
+
+  defp snapshot(path) do
+    helper = Application.app_dir(:hello_kiosk_brain, "priv/bin/input_switches")
+
+    case System.cmd(helper, [path], stderr_to_stdout: true) do
+      {output, 0} -> parse_switch_snapshot(output)
+      _ -> :error
+    end
   rescue
-    _ in ErlangError -> switch_sync_failed(parent, tag)
+    _ in ErlangError -> :error
   end
 
   defp switch_sync_failed(parent, tag) do
@@ -483,7 +556,7 @@ defmodule HelloKioskBrain.Input do
   defp read_loop(fd, parent, tag, dev, dropped) do
     case :file.read(fd, 16) do
       {:ok,
-       <<_sec::little-32, _usec::little-32, type::little-16, code::little-16,
+       <<sec::little-32, usec::little-32, type::little-16, code::little-16,
          value::little-signed-32>>} ->
         cond do
           type == 0 and code == 3 ->
@@ -506,7 +579,16 @@ defmodule HelloKioskBrain.Input do
             end
 
           true ->
-            send(parent, {:ev, tag, type, code, value})
+            event = {:ev, tag, type, code, value}
+
+            if type == @ev_key and
+                 ((tag == :touch and code == @btn_touch and value == 0) or
+                    (tag == :key and value == 1)) do
+              send(parent, {:timed_event, sec * 1_000_000 + usec, event})
+            else
+              send(parent, event)
+            end
+
             read_loop(fd, parent, tag, dev, false)
         end
 

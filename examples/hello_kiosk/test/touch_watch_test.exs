@@ -73,4 +73,67 @@ defmodule HelloKioskBrain.TouchWatchTest do
     assert %{enabled: false, mode: :disabled, kicks: 0, checks: 0, last_error: nil} =
              TouchWatch.status(name)
   end
+
+  defp simulated(dir, rapid) do
+    dev = Path.join(dir, "dev")
+
+    File.write!(dev, """
+    #!/bin/sh
+    if [ "$#" = 1 ]; then cat "$0.value"; else echo "$2" >> "$0.writes"; fi
+    """)
+
+    File.chmod!(dev, 0o700)
+    File.write!(dev <> ".value", "0x00800000")
+    irq = Path.join(dir, "irq")
+
+    File.write!(
+      irq,
+      "1: 2 GIC mxs-lradc-touchscreen\n2: 3 GIC mxs-lradc-channel6\n3: 4 GIC mxs-lradc-channel7\n"
+    )
+
+    {:ok, s} =
+      TouchWatch.init(
+        hardware: false,
+        rapid: rapid,
+        devmem: dev,
+        irq_path: irq,
+        log_path: Path.join(dir, "log")
+      )
+
+    TouchWatch.check(%{s | enabled: true})
+  end
+
+  @tag :tmp_dir
+  test "15回の再測定後に検出許可が戻るまで復旧と数えない", %{tmp_dir: dir} do
+    s = Enum.reduce(1..15, simulated(dir, true), fn _, s -> TouchWatch.check(s) end)
+    assert s.cleared == 0
+    assert File.read!(s.devmem <> ".writes") == String.duplicate("0x80\n", 15)
+    File.write!(s.devmem <> ".value", "0x01000000")
+    assert %{cleared: 1, kicks: 15, attempts: 0, outcome: :cleared} = TouchWatch.check(s)
+    assert File.read!(s.log_path) =~ "attempts=15 outcome=cleared"
+  end
+
+  @tag :tmp_dir
+  test "通常は1回、実験設定でも48回で反復を止める", %{tmp_dir: dir} do
+    for {rapid, n} <- [{false, 1}, {true, 48}] do
+      s = Enum.reduce(1..(n + 1), simulated(dir, rapid), fn _, s -> TouchWatch.check(s) end)
+      assert %{outcome: :limit, attempts: 0, kicks: ^n, cleared: 0} = s
+    end
+  end
+
+  @tag :tmp_dir
+  test "IRQ進行、チャネル変更、読み書き失敗で連続測定を中断する", %{tmp_dir: dir} do
+    s = simulated(dir, true) |> TouchWatch.check()
+    irq = File.read!(s.irq_path)
+    File.write!(s.irq_path, String.replace(irq, "3: 4", "3: 5"))
+    assert %{outcome: :changed, kicks: 1} = TouchWatch.check(s)
+    File.write!(s.irq_path, irq)
+    File.write!(s.devmem <> ".value", "0x00400000")
+    assert %{outcome: :changed, kicks: 1} = TouchWatch.check(s)
+    File.write!(s.devmem <> ".value", "0x00800000")
+    File.write!(s.devmem, "#!/bin/sh\n[ \"$#\" = 1 ] && echo 0x00800000\n")
+    assert %{outcome: :write_error, attempts: 0} = TouchWatch.check(s)
+    File.rm!(s.devmem)
+    assert %{outcome: :read_error, attempts: 0} = TouchWatch.check(s)
+  end
 end

@@ -17,16 +17,17 @@ PW-SH6 では固定 kernel での `mix burn`、デモ 8 種、USB 音声の再�
 
 - ホーム、タッチ・キー、デモ、BLE・有線 ENV センサー、音声、設定、電源メニュー。
 - 下部バーの「カメラ」はネットワークカメラの JPEG snapshot を表示する。設定と動作は [カメラモニタの作業記録](docs/worklog/20260926_ネットワークカメラモニタ基本設計.md) を参照。
-- デモ: MovingIcons、フライト、花火、おしゃべり時計、世界時計、プラネタリウム、お絵描きメモ、パパパの二重唱。動画と MIDI はそれぞれ `BRAIN_DEMO_VIDEO=1` / `BRAIN_DEMO_MIDI=1` を指定した firmware で追加する。
+- デモ: MovingIcons、フライト、花火、おしゃべり時計、世界時計、プラネタリウム、お絵描きメモ、カレンダー、ノート、パパパの二重唱。動画と MIDI はそれぞれ `BRAIN_DEMO_VIDEO=1` / `BRAIN_DEMO_MIDI=1` を指定した firmware で追加する。
+- デモのカレンダーでは `/data/hello_kiosk/calendar.ics` のローカル予定を表示する。日次・週次・月次・年次の繰り返しに対応し、月次・年次では単一の序数付き曜日（例: `BYDAY=-1FR`）も指定できる。詳しい制限は[カレンダー作業記録](../../docs/worklog/20261228-kiosk-calendar.md)を参照。
 - Wi-Fi 設定は VintageNet を使用する。USB HOST / NCM 切替は既存 System helper に委譲する。
 - USB audio は固定 kernel で実機確認済み。Bluetooth speaker と SwitchBot BLE は実験用 kernel での実機確認が残る。Bluetooth speaker と HCI USER scan は排他的。
 - メモ・設定は `/data/hello_kiosk/` に保存する。旧版の `/data/` 直下のファイルは初回にコピーする。
-- 時計は起動時に内蔵 RTC から復元する。`BRAIN_KIOSK_RTC=1` は手動設定と NTP 同期から RTC への保存を有効にする。
+- 起動時に内蔵 RTC が設定済みなら時計を復元する。`BRAIN_KIOSK_RTC=1` は手動設定と NTP 同期から RTC への保存を有効にする。
 - バックライト調光は [実験用 boot bundle](../../boot/README.md#実験用カーネルと-dtb) と `BRAIN_KIOSK_PWM=1` を指定した firmware で有効になる。
 - [デモの音声素材](#デモの音声素材) を生成すると、時刻・文字の読み上げ、時報、花火、パパパの二重唱も楽しめる。
 
 従来のスクリーンショットは [作業記録](docs/worklog/README.md) に残している。
-移植内容・検証順序は [機能移植ロードマップ](../../docs/feature-port-roadmap.md) を参照。
+移植範囲と確認手順は [機能移植の基本設計](../../docs/feature-port-design.md) を参照。
 
 ## セットアップ（クローン後）
 
@@ -144,15 +145,11 @@ System を書き直す場合は `just local-build` と `just burn` を使う。�
 
 ```sh
 ./scripts/screenshot.sh        # 実機 LCD をリモートで PNG 取得
-./scripts/settime.sh           # 母艦の時刻を Brain に設定（必要な場合）
 ```
 
-> 現行 DTB では `/dev/rtc0` を利用しない。System の `restore_brain_rtc` が既存の
-> System の `brain-rtc` で RTC の復元を試みる。時刻が未設定の場合は NTP または
-> `settime.sh` で合わせる。Kiosk の手動設定は既定で Linux 時計を変更し、`BRAIN_KIOSK_RTC=1` の firmware では RTC にも保存する。
+### 時計を合わせる
 
-過去に使用していた release 単位の SFTP hot reload 手順は `docs/worklog/` に履歴として残している。
-現在の標準 workflow には含めない。
+カレンダー上部の時計表示をタップすると、日本時間で日時を設定できる。USB 直結時はリポジトリ直下で `just clock-sync-linux` を実行すると、PC の時刻に合わせられる。再起動を繰り返す場合は `just clock-watch` を使う。[動作条件と停止方法](../../docs/getting-started.md#usb-直結で時刻を確認する)を参照。
 
 ## モジュール構成
 
@@ -189,3 +186,30 @@ LovyanGFX の取得・build・NIF は `lovyangfx_elixir` が担当する。
 
 - `docs/adr/`: 実装や今後の方針に影響する決定・確定した技術的結論
 - `docs/worklog/`: 提案、調査過程、実装報告、手順、質問書、引き継ぎなどの時系列記録
+
+## ノート
+
+デモ一覧から「ノート」を開く。英数字やかなを打つと先頭行の冒頭32文字で絞り込む。矢印で選び決定で開くか、行をタッチする。空き行を選ぶと新規作成できる。編集中は矢印で移動、決定で改行、後退で削除する。英数入力では下段で大文字と小文字を切り替える。画面上部の「切替」かキー56で英数、かな、カナの順に切り替える。かなとカナはローマ字で入力する。例えば「kya」で「きゃ」、「gakkou」で「がっこう」になる。検索も同じ操作で入力できる。
+
+一覧は更新日時が新しい順。選択中の文書を削除するには下段の「削除」、続けて「削除を確定」をタッチする。
+
+保存先は `/data/hello_kiosk/word/1.txt` から `8.txt` まで。各8 KiB 以内の UTF-8 とする。編集操作が止まって20秒後、保存ボタン、一覧へ戻る操作で保存する。外部変更を検出したら保存を中止する。右上の「再読込」を2回押すと未保存の編集を破棄して一覧を読み直す。
+
+見出し検索では、ひらがな・カタカナと全角・半角の違いを無視する。
+
+### 任意の日本語入力
+
+firmware のビルド時に、使う機能の環境変数に ARM 用実行ファイルの絶対パスを指定する。対応するデータは端末に別途配置する。標準構成には含めない。
+
+| 環境変数 | 実行ファイル | 端末上のデータ |
+|---|---|---|
+| `BRAIN_HWRECOG` | `hwrecog` | `/root/handwriting/handwriting-ja.hwq` |
+| `BRAIN_KKCONV` | `kkconv` | `/root/kkc/anthy.dic` |
+
+編集中に「手書き」をタッチすると手書き入力へ移る。かな入力では読みの直後にスペースで変換を開始する。左右で文節、上下またはスペースで候補を選び、決定で確定、後退で取り消す。
+
+## 予定の手動同期
+
+通常は `/data/hello_kiosk/calendar.ics` を読む。同期する場合は同じディレクトリの `calendar.url` に ICS を直接返す HTTPS URL を1行で保存する。非公開 URL と予定を含むためディレクトリは所有者だけがアクセスできるようにする。予定画面の「同期・再読込」で取得する。上限は128 KiB。リダイレクトには追従しない。
+
+失敗時は同じ URL の前回の予定と最終同期日時（UTC）を表示する。設定を変更したら画面を開き直す。設定ファイルを削除するとローカル表示に戻る。保存済みの予定も消す場合は `calendar.cache` を削除する。

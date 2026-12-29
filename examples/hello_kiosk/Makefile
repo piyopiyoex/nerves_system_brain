@@ -16,6 +16,8 @@ ENV4READ_SRC = src/env4read.c
 ENV4READ_BIN = $(PRIV_DIR)/bin/env4read
 PSWATCH_SRC = src/pswatch.c
 PSWATCH_BIN = $(PRIV_DIR)/bin/pswatch
+KBDOFF_SRC = src/kbdoff.c
+KBDOFF_BIN = $(PRIV_DIR)/bin/kbdoff
 PXPLAY_SRC = src/pxplay.c
 PXPLAY_BIN = $(PRIV_DIR)/bin/pxplay
 VPLAY_SRC = src/vplay.c
@@ -93,7 +95,7 @@ endif
 
 .PHONY: all clean FORCE
 
-all: $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(PSWATCH_BIN) $(TARGET_BINS) $(TARGET_MODULES) $(VIDEO_BINS) $(MIDI_ASSETS)
+all: $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(PSWATCH_BIN) $(KBDOFF_BIN) $(TARGET_BINS) $(TARGET_MODULES) $(VIDEO_BINS) $(MIDI_ASSETS)
 
 $(INPUT_SWITCHES_BIN): $(INPUT_SWITCHES_SRC) FORCE
 	@mkdir -p $(dir $@)
@@ -120,6 +122,10 @@ $(ENV4READ_BIN): $(ENV4READ_SRC)
 $(PSWATCH_BIN): $(PSWATCH_SRC)
 	@mkdir -p $(dir $@)
 	$(CC) -Os -static -Wall -Wextra $< -o $@
+
+$(KBDOFF_BIN): $(KBDOFF_SRC) FORCE
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Os -Wall -Wextra $< -o $@ $(LDFLAGS)
 
 $(PXPLAY_BIN): $(PXPLAY_SRC)
 	@mkdir -p $(dir $@)
@@ -166,3 +172,11 @@ clean:
 	@rmdir $(MIDI_PRIV_DIR) 2>/dev/null || true
 
 FORCE:
+
+# 認識モデルと辞書は端末に別途配置し、指定した実行ファイルだけを取り込む。
+.PHONY: input-helpers
+all: input-helpers
+input-helpers:
+	@mkdir -p "$(PRIV_DIR)/input_helpers"
+	@if [ -n "$$BRAIN_HWRECOG" ]; then install -m755 "$$BRAIN_HWRECOG" "$(PRIV_DIR)/input_helpers/hwrecog"; else $(RM) "$(PRIV_DIR)/input_helpers/hwrecog"; fi
+	@if [ -n "$$BRAIN_KKCONV" ]; then install -m755 "$$BRAIN_KKCONV" "$(PRIV_DIR)/input_helpers/kkconv"; else $(RM) "$(PRIV_DIR)/input_helpers/kkconv"; fi

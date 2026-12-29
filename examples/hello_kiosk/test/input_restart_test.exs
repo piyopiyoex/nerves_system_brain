@@ -2,6 +2,31 @@ defmodule HelloKioskBrain.InputRestartTest do
   use ExUnit.Case, async: false
   alias HelloKioskBrain.{Input, Kiosk, Standby}
 
+  test "消灯中のペン入力は最後のタッチ通知で復帰し、画面の項目を選ばない" do
+    state = %{
+      startup_input_ready: true,
+      startup_display_pending: false,
+      standby_enabled: true,
+      standby: %{Standby.new(0) | mode: :standby, lid: :open},
+      display_recovery: HelloKioskBrain.DisplayRecovery.new(:ok),
+      swallow_touch: false,
+      screen: :demo_menu
+    }
+
+    pending =
+      Enum.reduce([:down, :move, :up], state, fn phase, st ->
+        assert {:noreply, next} = Kiosk.handle_info({:pen, phase, 100, 275}, st)
+        assert next.standby.mode == :standby
+        assert next.swallow_touch
+        next
+      end)
+
+    assert {:noreply, awake} = Kiosk.handle_info({:touch, 100, 275}, pending)
+    assert awake.standby.mode == :active
+    assert awake.screen == :demo_menu
+    refute awake.swallow_touch
+  end
+
   test "subscription recovers after supervised Input replacement" do
     supervisor =
       start_supervised!(%{

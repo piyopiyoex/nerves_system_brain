@@ -46,7 +46,7 @@ Wi-Fi の password 一覧は空文字で返し、設定エラーの生データ�
 
 ## 次に行うこと
 
-[ロードマップ](../feature-port-roadmap.md) に従い、既存機能の回帰確認を先に行う。
+[移植設計](../feature-port-design.md) に従い、既存機能の回帰確認を先に行う。
 その後、7 本の kernel patch の source revision と適用順を確定し、boot asset の再現手順を確立する。
 
 ## 2026-12-01 追記

@@ -14,6 +14,7 @@ defmodule HelloKioskBrain.Application do
         end
 
         HelloKioskBrain.BootTrace.record_boot()
+        disable_console_keyboard()
         HelloKioskBrain.Data.migrate()
         HelloKioskBrain.StoragePowerCutTest.maybe_resume()
         Logger.info("Str: load_module -> #{inspect(HelloKioskBrain.Str.load_module())}")
@@ -26,6 +27,9 @@ defmodule HelloKioskBrain.Application do
              Application.get_env(:hello_kiosk_brain, :charger_control_enabled, false)},
           HelloKioskBrain.TouchWatch,
           HelloKioskBrain.BrainClock,
+          HelloKioskBrain.Handwrite,
+          HelloKioskBrain.Kkc,
+          HelloKioskBrain.InputLag,
           HelloKioskBrain.Input,
           HelloKioskBrain.SwitchBotScanner,
           HelloKioskBrain.BtSpeaker,
@@ -40,6 +44,7 @@ defmodule HelloKioskBrain.Application do
           HelloKioskBrain.CameraMonitor,
           HelloKioskBrain.KioskLauncher,
           HelloKioskBrain.EnduranceTest,
+          HelloKioskBrain.Preload,
           HelloKioskBrain.BootLoop
         ]
       else
@@ -47,5 +52,37 @@ defmodule HelloKioskBrain.Application do
       end
 
     Supervisor.start_link(children, strategy: :one_for_one, name: HelloKioskBrain.Supervisor)
+  end
+
+  defp disable_console_keyboard do
+    if File.exists?("/root/kbd_console") do
+      Logger.info("KbdConsole: tty1 keyboard input left enabled (/root/kbd_console exists)")
+    else
+      executable = Application.app_dir(:hello_kiosk_brain, "priv/bin/kbdoff")
+
+      if File.exists?(executable) do
+        case System.cmd(executable, ["off"], stderr_to_stdout: true) do
+          {mode, 0} ->
+            Logger.info("KbdConsole: tty1 keyboard input disabled (mode #{String.trim(mode)})")
+
+          {output, status} ->
+            Logger.warning(
+              "KbdConsole: failed to disable tty1 keyboard input (#{status}): #{String.trim(output)}"
+            )
+        end
+      else
+        Logger.warning("KbdConsole: helper missing; tty1 keyboard input remains enabled")
+      end
+    end
+  rescue
+    error ->
+      Logger.warning(
+        "KbdConsole: could not change tty1 keyboard mode: #{Exception.message(error)}"
+      )
+  catch
+    kind, reason ->
+      Logger.warning(
+        "KbdConsole: could not change tty1 keyboard mode (#{kind}): #{inspect(reason)}"
+      )
   end
 end

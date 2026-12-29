@@ -20,6 +20,11 @@ defmodule HelloKioskBrain.Kiosk do
 
   alias HelloKioskBrain.{
     Audio,
+    CalendarDemo,
+    WordDemo,
+    HandwriteDemo,
+    AgendaScreen,
+    MemoDemo,
     CameraMonitor,
     Charger,
     ChargerPolicy,
@@ -223,6 +228,7 @@ defmodule HelloKioskBrain.Kiosk do
     Pswitch.clear(devmem)
 
     st = %{
+      unit_name: HelloKioskBrain.DeviceReport.unit_name(),
       standby:
         HelloKioskBrain.Standby.new(
           System.monotonic_time(:millisecond),
@@ -243,6 +249,8 @@ defmodule HelloKioskBrain.Kiosk do
       screen: :home,
       ticks: 0,
       last_touch: nil,
+      checks: MapSet.new(),
+      responses: false,
       last_key: nil,
       qr_connected: false,
       qr_history: [],
@@ -287,6 +295,9 @@ defmodule HelloKioskBrain.Kiosk do
     :chg_dialog,
     :papapa,
     :credits,
+    :calendar,
+    :agenda,
+    :word,
     :flight,
     :anim,
     :camera,
@@ -306,7 +317,9 @@ defmodule HelloKioskBrain.Kiosk do
     %{id: :talk, title: "おしゃべり時計", desc: ["キャラが時刻を話す"], color: 0xFFB0C8},
     %{id: :world, title: "世界時計", desc: ["昼と夜の世界地図"], color: 0x6AD0A0},
     %{id: :stars, title: "プラネタリウム", desc: ["東京の星空を早回し"], color: 0xA08CFF},
-    %{id: :memo, title: "お絵描きメモ", desc: ["ペンで手書き・自動で保存"], color: 0xF0E68C}
+    %{id: :memo, title: "お絵描きメモ", desc: ["ペンで手書き・自動で保存"], color: 0xF0E68C},
+    %{id: :calendar, title: "カレンダー", desc: ["月表示・日付別メモ"], color: 0x76DFCA},
+    %{id: :word, title: "ノート", desc: ["文書編集・見出し検索"], color: 0xFFD078}
   ]
   # 汎用ランナー(:anim 画面)で動くデモ。モジュールは init/1・full/1・frame/2(と任意で event/2・stop/1)を持つ
   @anim_mods %{
@@ -330,12 +343,37 @@ defmodule HelloKioskBrain.Kiosk do
   @impl true
   def handle_continue(:first_render, st) do
     paint(st)
+    HelloKioskBrain.RuntimeHistory.first_frame()
     send(self(), :tick)
     Process.send_after(self(), {:startup_chime, @chime_tries}, @chime_delay_ms)
     {:noreply, st}
   end
 
   @impl true
+  def handle_info({:word_candidates, ref, result}, %{screen: :word} = st),
+    do: word_result(st, WordDemo.converted(st.word, ref, result))
+
+  def handle_info({:word_candidates, _, _}, st), do: {:noreply, st}
+
+  def handle_info({:word_save, ref}, %{screen: :word, word_ref: ref} = st) do
+    word_result(st, WordDemo.save(st.word))
+  end
+
+  def handle_info({:word_save, _}, st), do: {:noreply, st}
+
+  def handle_info({:agenda_loaded, ref, result}, %{screen: :agenda, agenda: %{ref: ref}} = st)
+      when is_reference(ref) do
+    repaint(%{st | agenda: AgendaScreen.loaded(st.agenda, result)})
+  end
+
+  def handle_info({:agenda_loaded, _, _}, st), do: {:noreply, st}
+
+  def handle_info({:calendar_ntp, ref, status}, %{screen: :calendar, ntp_request: ref} = st) do
+    next = Map.put(st, :calendar_ntp, status)
+    if next != st, do: paint(next)
+    {:noreply, next}
+  end
+
   def handle_info(:tick, st) do
     st = ensure_input_subscription(st)
     st = %{st | ticks: st.ticks + 1}
@@ -343,6 +381,19 @@ defmodule HelloKioskBrain.Kiosk do
     st = maybe_power_button(st)
     st = display_event(st, :tick)
     st = background_anim_tick(st)
+
+    st =
+      if st.screen == :calendar and st.standby.mode != :standby do
+        st = if rem(st.ticks, 30) == 0, do: check_calendar_clock(st), else: st
+
+        calendar =
+          CalendarDemo.refresh(st.calendar, CalendarDemo.today()) |> calendar_marks(st.calendar)
+
+        if calendar != st.calendar, do: paint(%{st | calendar: calendar})
+        %{st | calendar: calendar}
+      else
+        st
+      end
 
     # 時報デモが始まったら 5 Hz で再描画(秒の小数まで表示して音と見比べられるように)
     if Process.get(:demo_ticking) != true and HelloKioskBrain.TimeSignal.demo_clock() != nil do
@@ -358,6 +409,19 @@ defmodule HelloKioskBrain.Kiosk do
 
       st.screen == :demo ->
         :ok
+
+      st.screen == :camera ->
+        case CameraMonitor.status() do
+          %{state: :retrying} = status ->
+            Native.render([
+              Draw.clear(@bg),
+              Draw.text(427, 210, :mc, :jp24, @warn, CameraMonitor.retry_label(status)),
+              Draw.text(427, 270, :mc, :jp20, @fg, "タッチまたはキーでホームへ")
+            ])
+
+          _ ->
+            :ok
+        end
 
       st.screen in @no_tick_screens ->
         :ok
@@ -424,7 +488,15 @@ defmodule HelloKioskBrain.Kiosk do
   def handle_info({:pswitch, :long}, st), do: {:noreply, power_button_long(st)}
 
   # 時報デモ中のタッチはデモを終了して元の画面に戻る
-  def handle_info({:display_switch, event}, st), do: {:noreply, display_event(st, event)}
+  def handle_info({:display_switch, event}, st) do
+    st = if st.screen == :diagnostics, do: check_input(st, event), else: st
+    next = display_event(st, event)
+
+    if next.screen == :diagnostics and st.standby.mode == :active and next.standby.mode == :active,
+      do: paint(next)
+
+    {:noreply, next}
+  end
 
   def handle_info({:DOWN, ref, :process, _pid, _reason}, %{input_monitor: ref} = st)
       when is_reference(ref) do
@@ -451,16 +523,33 @@ defmodule HelloKioskBrain.Kiosk do
     {:noreply, cancel_touch(st)}
   end
 
+  def handle_info({:timed_input, us, event}, st) do
+    started = System.monotonic_time(:millisecond)
+    HelloKioskBrain.InputLag.begin_event()
+    HelloKioskBrain.InputLag.input_now()
+    {:noreply, next} = result = handle_info(event, st)
+
+    HelloKioskBrain.InputLag.note(
+      elem(event, 0),
+      us,
+      started,
+      {st.screen, next.screen, st.standby.mode}
+    )
+
+    result
+  end
+
   def handle_info({:touch, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
   def handle_info({:key, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
   def handle_info({:pen, _, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
 
-  def handle_info({:touch, _, _}, %{swallow_touch: true} = st),
-    do: {:noreply, %{st | swallow_touch: false}}
-
   def handle_info({:touch, x, y}, st) do
+    # ペンを離したときの通知で復帰を判定し、復帰に使った操作は画面に渡さない。
     {st, consume} = display_activity(st, :touch)
-    if consume, do: {:noreply, st}, else: dispatch_touch(st, x, y)
+
+    if consume or st.swallow_touch,
+      do: {:noreply, %{st | swallow_touch: false}},
+      else: dispatch_touch(st, x, y)
   end
 
   def handle_info({:key, code, :down}, st) do
@@ -556,6 +645,7 @@ defmodule HelloKioskBrain.Kiosk do
 
   # 手書きの入力(Input の {:pen, ...})を、pen/4 を持つデモへ
   def handle_info({:pen, phase, x, y}, st) do
+    HelloKioskBrain.InputLag.input_now()
     {st, consume} = display_activity(st, :pen)
 
     if consume or st.swallow_touch do
@@ -601,7 +691,7 @@ defmodule HelloKioskBrain.Kiosk do
 
       pid ->
         ref = Process.monitor(pid)
-        Input.subscribe(pid, self())
+        Input.subscribe_timed(pid, self())
         %{st | input_monitor: ref, startup_input_ready: false}
     end
   end
@@ -640,7 +730,14 @@ defmodule HelloKioskBrain.Kiosk do
 
   # --- 入力ディスパッチ -------------------------------------------------------
 
-  # デモ中は NIF スレッドが画面を専有: 任意のタッチ/キーでホームへ戻る
+  defp on_touch(%{screen: :word} = st, x, y), do: word_result(st, WordDemo.touch(st.word, x, y))
+
+  defp on_touch(%{screen: :agenda} = st, x, y),
+    do: agenda_result(st, AgendaScreen.touch(st.agenda, x, y))
+
+  defp on_touch(%{screen: :calendar} = st, x, y),
+    do: calendar_result(st, CalendarDemo.touch(st.calendar, x, y))
+
   defp on_touch(%{screen: :demo} = st, _x, _y), do: go(st, :demo_menu)
   defp on_touch(%{screen: :video} = st, _x, _y), do: go(st, :demo_menu)
   defp on_touch(%{screen: :camera} = st, _x, _y), do: go(st, :home)
@@ -805,7 +902,7 @@ defmodule HelloKioskBrain.Kiosk do
 
       in_rect?(x, y, @clk_cancel) ->
         Audio.touch()
-        go(%{st | set_msg: nil}, :settings)
+        leave_clock(st, nil)
 
       true ->
         {:noreply, st}
@@ -979,8 +1076,34 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  defp on_touch(%{screen: :touch} = st, x, y) when x in 630..820 and y in 90..150 do
+    go(%{st | checks: MapSet.new(), responses: false}, :diagnostics)
+  end
+
+  defp on_touch(%{screen: :diagnostics, responses: true} = st, x, y)
+       when x in 554..743 and y in 400..465 do
+    HelloKioskBrain.InputLag.start_measurement()
+    go(st, :home)
+  end
+
+  defp on_touch(%{screen: :diagnostics} = st, x, y) when x in 110..299 and y in 400..465 do
+    repaint(%{st | responses: not st.responses})
+  end
+
+  defp on_touch(%{screen: :diagnostics} = st, x, y) do
+    if x in 320..534 and y >= 400 do
+      go(st, :touch)
+    else
+      repaint(check_input(st, HelloKioskBrain.DeviceChecks.corner(x, y)))
+    end
+  end
+
   defp on_touch(st, x, y) do
     cond do
+      st.screen == :settings and y in 42..83 and x >= 350 and Mixer.save_error() != nil ->
+        Mixer.retry_save()
+        {:noreply, st}
+
       y >= @h - @tab_h ->
         case bar_index_at(x) do
           nil -> {:noreply, st}
@@ -1090,6 +1213,21 @@ defmodule HelloKioskBrain.Kiosk do
 
   # デモ画面(全画面アニメ)のキー: 下部バーに対応するキーならその画面へ直接移る(以前は常にホームへ戻り、
   # 目的の画面へは 2 回押す必要があった)。デモのキー自体と、対応のないキーはホームへ戻る。
+  defp on_key(%{screen: :diagnostics} = st, code) do
+    if HelloKioskBrain.DeviceChecks.navigation_key?(code),
+      do: repaint(check_input(st, code)),
+      else: go(st, :touch)
+  end
+
+  defp on_key(%{screen: :word} = st, c) when c not in [29, 114],
+    do: word_result(st, WordDemo.key(st.word, c))
+
+  defp on_key(%{screen: :agenda} = st, code) when code not in [29, 114],
+    do: agenda_result(st, AgendaScreen.key(st.agenda, code))
+
+  defp on_key(%{screen: :calendar} = st, code) when code not in [29, 114],
+    do: calendar_result(st, CalendarDemo.key(st.calendar, code))
+
   defp on_key(%{screen: :demo} = st, code) do
     case Enum.find(@bar, fn {_l, kind, _t, kc} -> kc == code and kind == :tab end) do
       {_l, :tab, target, _kc} when target != :demo ->
@@ -1103,6 +1241,14 @@ defmodule HelloKioskBrain.Kiosk do
   # パパパの二重唱: 音量キー(29/114)以外のキーで止めて選択画面へ(音量キーは曲の途中でも効く)
   defp on_key(%{screen: :papapa} = st, code) when code not in [29, 114], do: go(st, :demo_menu)
   # MIDI 中はキー 15 から電池画面へ移り、再生を続ける。
+  defp on_key(%{screen: :anim, anim: %{mod: HandwriteDemo, s: hw}} = st, c)
+       when c not in [29, 114] do
+    case HandwriteDemo.key(hw, c, :down) do
+      :pass -> go(st, :demo_menu)
+      {:ok, next, _} -> repaint(%{st | anim: %{mod: HandwriteDemo, s: next}})
+    end
+  end
+
   defp on_key(%{screen: :anim, anim: %{mod: MidiDemo}} = st, 15) do
     Audio.touch()
     go(st, :battery)
@@ -1150,7 +1296,7 @@ defmodule HelloKioskBrain.Kiosk do
   defp on_key(%{screen: :usb_result} = st, _code), do: go(st, :home)
 
   # 時計ダイアログのキー=キャンセル(設定画面へ戻る。誤操作で時刻を変えない)
-  defp on_key(%{screen: :clock_dialog} = st, _code), do: go(%{st | set_msg: nil}, :settings)
+  defp on_key(%{screen: :clock_dialog} = st, _code), do: leave_clock(st, nil)
 
   defp on_key(%{screen: :chg_dialog} = st, code) when code in [29, 114],
     do: chg_step(%{st | last_key: code}, if(code == 29, do: 1, else: -1))
@@ -1365,6 +1511,9 @@ defmodule HelloKioskBrain.Kiosk do
       is_integer(posture_changed_at) and now - posture_changed_at < 1_500 ->
         st
 
+      st.standby.tablet == true and st.standby.mode != :standby ->
+        st
+
       st.standby_enabled ->
         display_event(st, :power_button)
 
@@ -1384,6 +1533,9 @@ defmodule HelloKioskBrain.Kiosk do
 
       str_resume_press?(st, System.monotonic_time(:millisecond)) ->
         st
+
+      st.standby.tablet == true ->
+        if st.standby.mode == :standby, do: display_event(st, :activity), else: st
 
       true ->
         st = display_event(st, :activity)
@@ -1437,6 +1589,10 @@ defmodule HelloKioskBrain.Kiosk do
 
     if recovery.error != nil and previous.error == nil do
       Logger.warning("standby: backlight transition failed; retrying")
+    end
+
+    if previous_mode == :standby and next.mode == :active do
+      if pid = Process.whereis(HelloKioskBrain.Input), do: send(pid, :verify_posture)
     end
 
     record_standby_transition(previous_mode, next.mode, event)
@@ -1599,6 +1755,19 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  defp open_confirm_off(%{screen: :word} = st) do
+    w = WordDemo.save(st.word)
+
+    if w.edit && w.edit.dirty,
+      do: elem(repaint(%{st | word: w}), 1),
+      else: open_confirm_off(Map.drop(%{st | screen: :home}, [:word, :word_ref]))
+  end
+
+  defp open_confirm_off(%{screen: :agenda} = st) do
+    AgendaScreen.stop(st.agenda)
+    open_confirm_off(Map.delete(%{st | screen: :home}, :agenda))
+  end
+
   defp open_confirm_off(%{screen: :demo} = st) do
     Native.stop_moving_icons()
     open_confirm_off(%{st | screen: :home})
@@ -1739,6 +1908,11 @@ defmodule HelloKioskBrain.Kiosk do
 
   defp in_rect?(px, py, {x, y, w, h}), do: px >= x and px < x + w and py >= y and py < y + h
 
+  defp go(%{screen: :agenda} = st, scr) when scr != :agenda do
+    AgendaScreen.stop(st.agenda)
+    go(Map.delete(%{st | screen: :calendar}, :agenda), scr)
+  end
+
   defp go(%{screen: :demo} = st, scr) when scr != :demo do
     Native.stop_moving_icons()
 
@@ -1785,6 +1959,17 @@ defmodule HelloKioskBrain.Kiosk do
   defp go(%{bg_anim: %{mod: _m, s: _s}} = st, scr) when scr != :battery,
     do: go(stop_background_anim(st), scr)
 
+  defp go(%{screen: :anim, anim: %{mod: HandwriteDemo, s: hw}} = st, :demo_menu) do
+    w = WordDemo.insert(st.word, HandwriteDemo.result(hw))
+    next = %{st | screen: :word, anim: nil}
+    if w == st.word, do: repaint(next), else: word_result(next, w)
+  end
+
+  defp go(%{screen: :anim, anim: %{mod: MemoDemo, s: %{date: date}}} = st, :demo_menu) do
+    calendar = st.calendar |> Map.put(:date, date) |> calendar_marks(nil)
+    go(%{st | screen: :home, anim: nil, calendar: calendar}, :calendar)
+  end
+
   defp go(%{screen: :anim, anim: %{mod: m, s: s}} = st, scr) when scr != :anim do
     if function_exported?(m, :stop, 1), do: m.stop(s)
     go(%{st | screen: :home, anim: nil}, scr)
@@ -1815,10 +2000,16 @@ defmodule HelloKioskBrain.Kiosk do
   defp paint(%{standby: %{mode: :standby}}), do: :ok
 
   defp paint(st) do
-    # 時報デモ中(TimeSignal.demo/2)は、どの画面でもずらした時計を大きく表示して、音との同期を見て判断できるようにする
-    case HelloKioskBrain.TimeSignal.demo_clock() do
-      {:ok, d} -> Native.render([Draw.clear(@bg), demo_clock_screen(d)])
-      _ -> paint_screen(st)
+    HelloKioskBrain.InputLag.begin_paint()
+
+    try do
+      # 時報デモ中(TimeSignal.demo/2)は、どの画面でもずらした時計を大きく表示して、音との同期を見て判断できるようにする
+      case HelloKioskBrain.TimeSignal.demo_clock() do
+        {:ok, d} -> Native.render([Draw.clear(@bg), demo_clock_screen(d)])
+        _ -> paint_screen(st)
+      end
+    after
+      HelloKioskBrain.InputLag.painted()
     end
   end
 
@@ -1839,6 +2030,17 @@ defmodule HelloKioskBrain.Kiosk do
 
       Native.render(header(title))
     end
+  end
+
+  defp check_input(st, nil), do: st
+  defp check_input(st, event), do: %{st | checks: MapSet.put(st.checks, event)}
+
+  defp paint_screen(%{screen: :diagnostics} = st) do
+    Native.render([
+      Draw.clear(@bg),
+      header("本体診断"),
+      HelloKioskBrain.DeviceChecks.draw(st.checks, st.responses)
+    ])
   end
 
   defp paint_screen(st) do
@@ -1908,6 +2110,15 @@ defmodule HelloKioskBrain.Kiosk do
 
       :flight ->
         Native.render(FlightDemo.full(st.flight.sim))
+
+      :word ->
+        Native.render(WordDemo.full(st.word))
+
+      :agenda ->
+        Native.render(AgendaScreen.full(st.agenda))
+
+      :calendar ->
+        Native.render(CalendarDemo.full(st.calendar, st.calendar_ntp))
 
       :anim ->
         Native.render(st.anim.mod.full(st.anim.s))
@@ -1999,8 +2210,8 @@ defmodule HelloKioskBrain.Kiosk do
     ]
   end
 
-  defp header(title) do
-    {bat, bcol} = battery_label()
+  defp header(title, power \\ power_state()) do
+    {bat, bcol} = battery_label(power)
     {clock, ccol} = clock_label()
     m = ip_map()
     wired = m["eth0"] || m["usb0"]
@@ -2091,26 +2302,20 @@ defmodule HelloKioskBrain.Kiosk do
 
   # JST(UTC+9)の日付・時刻。時計が未設定(1970 年起点など)ならグレー表示。
   defp clock_label do
-    jst =
-      :calendar.universal_time()
-      |> :calendar.datetime_to_gregorian_seconds()
-      |> Kernel.+(9 * 3600)
-      |> :calendar.gregorian_seconds_to_datetime()
+    case HelloKioskBrain.BrainClock.local_time() do
+      nil ->
+        {"時刻未設定", @dim}
 
-    {{y, _, _} = date, _time} = jst
+      {date, _} = jst ->
+        wd = Enum.at(~w(月 火 水 木 金 土 日), :calendar.day_of_the_week(date) - 1)
+        ndt = NaiveDateTime.from_erl!(jst)
 
-    if y < 2024 do
-      {"時刻未設定", @dim}
-    else
-      wd = Enum.at(~w(月 火 水 木 金 土 日), :calendar.day_of_the_week(date) - 1)
-      ndt = NaiveDateTime.from_erl!(jst)
-
-      {Calendar.strftime(ndt, "%Y-%m-%d") <> "(#{wd}) " <> Calendar.strftime(ndt, "%H:%M:%S"),
-       @fg}
+        {Calendar.strftime(ndt, "%Y-%m-%d") <> "(#{wd}) " <> Calendar.strftime(ndt, "%H:%M:%S"),
+         @fg}
     end
   end
 
-  defp home(_st) do
+  defp home(st) do
     {mem, up, load} = sys_dynamic()
 
     # 左: システム情報 / 右: サブシステム状態。ラベルと値を 2 列で整列。
@@ -2126,7 +2331,8 @@ defmodule HelloKioskBrain.Kiosk do
       usb_role_row()
     ]
 
-    {psrc, pval, pcol} = power_status()
+    power = power_state()
+    {psrc, pval, pcol} = power_status(power)
 
     status = [
       # 値は明るさの段階(行全体がボタン: 枠は bl_row_button、タップで明るさダイアログ)
@@ -2142,8 +2348,9 @@ defmodule HelloKioskBrain.Kiosk do
     ]
 
     [
-      header("Nerves on Brain"),
+      header("Nerves on Brain", power),
       Draw.text(50, 62, :ml, :jp24, @accent, "システム情報"),
+      Draw.text(490, 62, :mr, :jp16, @dim, "機体 " <> Map.get(st, :unit_name, "未設定")),
       Draw.line(50, 84, @w - 50, 84, @panel),
       Draw.text(520, 62, :ml, :jp24, @accent, "状態"),
       sysinfo
@@ -2726,8 +2933,8 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
-  defp power_status do
-    case power_state() do
+  defp power_status(power) do
+    case power do
       {state, p} ->
         text =
           case state do
@@ -2813,7 +3020,14 @@ defmodule HelloKioskBrain.Kiosk do
       ),
       dim_row(),
       stb_row(),
-      settings_msgs(st)
+      settings_msgs(st),
+      if(Mixer.save_error() != nil,
+        do: [
+          Draw.rect(350, 42, 490, 41, @bg),
+          Draw.text(825, 62, :mr, :jp20, @warn, "設定は一時反映のみ ・ タップで保存を再試行")
+        ],
+        else: []
+      )
     ]
   end
 
@@ -3479,6 +3693,100 @@ defmodule HelloKioskBrain.Kiosk do
   defp demo_available?(:midi), do: midi_demo_enabled?() and MidiDemo.available?()
   defp demo_available?(_), do: true
 
+  defp calendar_marks(%{date: %{year: y, month: m}} = s, %{
+         date: %{year: y, month: m},
+         marks: marks
+       }),
+       do: Map.put(s, :marks, marks)
+
+  defp calendar_marks(s, _), do: Map.put(s, :marks, CalendarDemo.marked_days(s.date))
+
+  defp agenda_result(st, :exit), do: go(st, :calendar)
+  defp agenda_result(%{agenda: s} = st, s), do: {:noreply, st}
+  defp agenda_result(st, s), do: repaint(%{st | agenda: s})
+
+  defp calendar_result(st, :clock) do
+    repaint(
+      Map.merge(st, %{
+        screen: :clock_dialog,
+        clock_edit: clock_edit_now(),
+        clock_return: :calendar,
+        set_msg: nil
+      })
+    )
+  end
+
+  defp calendar_result(st, {:agenda, date}) do
+    go(Map.put(st, :agenda, AgendaScreen.start(date)), :agenda)
+  end
+
+  defp calendar_result(st, {:memo, date}) do
+    send(self(), :anim_tick)
+    go(%{st | anim: %{mod: MemoDemo, s: MemoDemo.dated(date)}}, :anim)
+  end
+
+  defp calendar_result(st, :exit), do: go(st, :demo_menu)
+  defp calendar_result(%{calendar: s} = st, s), do: {:noreply, st}
+  defp calendar_result(st, s), do: repaint(%{st | calendar: calendar_marks(s, st.calendar)})
+
+  defp check_calendar_clock(st) do
+    parent = self()
+    ref = make_ref()
+
+    Task.start(fn ->
+      send(parent, {:calendar_ntp, ref, HelloKioskBrain.BrainClock.calendar_status()})
+    end)
+
+    Map.put(st, :ntp_request, ref)
+  end
+
+  defp word_result(st, {:convert, reading, w}) do
+    parent = self()
+    ref = make_ref()
+
+    Task.start(fn ->
+      send(parent, {:word_candidates, ref, HelloKioskBrain.Kkc.convert(reading)})
+    end)
+
+    word_result(st, %{w | conversion: %{ref: ref, reading: reading}, message: "変換中"})
+  end
+
+  defp word_result(st, {:handwrite, w}) do
+    if w.edit.dirty do
+      repaint(%{st | word: w})
+    else
+      hw = HandwriteDemo.init(0) |> Map.put(:embed, true)
+      send(self(), :anim_tick)
+      go(%{st | word: w, anim: %{mod: HandwriteDemo, s: hw}}, :anim)
+    end
+  end
+
+  defp word_result(st, :exit), do: go(Map.drop(st, [:word, :word_ref]), :demo_menu)
+  defp word_result(%{word: w} = st, w), do: {:noreply, st}
+
+  defp word_result(st, w) do
+    ref = make_ref()
+    if w.edit && w.edit.dirty, do: Process.send_after(self(), {:word_save, ref}, 20000)
+    repaint(%{st | word: w, word_ref: ref})
+  end
+
+  defp demo_start(st, :word),
+    do:
+      go(
+        Map.merge(st, %{word: Map.get_lazy(st, :word, &WordDemo.init/0), word_ref: make_ref()}),
+        :word
+      )
+
+  defp demo_start(st, :calendar) do
+    st =
+      st
+      |> Map.put(:calendar, calendar_marks(CalendarDemo.init(), nil))
+      |> Map.put(:calendar_ntp, :unknown)
+      |> check_calendar_clock()
+
+    go(st, :calendar)
+  end
+
   defp demo_start(st, :moving_icons) do
     Audio.touch()
     go(st, :demo)
@@ -3690,10 +3998,19 @@ defmodule HelloKioskBrain.Kiosk do
     {yx, yy, yw, yh} = @confirm_yes
     {nx, ny, nw, nh} = @confirm_no
 
+    message =
+      case HelloKioskBrain.WifiConfig.list() do
+        [%{idx: idx}] when idx == wf.idx ->
+          "最後の接続先です。削除すると Wi-Fi が切断されます。"
+
+        _ ->
+          "削除後、残りの接続先で接続し直します(つながらなければ元に戻ります)"
+      end
+
     [
       Draw.text(div(@w, 2), 150, :mc, :jp32, @fg, "この接続先を削除しますか?"),
       Draw.text(div(@w, 2), 210, :mc, :jp24, @accent, wf.ssid),
-      Draw.text(div(@w, 2), 256, :mc, :jp16, @dim, "削除後、残りの接続先で接続し直します(つながらなければ元に戻ります)"),
+      Draw.text(div(@w, 2), 256, :mc, :jp16, @dim, message),
       Draw.rect(yx, yy, yw, yh, @warn),
       Draw.text(yx + div(yw, 2), yy + div(yh, 2), :mc, :jp24, @bg, "削除する"),
       Draw.rect(nx, ny, nw, nh, @tab_off),
@@ -3736,7 +4053,7 @@ defmodule HelloKioskBrain.Kiosk do
         go(%{st | wf: nil, set_msg: nil}, :wifi_list)
 
       {:error, reason} ->
-        repaint(%{st | wf: %{wf | err: wifi_error(reason)}})
+        repaint(%{st | screen: :wifi_dialog, wf: %{wf | err: wifi_error(reason)}})
     end
   end
 
@@ -3798,7 +4115,7 @@ defmodule HelloKioskBrain.Kiosk do
       :ssid -> "SSID は 1〜32 文字で入力してください"
       :pw -> "パスワードは 8〜63 文字で入力してください"
       :chars -> "使えない文字があります(英数字と記号。「\"」は不可)"
-      :last -> "最後の 1 件は削除できません"
+      {:delete_failed, message} -> message
       :full -> "登録は #{HelloKioskBrain.WifiConfig.max_networks()} 件までです"
       other -> "保存できませんでした: #{inspect(other)}"
     end
@@ -4015,16 +4332,25 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # 現在の日本時間(JST)から編集の初期値を作る。時刻が未設定(2024 年より前)なら 2026-01-01 09:00。
-  defp clock_edit_now do
-    {{y, mo, d}, {h, mi, _s}} =
-      :calendar.universal_time()
-      |> :calendar.datetime_to_gregorian_seconds()
-      |> Kernel.+(9 * 3600)
-      |> :calendar.gregorian_seconds_to_datetime()
+  defp leave_clock(st, msg) do
+    {dest, st} = Map.pop(st, :clock_return, :settings)
+    st = %{st | clock_edit: nil, set_msg: msg}
 
-    if y < 2024,
-      do: %{year: 2026, month: 1, day: 1, hour: 9, minute: 0},
-      else: %{year: y, month: mo, day: d, hour: h, minute: mi}
+    if dest == :calendar and not match?({:error, _}, msg) do
+      calendar =
+        CalendarDemo.refresh(st.calendar, CalendarDemo.today()) |> calendar_marks(st.calendar)
+
+      go(check_calendar_clock(%{st | calendar: calendar}), :calendar)
+    else
+      go(st, :settings)
+    end
+  end
+
+  defp clock_edit_now do
+    case HelloKioskBrain.BrainClock.local_time() do
+      nil -> %{year: 2026, month: 1, day: 1, hour: 9, minute: 0}
+      {{y, mo, d}, {h, mi, _}} -> %{year: y, month: mo, day: d, hour: h, minute: mi}
+    end
   end
 
   # 欄を 1 つ増減する。月・日・時・分は端で回り込み(日はその月の日数)、年は 2024〜2037 で止める。
@@ -4078,7 +4404,7 @@ defmodule HelloKioskBrain.Kiosk do
       end
 
     Audio.touch()
-    go(%{st | set_msg: msg, clock_edit: nil}, :settings)
+    leave_clock(st, msg)
   end
 
   defp clock_dialog(st) do
@@ -4370,6 +4696,8 @@ defmodule HelloKioskBrain.Kiosk do
 
     [
       header("タッチ/キー"),
+      Draw.rrect(630, 90, 190, 60, 8, @tab_off),
+      Draw.text(725, 120, :mc, :jp20, @accent, "本体診断 >"),
       Draw.text(40, 70, :ml, :jp20, @dim, "どこでもタップ(タッチ音)/ キーを押す(キー音)"),
       Draw.text(40, 118, :ml, :jp24, @accent, t),
       Draw.text(40, 168, :ml, :jp24, @fg, k),
@@ -4414,8 +4742,8 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # ヘッダの電池表示(状態は power_state/0 で電源行と共通)。電池駆動で 15% 以下は警告色。
-  defp battery_label do
-    case power_state() do
+  defp battery_label(power) do
+    case power do
       {:battery, p} -> {"電池 約#{p}%", if(p <= 15, do: @warn, else: @fg)}
       {:supply, p} -> {"給電 約#{p}%", @ok}
       _ -> {"電池 N/A", @dim}

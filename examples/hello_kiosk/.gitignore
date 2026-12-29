@@ -41,6 +41,7 @@ hello_kiosk_brain-*.tar
 /priv/bin/input_switches
 /priv/bin/env4read
 /priv/bin/pswatch
+/priv/bin/kbdoff
 /priv/bin/pxplay
 /priv/bin/vplay
 /priv/bin/ffmpeg
@@ -53,3 +54,5 @@ hello_kiosk_brain-*.tar
 /priv/audio/**
 !/priv/audio/key.wav
 /priv/.kiosk-audio-*/
+
+/priv/input_helpers/

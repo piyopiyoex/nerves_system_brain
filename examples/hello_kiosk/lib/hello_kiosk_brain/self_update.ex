@@ -57,6 +57,9 @@ defmodule HelloKioskBrain.SelfUpdate do
     persistence = read_state()
     {persistence, boot_result} = reconcile_pending(persistence)
 
+    # TLS / HTTP ライブラリを操作中に読み込まないよう、起動後に別プロセスで準備する。
+    Process.send_after(self(), :preload, 40_000)
+
     if persistence.pending do
       Process.send_after(self(), :confirm_update, @confirm_ms)
     end
@@ -206,6 +209,21 @@ defmodule HelloKioskBrain.SelfUpdate do
   end
 
   def handle_info(:confirm_update, st), do: {:noreply, st}
+
+  def handle_info(:preload, st) do
+    spawn(fn ->
+      Process.flag(:priority, :low)
+      HelloKioskBrain.InputLag.wait_idle()
+
+      case ensure_http() do
+        :ok -> Logger.info("SelfUpdate: HTTP libraries ready")
+        other -> Logger.warning("SelfUpdate: HTTP library preload failed: #{inspect(other)}")
+      end
+    end)
+
+    {:noreply, st}
+  end
+
   def handle_info(_, st), do: {:noreply, st}
 
   defp run(st, phase, fun) do

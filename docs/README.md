@@ -83,8 +83,7 @@ PW-SH6 の USB 端子は、次のどちらか一方の役割で使います。
 - [`mix upload` による更新](mix-upload.md) — アプリ更新と復旧の手順。
 - [erlinit の設定](erlinit.md) — Linux 起動後の Erlang/Elixir 起動設定。
 - [実験機能移植の基本設計](feature-port-design.md) — System と Kiosk の責務、機能ごとの構成。
-- [機能移植ロードマップ](feature-port-roadmap.md) — 現在の残作業と次の実装順。
 - [作業記録一覧](worklog/README.md) — 機能別の実装・検証記録と未確認事項。
 - [設計判断（ADR）](adr/README.md) — 採用した構成と理由。
 - [`hello_kiosk` の説明](../examples/hello_kiosk/README.md) — サンプルアプリの使い方。
-- [P13 総合検証ガイド](p13-validation.md) — 蓋・表示・浅い standby の検証と復旧。
+- [蓋と表示の回帰試験](worklog/20261219-p13-validation-plan.md) — 蓋・表示・浅い standby の検証と復旧。

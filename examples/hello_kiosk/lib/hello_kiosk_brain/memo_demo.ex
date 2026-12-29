@@ -23,15 +23,31 @@ defmodule HelloKioskBrain.MemoDemo do
   @colors [{0x1A1A1A, "黒"}, {0xD83A3A, "赤"}, {0x2E62D0, "青"}]
   @btn_h 48
 
-  def init(_now) do
-    {strokes, bytes} = load()
-    %{strokes: strokes, bytes: bytes, save_error: nil, color: 0x1A1A1A, cur: nil, pending: []}
+  def init(_now), do: open(@store)
+
+  def dated(%Date{} = date, dir \\ "/data/hello_kiosk") do
+    open(Path.join(dir, "memo-#{Date.to_iso8601(date)}.bin")) |> Map.put(:date, date)
+  end
+
+  @doc false
+  def open(path) do
+    {strokes, bytes, error} = load(path)
+
+    %{
+      path: path,
+      strokes: strokes,
+      bytes: bytes,
+      save_error: error,
+      color: 0x1A1A1A,
+      cur: nil,
+      pending: []
+    }
   end
 
   def full(s),
     do: [
       Draw.clear(@paper),
-      paper(),
+      paper(s),
       s.strokes |> Enum.reverse() |> Enum.map(&stroke_cmds/1),
       toolbar(s)
     ]
@@ -46,6 +62,8 @@ defmodule HelloKioskBrain.MemoDemo do
   end
 
   # --- ペン(手書き) ---
+
+  def pen(%{save_error: {:read, _}} = s, _, _, _), do: s
 
   def pen(s, :down, x, y) when y < @canvas_h,
     do: %{s | cur: %{pts: [{x, y}], last: {x, y}, count: 1}}
@@ -81,7 +99,7 @@ defmodule HelloKioskBrain.MemoDemo do
   def pen(%{cur: cur} = s, :up, _x, _y) do
     stroke = {s.color, Enum.reverse(cur.pts)}
 
-    case save(stroke, s.bytes) do
+    case save(s.path, stroke, s.bytes) do
       {:ok, bytes} ->
         # 1 点だけ(トンと突いた)のときは点を打つ
         dot = if cur.count == 1, do: [stroke_cmds(stroke)], else: []
@@ -97,13 +115,19 @@ defmodule HelloKioskBrain.MemoDemo do
   # --- ボタン(指を離した位置のタップ) ---
 
   def touch(s, x, y) when y >= @bar_y do
+    match_read_error = match?({:read, _}, s.save_error)
+
     case button_at(x) do
       {:color, c} ->
         {:ok, %{s | color: c}, toolbar(%{s | color: c})}
 
+      :clear when match_read_error ->
+        next = Map.merge(open(s.path), Map.take(s, [:date]))
+        {:ok, next, full(next)}
+
       :clear ->
         s =
-          case File.rm(@store) do
+          case File.rm(s.path) do
             result when result in [:ok, {:error, :enoent}] ->
               %{s | strokes: [], bytes: 0, save_error: nil, pending: []}
 
@@ -136,10 +160,12 @@ defmodule HelloKioskBrain.MemoDemo do
 
   # --- 描画 ---
 
-  defp paper do
+  defp paper(s) do
+    title = if s[:date], do: "#{s.date} のメモ", else: "お絵描きメモ(描いたものは自動で保存)"
+
     [
       for(y <- 40..(@canvas_h - 1)//40, do: Draw.line(0, y, @w - 1, y, @grid)),
-      Draw.text(@w - 10, 10, :tr, :jp12, 0xA8A498, "お絵描きメモ(描いたものは自動で保存)")
+      Draw.text(@w - 10, 10, :tr, :jp12, 0x827E71, title)
     ]
   end
 
@@ -163,12 +189,20 @@ defmodule HelloKioskBrain.MemoDemo do
       end,
       Draw.text(300, @bar_y + div(@btn_h, 2), :ml, :jp16, 0x9FB4D0, storage_label(s)),
       Draw.rrect(560, @bar_y, 140, @btn_h, 10, 0x8A2A2A),
-      Draw.text(630, @bar_y + div(@btn_h, 2), :mc, :jp24, 0xFFFFFF, "消去"),
+      Draw.text(
+        630,
+        @bar_y + div(@btn_h, 2),
+        :mc,
+        :jp24,
+        0xFFFFFF,
+        if(match?({:read, _}, s.save_error), do: "再読込", else: "消去")
+      ),
       Draw.rrect(714, @bar_y, 130, @btn_h, 10, 0x34405A),
       Draw.text(779, @bar_y + div(@btn_h, 2), :mc, :jp24, 0xFFFFFF, "戻る")
     ]
   end
 
+  defp storage_label(%{save_error: {:read, _}}), do: "読込失敗・保存停止"
   defp storage_label(%{save_error: :full}), do: "容量上限・保存停止"
   defp storage_label(%{save_error: nil}), do: "ペンの色"
   defp storage_label(_), do: "メモを保存できません"
@@ -190,7 +224,7 @@ defmodule HelloKioskBrain.MemoDemo do
 
   # --- 記録 ---
 
-  defp save(stroke, offset) do
+  defp save(path, stroke, offset) do
     bin = :erlang.term_to_binary(stroke)
     record = <<byte_size(bin)::32, bin::binary>>
     next_offset = offset + byte_size(record)
@@ -198,10 +232,10 @@ defmodule HelloKioskBrain.MemoDemo do
     if next_offset > @max_store do
       {:error, :full}
     else
-      with {:ok, fd} <- :file.open(@store, [:read, :write, :raw, :binary]) do
+      with {:ok, fd} <- :file.open(path, [:read, :write, :raw, :binary]) do
         result =
           try do
-            # The previous power loss may have left half a record at this offset.
+            # 電源断で途切れた末尾は次の筆跡で置き換える。
             with {:ok, ^offset} <- :file.position(fd, offset),
                  :ok <- :file.write(fd, record),
                  :ok <- :file.truncate(fd),
@@ -214,7 +248,7 @@ defmodule HelloKioskBrain.MemoDemo do
 
         case result do
           {:ok, bytes} ->
-            with :ok <- HelloKioskBrain.DurableFile.sync_parent(@store), do: {:ok, bytes}
+            with :ok <- HelloKioskBrain.DurableFile.sync_parent(path), do: {:ok, bytes}
 
           error ->
             error
@@ -223,17 +257,30 @@ defmodule HelloKioskBrain.MemoDemo do
     end
   end
 
-  defp load do
-    case File.open(@store, [:read, :binary], &IO.binread(&1, @max_store)) do
-      {:ok, bin} when is_binary(bin) ->
-        {strokes, used} = parse(bin, [], 0)
-        bytes = if byte_size(bin) == @max_store, do: @max_store, else: used
-        {strokes, bytes}
+  defp load(path) do
+    case File.open(path, [:read, :binary], &IO.binread(&1, @max_store + 1)) do
+      {:ok, bin} when is_binary(bin) and byte_size(bin) <= @max_store ->
+        parse(bin, [], 0)
 
-      _ ->
-        {[], 0}
+      {:ok, bin} when is_binary(bin) ->
+        {[], 0, {:read, :oversized}}
+
+      {:ok, :eof} ->
+        {[], 0, nil}
+
+      {:error, :enoent} ->
+        {[], 0, nil}
+
+      {:ok, {:error, reason}} ->
+        {[], 0, {:read, reason}}
+
+      {:error, reason} ->
+        {[], 0, {:read, reason}}
     end
   end
+
+  defp parse(<<n::32, _::binary>>, acc, bytes) when n + 4 + bytes > @max_store,
+    do: {acc, bytes, {:read, :invalid_length}}
 
   defp parse(<<n::32, bin::binary-size(n), rest::binary>>, acc, bytes) do
     case safe_term(bin) do
@@ -241,15 +288,15 @@ defmodule HelloKioskBrain.MemoDemo do
         if Enum.all?(pts, &valid_point?/1) do
           parse(rest, [stroke | acc], bytes + n + 4)
         else
-          {acc, bytes}
+          {acc, bytes, {:read, :invalid_record}}
         end
 
       _ ->
-        {acc, bytes}
+        {acc, bytes, {:read, :invalid_record}}
     end
   end
 
-  defp parse(_, acc, bytes), do: {acc, bytes}
+  defp parse(_, acc, bytes), do: {acc, bytes, nil}
 
   defp valid_point?({x, y}),
     do: is_integer(x) and x in 0..(@w - 1) and is_integer(y) and y in 0..(@canvas_h - 1)

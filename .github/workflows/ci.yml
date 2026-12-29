@@ -68,9 +68,30 @@ jobs:
 
   system-project:
     runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: PR 全体が文書だけの変更か判定
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            if ! git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
+              echo "PR base commit is unavailable; keep system-build enabled"
+              exit 0
+            fi
+          fi
+
+          if git diff --quiet "$BASE_SHA" HEAD -- . ':(exclude,glob)docs/**/*.md' ':(exclude)README.md'; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Erlang/Elixir
         uses: erlef/setup-beam@v1
@@ -106,6 +127,8 @@ jobs:
         run: mix format --check-formatted
 
   system-build:
+    needs: system-project
+    if: needs.system-project.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -199,9 +222,6 @@ jobs:
           test -s "$app_kmods/hid-cp2112.ko"
           test ! -e "$app_kmods/strres.ko"
 
-      - name: 開発用コマンドで hello_kiosk の firmware を作成
-        run: just kiosk-firmware
-
       - name: STR module を含む実験 firmware を作成
         env:
           BRAIN_KMOD_DIR: ${{ runner.temp }}/pwsh6-str-boot/kmod
@@ -245,6 +265,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes libmnl-dev
+
+      - name: Cache host dependencies
+        uses: actions/cache@v6
+        with:
+          path: examples/hello_kiosk/deps
+          key: hello-kiosk-host-${{ runner.os }}-${{ hashFiles('examples/hello_kiosk/mix.lock', 'examples/hello_kiosk/.tool-versions') }}
+          restore-keys: |
+            hello-kiosk-host-${{ runner.os }}-
 
       - name: Fetch dependencies
         run: mix deps.get

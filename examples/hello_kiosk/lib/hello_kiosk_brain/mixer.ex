@@ -296,6 +296,13 @@ defmodule HelloKioskBrain.Mixer do
   end
 
   # ファイルへの保存(最新のメモリの内容を書く)。連打は 1 回にまとめる(apply_async と同じ仕組み)。
+  def save_error, do: :persistent_term.get({__MODULE__, :save_error}, nil)
+
+  def retry_save do
+    load()
+    persist_async()
+  end
+
   defp persist_async do
     case Process.whereis(:mixer_persist) do
       pid when is_pid(pid) -> send(pid, :again)
@@ -322,13 +329,13 @@ defmodule HelloKioskBrain.Mixer do
   defp persist_loop do
     map = :persistent_term.get(@cache_key, %{})
 
-    try do
-      case HelloKioskBrain.DurableFile.atomic_write(@settings_path, inspect(map) <> "\n") do
-        :ok -> :ok
-        {:error, reason} -> Logger.warning("Settings save failed: #{inspect(reason)}")
-      end
-    rescue
-      _ -> :ok
+    case write_settings(@settings_path, map) do
+      :ok ->
+        :persistent_term.erase({__MODULE__, :save_error})
+
+      {:error, reason} ->
+        :persistent_term.put({__MODULE__, :save_error}, reason)
+        Logger.warning("Settings save failed: #{inspect(reason)}")
     end
 
     receive do
@@ -338,5 +345,15 @@ defmodule HelloKioskBrain.Mixer do
     after
       0 -> :ok
     end
+  end
+
+  @doc false
+  def write_settings(path, map) do
+    HelloKioskBrain.DurableFile.atomic_write(
+      path,
+      inspect(map, limit: :infinity, printable_limit: :infinity) <> "\n"
+    )
+  rescue
+    _ -> {:error, :write_failed}
   end
 end
