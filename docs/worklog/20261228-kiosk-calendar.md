@@ -1,6 +1,6 @@
 # 2026-12-28 入力復旧と日付別手書きメモ
 
-[移植差分](20261228-port-review.md)を基に、`examples/hello_kiosk` へ実装した。以降の予定は[ロードマップ](../feature-port-roadmap.md)を参照。
+[移植差分](20261228-port-review.md)を基に、`examples/hello_kiosk` へ実装した。以降の予定は[移植設計](../feature-port-design.md)を参照。
 
 ## 操作手順
 

@@ -3,7 +3,7 @@
 ## 比較基準と範囲
 
 - 初回 snapshot 比較は `docs/worklog/20261217-experimental-feature-baseline.md` の記録に従う。移植元は `hello_kiosk_brain` の `origin/feature/lid-tablet-mode` (`016d220`)、その後のローカル参照は `9ebaac7`。移植先の初回 snapshot は `59aa59f`。
-- 現行 `main` は `e284765`。ここに示す表は初期候補と担当段階の索引であり、現在の実装・検証状態は [ロードマップ](../feature-port-roadmap.md) と機能別 worklog を基準にする。
+- 現行 `main` は `e284765`。ここに示す表は初期候補と担当段階の索引であり、現在の実装・検証状態は [移植設計](../feature-port-design.md) と機能別 worklog を基準にする。
 - 移植元の実験記録、kernel fork の説明、生成素材は移植先で再現した結果を意味しない。
 
 ## 候補と担当

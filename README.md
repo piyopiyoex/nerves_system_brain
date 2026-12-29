@@ -12,7 +12,7 @@ SHARP Brain PW-SH6 は、辞書や学習機能を備えた電子辞書です。�
 - 「System」「アプリ」「firmware」の違いは[全体像](docs/README.md)で説明しています。
 - System のビルドを繰り返す開発者は[ローカル開発ガイド](docs/local-build.md)を参照してください。
 - USB モードや firmware 更新で困ったときは、[USB モード](docs/usb-mode.md)と[`mix upload` による更新](docs/mix-upload.md)を参照してください。
-- Brain 向け機能の移植状況は[機能移植ロードマップ](docs/feature-port-roadmap.md)を参照してください。
+- Brain 向け機能の移植状況は[機能移植の基本設計](docs/feature-port-design.md)を参照してください。
 
 ## できること
 

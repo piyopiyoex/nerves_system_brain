@@ -85,4 +85,4 @@ standby 中に SSH から 30 秒間隔で `/proc/stat` の cpu 行を読み、us
 
 ### 2026-12-28 キー応答の時期別表示
 
-[計測手順](../feature-port-roadmap.md#起動直後の応答を調べる)に沿って、方向と起動時期ごとに遅い入力の割合を表示するよう変更した。Elixir 1.20.2 / OTP 29 の examples/hello_kiosk で MIX_TARGET=host の `mix format --check-formatted` と `mix test`（149 件）が成功。既存のローカル System でリポジトリ直下の `just kiosk-firmware` が成功した。System の再ビルド、CI、PW-SH6 への転送、4 行表示の目視と物理キーでの計測は未実施。
+[計測手順](../feature-port-design.md#起動直後の応答を調べる)に沿って、方向と起動時期ごとに遅い入力の割合を表示するよう変更した。Elixir 1.20.2 / OTP 29 の examples/hello_kiosk で MIX_TARGET=host の `mix format --check-formatted` と `mix test`（149 件）が成功。既存のローカル System でリポジトリ直下の `just kiosk-firmware` が成功した。System の再ビルド、CI、PW-SH6 への転送、4 行表示の目視と物理キーでの計測は未実施。

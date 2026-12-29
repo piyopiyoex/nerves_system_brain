@@ -6,7 +6,7 @@
 
 ## 背景
 
-ADR 0006 の firmware PoC は既存 SD の FAT p1 に brain-hackers の boot files があることを
+初期の firmware PoC は既存 SD の FAT p1 に brain-hackers の boot files があることを
 前提としていた。そのため `mix firmware.burn` は MBR と p2 rootfs を生成できても、blank SD を
 単独では起動可能にできなかった。
 

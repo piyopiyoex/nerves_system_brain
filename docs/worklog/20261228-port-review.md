@@ -1,6 +1,6 @@
 # 2026-12-28 PW-SH6 向け移植差分の再調査
 
-[初回の棚卸し](20261222-feature-port-inventory.md)を補う。優先順位と受入条件は[ロードマップ](../feature-port-roadmap.md)にまとめた。以下はローカルのソース調査で、移植先での動作確認は含まない。
+[初回の棚卸し](20261222-feature-port-inventory.md)を補う。対応範囲と受入条件は[移植設計](../feature-port-design.md)にまとめた。以下はローカルのソース調査で、移植先での動作確認は含まない。
 
 ## 比較範囲
 
@@ -32,3 +32,23 @@ git ls-tree -rl 06aaeec -- priv/handwriting priv/kkc
 
 - `MemoDemo.load/0` はファイルがない場合と読み取り失敗の両方で空の状態を返す。後で書き込みだけ成功すると、先頭から書いて切り詰める可能性がある。読取エラーを注入し、再読込成功まで元ファイルの内容が変わらないことを試す。
 - `RuntimeHistory` が保存する入力統計は直近 256 件全体の件数と中央値、P95。新規計測の方向・時期別統計は ETS にあり、更新をまたげない。比較用には明示操作で集計値と条件だけを保存する。物理入力と IEx 注入の区別は現在自動化されていないため、条件不明の記録は自動判定から外す。
+
+## 2026-12-29 ノートの初版
+
+移植元 3c50c52 の WordDemo の操作を参照し、8冊の固定枠と見出し検索を実装した。[操作と保存先](../../examples/hello_kiosk/README.md#ノート)を参照。examples/hello_kiosk で mix format --check-formatted と mix test（198件）が成功した。途中挿入、改行、上下移動、検索、再読込、外部変更、不正な文字、容量超過を確認した。既存 System で BRAIN_KIOSK_CHARGER_CONTROL=1 BRAIN_KIOSK_RTC=0 mise exec -- just kiosk-firmware と mise exec -- just kiosk-check が成功した。System の再構築、CI、実機での編集と自動保存は未確認。
+
+### ローマ字入力と文書一覧
+
+移植元 3c50c52 の WordDemo からローマ字変換表を移植した。入力途中の子音は別に保持し、保存や入力モード切替時に末尾の n を「ん」または「ン」にする。既存のキー設定を使い、かな・カナで見出しを検索できる。文書一覧は更新日時順とし、削除の確定時に内容を再照合する。
+
+ホストで書式検査と全201件が成功した。本体診断の試験で非同期送信直後の集計が空になることがあったため、送信先の処理を待ってから比較するようにした。seed 219908 でも全件成功した。既存 System に BRAIN_KIOSK_CHARGER_CONTROL=1 BRAIN_KIOSK_RTC=0 を指定し、just upload による firmware ビルドと just kiosk-check が成功した。
+
+USB NCM 接続の PW-SH6 に UUID `286690b9-3093-50b3-29f0-a9364da8a17d` を転送した。Valid、充電制御有効、RTC 書き込み無効を確認した。ノート用ディレクトリが存在しないことを確認後、SSH からキー104とタッチ (310,275) でノートを開いた。キー 28,56,37,30,49,30,56,37,30,49,30 を送り「かなカナ」を入力した。未保存から保存済みへの変化と 1.txt の内容を照合し、一覧を閉じて再度開き「か」で検索して本文を確認した。削除確認中にファイルの一致を再確認し、2回目のタッチで試験文書を削除した。空の word ディレクトリを残しホームへ戻した。物理入力、液晶の目視、保存後の再起動、給電条件、SD 型番、boot bundle revision は未確認。
+
+## 2026-12-29 任意入力、予定同期、応答比較
+
+移植元 `hello_kiosk_brain` の `3c50c52` にある Handwrite、HandwriteDemo、Kkc を利用した。外部実行ファイルの生成元は移植元の `scripts/build_hwrecog.sh` と `scripts/build_kkconv.sh`。実行ファイル、認識モデル、辞書は追加していない。[入力と同期の設定](../../examples/hello_kiosk/README.md#任意の日本語入力)と[応答比較の手順](../feature-port-design.md#起動直後の応答を調べる)を参照。
+
+`examples/hello_kiosk` で `mise exec -- mix format --check-formatted` と `mise exec -- mix test`（206件）が成功した。候補の確定、表記の異なる見出し検索、取得処理を差し替えた同期失敗・接続先変更、比較対象の絞り込みを確認した。
+
+既存 System でリポジトリ直下の `BRAIN_KIOSK_CHARGER_CONTROL=1 BRAIN_KIOSK_RTC=0 mise exec -- just kiosk-firmware` と `mise exec -- just kiosk-check` が成功した。今回の変更は外部入力ヘルパーを含めずビルドした。実サーバーとの通信、System 再構築、CI、PW-SH6 への転送と実機確認は未実施。

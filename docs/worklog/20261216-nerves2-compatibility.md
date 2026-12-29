@@ -50,3 +50,8 @@ slot B が active/next であること、SSH 接続、`hello_kiosk_brain` 0.1.0 
 Elixir は 1.20.2、framebuffer は 854×480 だった。ユーザーは電源再投入後に物理画面が正常に表示されることを確認した。
 
 独立 toolchain artifact の生成・公開経路は旧式 adapter に依存しており、この変更では未移行。
+
+## 同日に確認したビルド環境と配布条件
+
+- `just local-setup` で `nerves_system_br` 1.34.3 を取得した。未公開の v0.1.0 artifact は 404 だったが、Mix の依存取得には成功した。当日の Just の検査はレシピ展開まで。出力先は後に [checkout 内に変更](20261219-restore-standard-nerves-build.md)した。
+- CI では各プロジェクトの `.tool-versions` を参照するようにした。PR #57 の run 80 は全ジョブ成功。配布対象に `LICENSES/*`、`NOTICE`、ルートの `.tool-versions` を追加し、Atheros と Realtek の firmware にライセンス文を同梱した。`reuse lint` は当時の215ファイルで成功した。Hex パッケージのビルドと公開は未実施。
