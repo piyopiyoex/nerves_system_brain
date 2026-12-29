@@ -223,6 +223,7 @@ defmodule HelloKioskBrain.Kiosk do
     Pswitch.clear(devmem)
 
     st = %{
+      unit_name: HelloKioskBrain.DeviceReport.unit_name(),
       standby:
         HelloKioskBrain.Standby.new(
           System.monotonic_time(:millisecond),
@@ -243,6 +244,8 @@ defmodule HelloKioskBrain.Kiosk do
       screen: :home,
       ticks: 0,
       last_touch: nil,
+      checks: MapSet.new(),
+      responses: false,
       last_key: nil,
       qr_connected: false,
       qr_history: [],
@@ -330,6 +333,7 @@ defmodule HelloKioskBrain.Kiosk do
   @impl true
   def handle_continue(:first_render, st) do
     paint(st)
+    HelloKioskBrain.RuntimeHistory.first_frame()
     send(self(), :tick)
     Process.send_after(self(), {:startup_chime, @chime_tries}, @chime_delay_ms)
     {:noreply, st}
@@ -358,6 +362,19 @@ defmodule HelloKioskBrain.Kiosk do
 
       st.screen == :demo ->
         :ok
+
+      st.screen == :camera ->
+        case CameraMonitor.status() do
+          %{state: :retrying} = status ->
+            Native.render([
+              Draw.clear(@bg),
+              Draw.text(427, 210, :mc, :jp24, @warn, CameraMonitor.retry_label(status)),
+              Draw.text(427, 270, :mc, :jp20, @fg, "タッチまたはキーでホームへ")
+            ])
+
+          _ ->
+            :ok
+        end
 
       st.screen in @no_tick_screens ->
         :ok
@@ -424,7 +441,15 @@ defmodule HelloKioskBrain.Kiosk do
   def handle_info({:pswitch, :long}, st), do: {:noreply, power_button_long(st)}
 
   # 時報デモ中のタッチはデモを終了して元の画面に戻る
-  def handle_info({:display_switch, event}, st), do: {:noreply, display_event(st, event)}
+  def handle_info({:display_switch, event}, st) do
+    st = if st.screen == :diagnostics, do: check_input(st, event), else: st
+    next = display_event(st, event)
+
+    if next.screen == :diagnostics and st.standby.mode == :active and next.standby.mode == :active,
+      do: paint(next)
+
+    {:noreply, next}
+  end
 
   def handle_info({:DOWN, ref, :process, _pid, _reason}, %{input_monitor: ref} = st)
       when is_reference(ref) do
@@ -449,6 +474,22 @@ defmodule HelloKioskBrain.Kiosk do
 
   def handle_info(:touch_disconnected, st) do
     {:noreply, cancel_touch(st)}
+  end
+
+  def handle_info({:timed_input, us, event}, st) do
+    started = System.monotonic_time(:millisecond)
+    HelloKioskBrain.InputLag.begin_event()
+    HelloKioskBrain.InputLag.input_now()
+    {:noreply, next} = result = handle_info(event, st)
+
+    HelloKioskBrain.InputLag.note(
+      elem(event, 0),
+      us,
+      started,
+      {st.screen, next.screen, st.standby.mode}
+    )
+
+    result
   end
 
   def handle_info({:touch, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
@@ -556,6 +597,7 @@ defmodule HelloKioskBrain.Kiosk do
 
   # 手書きの入力(Input の {:pen, ...})を、pen/4 を持つデモへ
   def handle_info({:pen, phase, x, y}, st) do
+    HelloKioskBrain.InputLag.input_now()
     {st, consume} = display_activity(st, :pen)
 
     if consume or st.swallow_touch do
@@ -601,7 +643,7 @@ defmodule HelloKioskBrain.Kiosk do
 
       pid ->
         ref = Process.monitor(pid)
-        Input.subscribe(pid, self())
+        Input.subscribe_timed(pid, self())
         %{st | input_monitor: ref, startup_input_ready: false}
     end
   end
@@ -979,8 +1021,34 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  defp on_touch(%{screen: :touch} = st, x, y) when x in 630..820 and y in 90..150 do
+    go(%{st | checks: MapSet.new(), responses: false}, :diagnostics)
+  end
+
+  defp on_touch(%{screen: :diagnostics, responses: true} = st, x, y)
+       when x in 554..743 and y in 400..465 do
+    HelloKioskBrain.InputLag.start_measurement()
+    go(st, :home)
+  end
+
+  defp on_touch(%{screen: :diagnostics} = st, x, y) when x in 110..299 and y in 400..465 do
+    repaint(%{st | responses: not st.responses})
+  end
+
+  defp on_touch(%{screen: :diagnostics} = st, x, y) do
+    if x in 320..534 and y >= 400 do
+      go(st, :touch)
+    else
+      repaint(check_input(st, HelloKioskBrain.DeviceChecks.corner(x, y)))
+    end
+  end
+
   defp on_touch(st, x, y) do
     cond do
+      st.screen == :settings and y in 42..83 and x >= 350 and Mixer.save_error() != nil ->
+        Mixer.retry_save()
+        {:noreply, st}
+
       y >= @h - @tab_h ->
         case bar_index_at(x) do
           nil -> {:noreply, st}
@@ -1090,6 +1158,12 @@ defmodule HelloKioskBrain.Kiosk do
 
   # デモ画面(全画面アニメ)のキー: 下部バーに対応するキーならその画面へ直接移る(以前は常にホームへ戻り、
   # 目的の画面へは 2 回押す必要があった)。デモのキー自体と、対応のないキーはホームへ戻る。
+  defp on_key(%{screen: :diagnostics} = st, code) do
+    if HelloKioskBrain.DeviceChecks.navigation_key?(code),
+      do: repaint(check_input(st, code)),
+      else: go(st, :touch)
+  end
+
   defp on_key(%{screen: :demo} = st, code) do
     case Enum.find(@bar, fn {_l, kind, _t, kc} -> kc == code and kind == :tab end) do
       {_l, :tab, target, _kc} when target != :demo ->
@@ -1365,6 +1439,9 @@ defmodule HelloKioskBrain.Kiosk do
       is_integer(posture_changed_at) and now - posture_changed_at < 1_500 ->
         st
 
+      st.standby.tablet == true and st.standby.mode != :standby ->
+        st
+
       st.standby_enabled ->
         display_event(st, :power_button)
 
@@ -1384,6 +1461,9 @@ defmodule HelloKioskBrain.Kiosk do
 
       str_resume_press?(st, System.monotonic_time(:millisecond)) ->
         st
+
+      st.standby.tablet == true ->
+        if st.standby.mode == :standby, do: display_event(st, :activity), else: st
 
       true ->
         st = display_event(st, :activity)
@@ -1437,6 +1517,10 @@ defmodule HelloKioskBrain.Kiosk do
 
     if recovery.error != nil and previous.error == nil do
       Logger.warning("standby: backlight transition failed; retrying")
+    end
+
+    if previous_mode == :standby and next.mode == :active do
+      if pid = Process.whereis(HelloKioskBrain.Input), do: send(pid, :verify_posture)
     end
 
     record_standby_transition(previous_mode, next.mode, event)
@@ -1815,10 +1899,16 @@ defmodule HelloKioskBrain.Kiosk do
   defp paint(%{standby: %{mode: :standby}}), do: :ok
 
   defp paint(st) do
-    # 時報デモ中(TimeSignal.demo/2)は、どの画面でもずらした時計を大きく表示して、音との同期を見て判断できるようにする
-    case HelloKioskBrain.TimeSignal.demo_clock() do
-      {:ok, d} -> Native.render([Draw.clear(@bg), demo_clock_screen(d)])
-      _ -> paint_screen(st)
+    HelloKioskBrain.InputLag.begin_paint()
+
+    try do
+      # 時報デモ中(TimeSignal.demo/2)は、どの画面でもずらした時計を大きく表示して、音との同期を見て判断できるようにする
+      case HelloKioskBrain.TimeSignal.demo_clock() do
+        {:ok, d} -> Native.render([Draw.clear(@bg), demo_clock_screen(d)])
+        _ -> paint_screen(st)
+      end
+    after
+      HelloKioskBrain.InputLag.painted()
     end
   end
 
@@ -1839,6 +1929,17 @@ defmodule HelloKioskBrain.Kiosk do
 
       Native.render(header(title))
     end
+  end
+
+  defp check_input(st, nil), do: st
+  defp check_input(st, event), do: %{st | checks: MapSet.put(st.checks, event)}
+
+  defp paint_screen(%{screen: :diagnostics} = st) do
+    Native.render([
+      Draw.clear(@bg),
+      header("本体診断"),
+      HelloKioskBrain.DeviceChecks.draw(st.checks, st.responses)
+    ])
   end
 
   defp paint_screen(st) do
@@ -1999,8 +2100,8 @@ defmodule HelloKioskBrain.Kiosk do
     ]
   end
 
-  defp header(title) do
-    {bat, bcol} = battery_label()
+  defp header(title, power \\ power_state()) do
+    {bat, bcol} = battery_label(power)
     {clock, ccol} = clock_label()
     m = ip_map()
     wired = m["eth0"] || m["usb0"]
@@ -2110,7 +2211,7 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
-  defp home(_st) do
+  defp home(st) do
     {mem, up, load} = sys_dynamic()
 
     # 左: システム情報 / 右: サブシステム状態。ラベルと値を 2 列で整列。
@@ -2126,7 +2227,8 @@ defmodule HelloKioskBrain.Kiosk do
       usb_role_row()
     ]
 
-    {psrc, pval, pcol} = power_status()
+    power = power_state()
+    {psrc, pval, pcol} = power_status(power)
 
     status = [
       # 値は明るさの段階(行全体がボタン: 枠は bl_row_button、タップで明るさダイアログ)
@@ -2142,8 +2244,9 @@ defmodule HelloKioskBrain.Kiosk do
     ]
 
     [
-      header("Nerves on Brain"),
+      header("Nerves on Brain", power),
       Draw.text(50, 62, :ml, :jp24, @accent, "システム情報"),
+      Draw.text(490, 62, :mr, :jp16, @dim, "機体 " <> Map.get(st, :unit_name, "未設定")),
       Draw.line(50, 84, @w - 50, 84, @panel),
       Draw.text(520, 62, :ml, :jp24, @accent, "状態"),
       sysinfo
@@ -2726,8 +2829,8 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
-  defp power_status do
-    case power_state() do
+  defp power_status(power) do
+    case power do
       {state, p} ->
         text =
           case state do
@@ -2813,7 +2916,14 @@ defmodule HelloKioskBrain.Kiosk do
       ),
       dim_row(),
       stb_row(),
-      settings_msgs(st)
+      settings_msgs(st),
+      if(Mixer.save_error() != nil,
+        do: [
+          Draw.rect(350, 42, 490, 41, @bg),
+          Draw.text(825, 62, :mr, :jp20, @warn, "設定は一時反映のみ ・ タップで保存を再試行")
+        ],
+        else: []
+      )
     ]
   end
 
@@ -3690,10 +3800,19 @@ defmodule HelloKioskBrain.Kiosk do
     {yx, yy, yw, yh} = @confirm_yes
     {nx, ny, nw, nh} = @confirm_no
 
+    message =
+      case HelloKioskBrain.WifiConfig.list() do
+        [%{idx: idx}] when idx == wf.idx ->
+          "最後の接続先です。削除すると Wi-Fi が切断されます。"
+
+        _ ->
+          "削除後、残りの接続先で接続し直します(つながらなければ元に戻ります)"
+      end
+
     [
       Draw.text(div(@w, 2), 150, :mc, :jp32, @fg, "この接続先を削除しますか?"),
       Draw.text(div(@w, 2), 210, :mc, :jp24, @accent, wf.ssid),
-      Draw.text(div(@w, 2), 256, :mc, :jp16, @dim, "削除後、残りの接続先で接続し直します(つながらなければ元に戻ります)"),
+      Draw.text(div(@w, 2), 256, :mc, :jp16, @dim, message),
       Draw.rect(yx, yy, yw, yh, @warn),
       Draw.text(yx + div(yw, 2), yy + div(yh, 2), :mc, :jp24, @bg, "削除する"),
       Draw.rect(nx, ny, nw, nh, @tab_off),
@@ -3736,7 +3855,7 @@ defmodule HelloKioskBrain.Kiosk do
         go(%{st | wf: nil, set_msg: nil}, :wifi_list)
 
       {:error, reason} ->
-        repaint(%{st | wf: %{wf | err: wifi_error(reason)}})
+        repaint(%{st | screen: :wifi_dialog, wf: %{wf | err: wifi_error(reason)}})
     end
   end
 
@@ -3798,7 +3917,7 @@ defmodule HelloKioskBrain.Kiosk do
       :ssid -> "SSID は 1〜32 文字で入力してください"
       :pw -> "パスワードは 8〜63 文字で入力してください"
       :chars -> "使えない文字があります(英数字と記号。「\"」は不可)"
-      :last -> "最後の 1 件は削除できません"
+      {:delete_failed, message} -> message
       :full -> "登録は #{HelloKioskBrain.WifiConfig.max_networks()} 件までです"
       other -> "保存できませんでした: #{inspect(other)}"
     end
@@ -4370,6 +4489,8 @@ defmodule HelloKioskBrain.Kiosk do
 
     [
       header("タッチ/キー"),
+      Draw.rrect(630, 90, 190, 60, 8, @tab_off),
+      Draw.text(725, 120, :mc, :jp20, @accent, "本体診断 >"),
       Draw.text(40, 70, :ml, :jp20, @dim, "どこでもタップ(タッチ音)/ キーを押す(キー音)"),
       Draw.text(40, 118, :ml, :jp24, @accent, t),
       Draw.text(40, 168, :ml, :jp24, @fg, k),
@@ -4414,8 +4535,8 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # ヘッダの電池表示(状態は power_state/0 で電源行と共通)。電池駆動で 15% 以下は警告色。
-  defp battery_label do
-    case power_state() do
+  defp battery_label(power) do
+    case power do
       {:battery, p} -> {"電池 約#{p}%", if(p <= 15, do: @warn, else: @fg)}
       {:supply, p} -> {"給電 約#{p}%", @ok}
       _ -> {"電池 N/A", @dim}

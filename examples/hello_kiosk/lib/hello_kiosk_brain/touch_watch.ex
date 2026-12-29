@@ -92,6 +92,15 @@ defmodule HelloKioskBrain.TouchWatch do
        period_ms: Keyword.get(opts, :period_ms, @period_ms),
        suspect: nil,
        checks: 0,
+       rapid:
+         Keyword.get(
+           opts,
+           :rapid,
+           Application.get_env(:hello_kiosk_brain, :rapid_touch_recovery, false)
+         ) == true,
+       attempts: 0,
+       cleared: 0,
+       outcome: nil,
        kicks: 0,
        last_ctrl1: nil,
        last_irq_counts: nil,
@@ -108,20 +117,22 @@ defmodule HelloKioskBrain.TouchWatch do
   @impl true
   def handle_info(:tick, %{enabled: true} = state) do
     next = check(%{state | checks: state.checks + 1})
-    Process.send_after(self(), :tick, next.period_ms)
+    delay = if next.rapid and next.attempts > 0, do: 20, else: next.period_ms
+    Process.send_after(self(), :tick, delay)
     {:noreply, next}
   end
 
   def handle_info(_message, state), do: {:noreply, state}
 
-  defp check(state) do
+  @doc false
+  def check(%{enabled: true} = state) do
     with {:ok, ctrl1} <- read_register(state.devmem, @ctrl1),
          {:ok, irq_counts} <- read_irq_counts(state.irq_path) do
       observe_status(state, ctrl1, irq_counts)
     else
       {:error, reason} ->
         %{
-          state
+          finish(state, :read_error)
           | suspect: nil,
             last_ctrl1: nil,
             last_irq_counts: nil,
@@ -136,45 +147,74 @@ defmodule HelloKioskBrain.TouchWatch do
 
     case observe(state.suspect, ctrl1, irq_counts) do
       {:normal, nil} ->
-        %{base | suspect: nil, mode: :normal}
+        result = if (ctrl1 &&& @touch_detect_irq_enable) != 0, do: :cleared, else: :inactive
+        %{finish(base, result) | suspect: nil, mode: :normal}
 
       {:suspected, signature} ->
-        %{base | suspect: signature, mode: :suspected}
+        %{finish(base, :changed) | suspect: signature, mode: :suspected}
+
+      {:kick, _, _} when state.attempts >= 48 or (state.attempts > 0 and not state.rapid) ->
+        %{finish(base, :limit) | mode: :suspected}
 
       {:kick, channels, signature} ->
         kick(base, channels, signature)
     end
   end
 
+  # 書き込み後の観測で停止の兆候が消えた回数。物理入力の成功とは区別する。
+  defp finish(%{attempts: 0} = state, _reason), do: state
+
+  defp finish(state, reason) do
+    entry = Map.merge(state.last_kick, %{attempts: state.attempts, outcome: reason})
+    error = append_kick(state.log_path, entry)
+
+    %{
+      state
+      | attempts: 0,
+        outcome: reason,
+        last_kick: entry,
+        last_error: error,
+        cleared: if(reason == :cleared, do: state.cleared + 1, else: state.cleared)
+    }
+  end
+
   defp kick(state, channels, signature) do
     case write_register(state.devmem, @ctrl0_set, channels) do
       :ok ->
-        now = div(System.monotonic_time(:millisecond), 1_000)
+        entry =
+          if state.attempts == 0 do
+            Logger.warning(
+              "TouchWatch: LRADC touch recovery requested (channels=#{hex(channels)})"
+            )
 
-        entry = %{
-          uptime_s: now,
-          ctrl1: state.last_ctrl1,
-          channels: channels,
-          irq_counts: state.last_irq_counts
-        }
-
-        log_error = append_kick(state.log_path, entry)
-
-        Logger.warning(
-          "TouchWatch: LRADC touch recovery requested (ctrl1=#{hex(state.last_ctrl1)}, channels=#{hex(channels)})"
-        )
+            %{
+              uptime_s: HelloKioskBrain.InputLag.uptime_s(),
+              ctrl1: state.last_ctrl1,
+              channels: channels,
+              irq_counts: state.last_irq_counts
+            }
+          else
+            state.last_kick
+          end
 
         %{
           state
-          | suspect: nil,
+          | suspect: signature,
             kicks: state.kicks + 1,
+            attempts: state.attempts + 1,
             last_kick: entry,
-            last_error: log_error,
+            outcome: :pending,
             mode: :kicked
         }
 
       {:error, reason} ->
-        %{state | suspect: signature, last_error: reason, mode: :error}
+        %{
+          finish(state, :write_error)
+          | suspect: nil,
+            last_error: reason,
+            outcome: :write_error,
+            mode: :error
+        }
     end
   end
 
@@ -247,7 +287,7 @@ defmodule HelloKioskBrain.TouchWatch do
     counts = Enum.map_join(entry.irq_counts, " ", fn {name, count} -> "#{name}=#{count}" end)
 
     "uptime_s=#{entry.uptime_s} kick ctrl1=#{hex(entry.ctrl1)} " <>
-      "channels=#{hex(entry.channels)} irq=#{counts}\n"
+      "channels=#{hex(entry.channels)} attempts=#{entry.attempts} outcome=#{entry.outcome} irq=#{counts}\n"
   end
 
   defp parse_irq_line(line) do

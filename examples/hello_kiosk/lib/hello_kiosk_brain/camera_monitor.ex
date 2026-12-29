@@ -152,6 +152,7 @@ defmodule HelloKioskBrain.CameraMonitor do
        :decode_ms,
        :framebuffer_ms,
        :last_frame_at_ms,
+       :last_frame_mono,
        :last_error
      ]), state}
   end
@@ -256,6 +257,7 @@ defmodule HelloKioskBrain.CameraMonitor do
           |> Map.put(:frames_rendered, state.frames_rendered + 1)
           |> Map.put(:decode_ms, metrics.decode_ms)
           |> Map.put(:framebuffer_ms, metrics.framebuffer_ms)
+          |> Map.put(:last_frame_mono, monotonic_ms())
           |> Map.put(:last_frame_at_ms, System.system_time(:millisecond))
           |> Map.put(:last_error, nil)
           |> schedule_next_frame()
@@ -378,6 +380,7 @@ defmodule HelloKioskBrain.CameraMonitor do
       decode_ms: nil,
       framebuffer_ms: nil,
       last_frame_at_ms: nil,
+      last_frame_mono: nil,
       last_error: nil
     }
   end
@@ -395,6 +398,7 @@ defmodule HelloKioskBrain.CameraMonitor do
         decode_ms: nil,
         framebuffer_ms: nil,
         last_frame_at_ms: nil,
+        last_frame_mono: nil,
         last_error: nil
     }
   end
@@ -593,6 +597,11 @@ defmodule HelloKioskBrain.CameraMonitor do
   end
 
   defp close_port(state), do: state
+
+  def retry_label(%{last_frame_mono: nil}), do: "画像未受信 ・ 再接続中"
+
+  def retry_label(%{last_frame_mono: ms}),
+    do: "最終受信から#{div(max(0, monotonic_ms() - ms), 1000)}秒 ・ 再接続中"
 
   defp monotonic_ms, do: System.monotonic_time(:millisecond)
   defp monotonic_us, do: System.monotonic_time(:microsecond)

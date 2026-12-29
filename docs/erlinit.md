@@ -107,6 +107,11 @@ hello_kiosk
 `erlinit` は hardware-specific な準備だけを行う。IP address、DHCP、WiFi、route、DNS の lifecycle は
 BEAM 起動後に VintageNet が管理する。これにより System の shell script に network policy を持たせない。
 
+Kiosk firmware は起動時に `kbdoff` で `tty1` の仮想コンソールへのキー入力を止める。内蔵キーを読む
+`/dev/input` には作用しないため、Kiosk の操作は続けられる。保守時にローカル IEx を使う場合は、起動前に
+`/root/kbd_console` を置くか、SSH/IEx から `kbdoff on` を実行する。後者は現在の起動中だけ有効で、次回起動時も
+キー入力を保つには marker が必要。PW-SH6 での物理キーと保守復帰は別途確認する。
+
 ## Device Tree との関係
 
 USB NCM を使用する場合、この profile は USB0 が `peripheral` mode の Device Tree を前提とする。

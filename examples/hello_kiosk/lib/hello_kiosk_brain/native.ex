@@ -15,8 +15,15 @@ defmodule HelloKioskBrain.Native do
   def init_display, do: LovyanGFX.init(@display_options)
 
   @doc "nested list を含む描画コマンド列を 1 フレームとして描画する。"
-  def render(commands) when is_list(commands),
-    do: commands |> List.flatten() |> LovyanGFX.render()
+  def render(commands) when is_list(commands) do
+    started = System.monotonic_time(:microsecond)
+
+    try do
+      commands |> List.flatten() |> LovyanGFX.render()
+    after
+      HelloKioskBrain.InputLag.rendered(System.monotonic_time(:microsecond) - started)
+    end
+  end
 
   @doc "LovyanGFX MovingIcons デモを背景スレッドで開始。:ok | :already_started | :error"
   def start_moving_icons, do: LovyanGFX.Examples.MovingIcons.start(@display_options)

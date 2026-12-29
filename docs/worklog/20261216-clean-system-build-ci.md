@@ -25,3 +25,9 @@ PR CI run 82 ではクリーン Buildroot build と system project checks が成
 - [CI run 87](https://github.com/piyopiyoex/nerves_system_brain/actions/runs/49760089991): 同じ main commit の clean build が成功。Readline は別の GNU mirror から取得できた。
 
 run 86 と 87 の結果から、今回の失敗はソース取得先の一時的な問題で、変更後の clean build が継続して失敗する問題ではないと判断した。
+
+## 2026-12-27 文書 PR の扱い
+
+`system-project` の checkout で親コミットも取得し、PR の base SHA とマージ結果を比較する。base SHA が浅い checkout に含まれない場合は追加取得し、取得に失敗した場合は `system-build` を省略しない。差分が `docs/` 配下の Markdown とルートの `README.md` に限られるときだけ `system-build` を省略する。リンク検査、ライセンス、System 設定検査、ホスト試験は継続する。コードを含む PR の末尾が文書更新の場合と main への push では全ビルドを行う。判定不能時も全ビルド側に倒す。
+
+ローカルで YAML を読み込み、判定用のシェルを文書のみ（`fca388a..2917120`）、コードのみ（`2917120..623573e`）、混在（`edfbac4..2917120`）で実行した。文書のみで省略判定になった。base SHA が見つからない条件と取得失敗時に省略判定を出さないことも確認する。

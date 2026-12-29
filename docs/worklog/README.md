@@ -4,6 +4,7 @@
 
 ## 実験機能移植
 
+- [12月28日の移植差分と採用判断](20261228-port-review.md)
 - [移植対象一覧と担当段階](20261222-feature-port-inventory.md)
 - [移植元との初回比較・PW-SH6 baseline (P9)](20261217-experimental-feature-baseline.md)
 - [P10 起動信頼性と boot bundle](20261217-boot-reliability.md)
@@ -17,6 +18,8 @@
 - P14: [USB QR reader](20261221-p14-qr-reader.md)、[CP2112 / ENV センサー](20261221-env-sensors.md)
 - P15: [充電制御と通常 build での既定無効化](20261222-charging-control.md)
 - [Issue #96: PW-SH6 充電・電源経路の読み取り専用診断](20261226-issue-96-power-diagnostics.md)
+- [tty1 への本体キー入力を止める](20261226-kbd-console-keyboard.md)
+- [P24 CPU frequency policy の読み取り確認](20261226-p24-cpufreq-readonly.md)
 - P16: [STR / RTC 復帰](20261222-str-integration.md)
 - P17: [署名付き Nerves firmware の HTTPS 更新](20261222-in-app-firmware-update.md)
 - P18: [動画](20261222-video-playback.md)、[MIDI](20261222-midi-playback.md)

@@ -1,54 +1,59 @@
 # PW-SH6 機能移植ロードマップ
 
-更新日 2026-12-26。現行 `main` を基準に、`hello_kiosk_brain` の主要機能をPW-SH6へ移植・調整する。初回比較と機能担当一覧は[棚卸し worklog](worklog/20261222-feature-port-inventory.md)、実装方針は[基本設計](feature-port-design.md)を参照。
+2026-12-28 更新。移植先は `feat/pw-sh6-parity` の `9c499b2`。移植元はローカルの `hello_kiosk_brain` で確認した。比較範囲と採用判断は[差分調査](worklog/20261228-port-review.md)、責務と配布条件は[基本設計](feature-port-design.md)を参照。
 
-「実装済」はコードが `main` にあること、「確認済」は記録した環境で受入条件を満たしたことを指す。OTA や IEx で状態・描画 command を確認した場合、物理操作や目視の確認と区別する。
+## 次に進める開発
 
-## 作業範囲
+最初に **タッチ停止からの復旧をホストで再現する試験**を追加する。入力が戻らないと他の機能の検証も止まる。新機能は **オフラインで使える月間カレンダー**を先行する。追加機材も個人アカウントも要らず、物理キーとペンの両方を生かせる。以下は実装候補で、実機待ちの間は次のホスト作業へ進める。
 
-当面の機能追加、磨き込み、実機確認はPW-SH6を対象に進める。P19 のモデル別 boot bundle は `main` に保持する。PW-SH1 / SH5 / SH7 の実機確認と機種別機能の追加は、対象機器を利用できるまで保留する。
-
-## 残作業
-
-| 段階 | 状態 | 残っている作業 | 記録 |
+| 順 | 作業と狙い | 最初の変更と合格条件 | 実機での判断 |
 |---|---|---|---|
-| P11 保存・電源断耐性 | 実装済み。host、System build と A/B 更新を確認 | p4 mount failure 時の保存不可表示を確認・整備する。予備 SD で物理電源断を最大30回行い、各回の checksum と cut count を照合する。 | [storage worklog](worklog/20261217-storage-powercut.md) |
-| P12 電池観測・接続回復 | 電池推定・履歴、4モード選択を実装。PR #80 merge 済み、CI run #149 成功 | 実画面でタッチと表示を確認する。mode 切替と hotplug を実機確認し、5V 復帰処理、RTL8822BU の source/config/firmware 整合を進める。 | [battery worklog](worklog/20261222-p12-battery-history.md)、[接続モード worklog](worklog/20261222-p12-network-mode.md)、[電池履歴 worklog](worklog/20261218-battery-history.md) |
-| P13 蓋・タッチ・表示・浅い standby | 蓋、TouchWatch、バックライト、PSWITCH を実装。CI / firmware build / OTA 起動を確認。PW-SH6で短押し後のstandby維持、再短押しwake、約2秒長押しの確認画面とキャンセル復帰を確認済み | TouchWatch の固着注入・復旧、バックライト完全消灯の目視、蓋・タッチ・物理キー・音声・BT/BLE・5V 条件での回帰、アイドル時の CPU 負荷と操作応答を確認する。 | [P13 worklog 索引](worklog/README.md)、[今回のOTA/runtime確認](worklog/20261222-sh6-ota-runtime-verification.md)、[PSWITCH確認 PR #86](https://github.com/piyopiyoex/nerves_system_brain/pull/86) |
-| P14 USB 周辺機器・センサー | QR reader と CP2112 / ENV II・III・IV を実装。CI / firmware build / OTA 起動を確認 | scanner と ENV 機器が手元にないため、read / hotplug / 実測と機種判別は未確認のまま記録する。 | [QR worklog](worklog/20261221-p14-qr-reader.md)、[ENV worklog](worklog/20261221-env-sensors.md) |
-| P15 充電制御 | PR #78 済み。Issue #96 で電流 bit field、200 mA上限、SoC温度ガードを反映。host test 133件。接続中のPW-SH6へ明示 opt-in firmware を OTA し、80 mA設定で有効化 | 当該機での長時間推移と充電電流の実測は未確認。通常 firmware と他機種は read-only のまま。 | [P15 worklog](worklog/20261222-charging-control.md)、[Issue #96 診断・実機記録](worklog/20261226-issue-96-power-diagnostics.md)、[ADR 0016](adr/0016-charge-controlは明示opt-inにする.md) |
-| P16 STR / RTC 起床 | PR #81 merge 済み、CI run #153 成功。host test 済み。通常OTAではSTR flag/moduleがなく、5V検出中は浅い standby を維持することを確認 | standby 前の動画・音声付きデモ停止、復帰後の demo menu、手動・RTC起床、時刻復元、表示・入力・USB・音声・networkの復帰を、必要な給電条件が整った場合に確認する。 | [STR worklog](worklog/20261222-str-integration.md)、[今回のOTA/runtime確認](worklog/20261222-sh6-ota-runtime-verification.md) |
-| P17 署名付き遠隔更新 | 実装・CI・PW-SH6 OTA 確認済み。PR #76 を merge | 本番鍵による配布、通信断・容量不足・起動失敗の故障注入を行う。 | [P17 worklog](worklog/20261222-in-app-firmware-update.md) |
-| P18 動画・MIDI | 実装・CI・PW-SH6 OTA 確認済み。PR #74 / #75 を merge | 物理 UI 操作、実際の音声・表示・同期を確認する。任意素材を使う試験では権利と容量を確認し、通常 firmware に素材が入らないことを保つ。 | [video worklog](worklog/20261222-video-playback.md)、[MIDI worklog](worklog/20261222-midi-playback.md) |
-| P19 対応機種拡大 | model別 boot bundle は実装済みだが、現行作業範囲外 | SH5 / SH7 / SH1 の機種別機能と実機確認は、その機種を作業対象に戻すまで保留。既存コードと記録は保持する。 | [model boot bundle worklog](worklog/20261222-multibrain-boot-bundles.md)、[PW-SH7 worklog](worklog/20261222-pwsh7-device-support.md)、[PW-SH5 worklog](worklog/20261222-pwsh5-device-support.md)、[feature inventory](worklog/20261222-feature-port-inventory.md) |
+| 1 | P13 タッチ復旧の長期化を防ぐ | レジスタと IRQ の読み書きを模擬し、残り 15 回・正常化・読取失敗・上限到達を再現する。書き込み成功と復旧確認を別に数える。 | 再測定の反復は実験設定に限定。停止から次の物理タッチまでの時間と通常の長押し中の誤作動を確認する。 |
+| 2 | メモを安心して書き続けられるようにする | 既存の筆跡形式で末尾切断・上限・保存失敗を試験する。読取失敗時に既存データを上書きしない。 | ペン入力中の蓋閉じ、再起動後の復元、保存失敗の表示を確認する。電源断試験は予備 SD で行う。 |
+| 3 | P13 復帰後にキーが効かなくなる原因を調べる | 蓋の通知欠落を模擬し、復帰時の状態照合を追加する。古い観測と一時的不一致では姿勢を変更しない。 | 通常・閉・折り返しで照合する。端子との不一致を記録できてから自動補正の可否を決める。 |
+| 4 | 機体名と診断記録で更新前後を追えるようにする | 任意の機体名、firmware UUID、起動時間、入力・復旧統計を IEx で一括取得する。未設定、破損、監視停止でも他の項目を返す。 | 端末表示と取得結果を照合。再起動後も同じ機体を識別できることを確認する。 |
+| 5 | カレンダーを通信なしで使う | 月表示と日付選択を先に作り、次にローカル ICS の読み取りを追加する。閏日・月末・終日・日跨ぎ・例外日を固定データで試す。 | 854×480 での可読性、キーとタッチの選択一致、時計未同期時の案内を確認する。 |
 
-## 追加機能候補（PW-SH6）
+### その先の使い方
 
-2026-12-22時点の移植元・移植先 snapshot の静的比較で、P11〜P18に加えて以下の機能差が見つかった。新しい実装候補として記録する。ここに記した静的調査結果は実機確認ではない。
+- **日付から開く手帳**。カレンダーで日を選び、その日の手書きメモを開く。予定がなくても利用でき、外部の予定は読み取り専用に保つ。日付を切り替えても他の日や従来のメモが変わらないことを試す。
+- **紙の辞書のように引ける自分のノート**。文書を見出しと読みで絞り、物理キーで前後の項目をめくる。手書き認識は候補を選んでから検索語に入れる。認識機能を外した構成でもキー検索を残す。
+- **更新後の確認を案内する本体診断**。往復の各方向で 20 件までの残数を示す。計測前後の版、起動時期、表示状態、入力方法が揃った組だけを比較し、足りない場合は理由を表示する。現状の保存履歴だけではこの比較はできない。
 
-| 段階 | 機能 | 対象と受入条件 |
-|---|---|---|
-| P20 設定 parity | camera URL はPR #90 merge済み、CI run #185全5 job成功。auto/USB audio outputはPR #91 merge済み、CI run #187全5 job成功。減光・蓋連動・touch wakeはPR #92 merge済み、CI run #189全5 job成功。host test 119件成功 | PW-SH6へOTAし、全設定の画面操作・保存・再起動後の復元と、減光・閉蓋・touch wakeの切替動作を確認する。 | [P20 camera URL worklog](worklog/20261222-p20-camera-url-settings.md)、[P20 audio output mode worklog](worklog/20261222-p20-audio-output-mode.md)、[P20 dim / standby settings worklog](worklog/20261223-p20-dim-standby-settings.md) |
-| P21 電池履歴・起動診断 | BootTrace → PowerLog連携はPR #89 merge済み、CI run #183成功。電源状態変化・standby出入り・推定残量しきい値を追加したPR #93もmerge済み、CI run #191全5 job成功、host test 123件成功 | PW-SH6で前回終了理由と各イベントの画面表示を確認する。充電回路ONはPMUレジスタ状態、満充電は5V・充電停止・電圧しきい値による推定として記録し、実電流・充電完了の実測と区別する。 | [BootTrace / PowerLog worklog](worklog/20261222-boot-history-integration.md)、[P21 event history worklog](worklog/20261223-p21-power-history-events.md) |
-| P22 VintageNet Wi-Fi状態・復旧診断 | 実装済み。PR #94 merge、CI run #195全5 job成功、host test 126件成功。VintageNet propertyを監視し、Wi-Fi状態表示とPowerLog記録を行う。 | PW-SH6でUSB Wi-Fi切断・再接続、mode切替、5V interruption後のVintageNet stateと画面表示・履歴を確認する。 | [P22 VintageNet Wi-Fi worklog](worklog/20261223-p22-vintage-net-wifi-recovery.md) |
-| P23 endurance / storage test | 実装済み。IExからの明示開始・停止、battery-only gate、checksum付き進捗、最大30 cycle、同期CSVを追加。既存のStoragePowerCutTestとは別のSTR耐久試験。host test 130件成功。P23 CI待ち | 実験用STRが有効なPW-SH6へOTAし、短い間隔で開始・停止・cycle上限・再起動後の中断/resume・CSVを確認する。電池電圧しきい値と5V pauseも実機で確認する。 | [P23 endurance worklog](worklog/20261223-p23-endurance-test-harness.md) |
-| P24 standby電力 | 減速とwake latency | まずidle/standby時の負荷と消費を測定する。その後CPU frequency policyの要否を判断し、復帰遅延と通常動作も確認する。 |
+## 実装済み機能の実機確認
 
-### P20 / P21 の静的調査メモ
+| 実装 | 次の確認 |
+|---|---|
+| `3eb3fab` 音声カード一覧を Audio 所有の ETS に移した。期限は 2 秒。 | 同一条件で standby の CPU 使用率を比較する。USB 音声の抜き差しは機材入手後に確認する。 |
+| `9816cf5` ホームの電池状態を 1 フレームで共有。`9c499b2` でキー応答を時期別・方向別に表示。 | 本体診断の「キー応答」で往復を確認し、下記の条件で物理入力を比較する。 |
+| `042790f` 設定ファイルの保存失敗を設定画面に表示。警告をタップすると再保存する。 | 減光設定の変更と再起動後の復元は確認済み。書き込み失敗の実機試験は予備 SD で行う。 |
+| `623573e` 本体診断、前回終了理由、更新比較、カメラ再接続表示を追加。 | [操作手順と検証範囲](worklog/20261226-kbd-console-keyboard.md)を参照。 |
 
-- P20はcamera URL (PR #90 / CI #185)、audio output mode (PR #91 / CI #187)、減光・standby設定 (PR #92 / CI #189)を実装済み。画面操作、永続化と実機の遷移はPW-SH6で未確認。
-- Mixerは本体のspeaker/headphone routeを保存・適用する。移植元にあるautomatic/USB output modeの選択は現行コードに見当たらない。減光時間や蓋・touchに関するStandby設定も、設定画面での利用者変更項目になっていない。
-- P21はBootTraceの前回終了理由連携 (PR #89 / CI #183)と、電源・standby・低残量イベント (PR #93 / CI #191)を実装済み。イベントの画面表示はPW-SH6で未確認。
-- P22は移植元のWifiWatchによるnetwork process再起動やUSB resetを持ち込まず、VintageNet propertyの監視とPowerLog記録に置き換えた。NetModeがinterface再出現時に選択中modeを適用し、接続retryはVintageNetに任せる。VintageNetはretry回数を公開していないため、Kiosk互換tupleのcountは回数を示さない。
-- P23は移植元の設定ファイルによる自動開始をIExの明示開始へ変更し、cycle数を30以下に制限する。再起動でrun中だった場合は勝手に続行せず、中断記録から明示resumeを要求する。STR実験module/flagがないbuildでは開始できない。
+### 起動直後の応答を調べる
 
-## 次の作業順
+物理操作の旧記録は 14 件中 7 件が 300 ms 以上。後の合成 wake 1 件は全体 526 ms、画面組み立てを含む `paint` 416 ms、そのうち `render` 182 ms。差の 234 ms には状態取得も含む。両者は操作条件が異なり、改善の判定には使えない。[計測記録](worklog/20261226-kbd-console-keyboard.md)
 
-1. P23を実験用STR buildのPW-SH6へOTAし、短縮cycleとcycle上限、CSV、停止/resumeを確認する。
-2. P20〜P22の設定・履歴・Wi-Fi状態をPW-SH6で確認する。Wi-Fi用USB adapterが利用できない場合は、画面・保存状態とネットワーク実機試験を分けて記録する。
-3. P16の浅いstandbyでdemo停止・復帰画面を確認する。STR / RTCは外部5Vを外す安全手順と復旧経路が揃ってから試験する。
-4. P24はidle / standby電力とwake latencyの測定後にCPU frequency policyを判断する。
-5. P11〜P18の物理確認を続ける。TouchWatch固着注入、p4/SD電源断、P12 network切替、P17/P18の物理UI、P14実機機器は各条件が揃った範囲で進める。P15は opt-in PW-SH6 の充電ログを継続して確認する。
+- 同じ給電・輝度・姿勢でホームとタッチ/キーを往復する。InputLag 開始から 180 秒未満とそれ以降、待機からの復帰と通常遷移、物理操作と IEx 注入を分ける。初回は別記する。
+- 変更前後で各方向 20 件以上を目安に、件数、中央値、95 パーセンタイル、300 ms 以上の割合を比較する。現行の `/root/input_lag.log` は遅い入力だけを残すため、直近 256 件の分布は IEx の `HelloKioskBrain.InputLag.transitions()` で確認する。入力内容は保存しない。
+- 「キー応答」は通常点灯中のキー操作を方向別・InputLag 開始から 180 秒未満と以降の 4 行に分け、各行の件数、中央値、P95、300 ms 以上の件数と割合を表示する。「新規計測 → ホーム」で対象を以後の直近 256 入力に絞っても、180 秒の起点は変わらない。IEx の `HelloKioskBrain.InputLag.measurement_transitions()` は同じ範囲のモード（`:all` または `:measuring`）と全遷移の統計を返す。物理操作と IEx 注入は自動で区別しないため、条件ごとに新規計測を開始する。
+- `wait` が長ければ先読みと定期処理、`paint` が長ければ状態取得と描画を調べる。先読み一覧の再利用は次回起動時の `Preload.status/0` と `/root/boot_load.log` で確認する。
+
+## 移植元との対応
+
+- PR #98 には最後の Wi-Fi 接続先の削除、タブレット姿勢の電源キー抑止、タッチ座標調整、起動負荷の記録と先読み、tty1 の入力抑止を反映した。物理ナビキー、四隅、開閉による消灯・復帰、通常姿勢の短押しと長押し、タブレット姿勢の抑止はユーザー確認済み。
+- 移植元の `CrashLog` に相当する退避処理は `BootTrace` にある。[/data は /root へのリンク](adr/0014-rootfsを読み取り専用にしてp4初期化を保護する.md)。Wi-Fi の再接続は VintageNet に任せる。モジュール名だけで移植漏れを判断しない。
+- 移植元 `b150bff` の低残量時 4.2 V 経路復旧は保留。接続中の PW-SH6 のみ充電制御を明示的に有効化し、設定値は 80 mA。実電流・電池温度・保護回路は未確認。[ADR 0016](adr/0016-charge-controlは明示opt-inにする.md)
+
+## 機材・条件別の残作業
+
+- [P13](worklog/20261221-touch-watch.md)・[P16](worklog/20261222-str-integration.md)　現機で TouchWatch の復旧と浅い standby 前後のデモ停止・復帰を確認する。
+- [P12](worklog/20261222-p12-network-mode.md)・[P22](worklog/20261223-p22-vintage-net-wifi-recovery.md)　USB Wi-Fi 入手後、最後の接続先を削除し、再起動後の空一覧、再登録、抜き差しからの復帰を確認する。
+- [P14](worklog/20261221-env-sensors.md)・[P18](worklog/20261222-midi-playback.md)　QR・ENV 機器の認識と抜き差し、動画・MIDI の表示と音声同期を対応機材・素材で確認する。
+- [P11](worklog/20261217-storage-powercut.md)・[P23](worklog/20261223-p23-endurance-test-harness.md)　予備 SD と復旧経路を用意し、電源断後の checksum を照合する。STR・RTC は実験用 build と電池駆動で停止・再開、CSV、最大 30 周期を確認する。
+- [P15](worklog/20261226-issue-96-power-diagnostics.md)・[P24](worklog/20261226-p24-cpufreq-readonly.md)　電池側の電流と USB 入力電流を区別して測る。待機電力と復帰遅延も比較する。現 kernel では cpufreq の操作口を確認できていない。
+- [P17](worklog/20261222-in-app-firmware-update.md)　署名付き更新の通信断・容量不足・起動失敗は復旧可能な環境で確認する。
+- [P19](worklog/20261222-feature-port-inventory.md)　SH1・SH5・SH7 の実機作業は各機種の入手後に行う。
+- [P20](worklog/20261223-p20-dim-standby-settings.md)・[P21](worklog/20261223-p21-power-history-events.md)　カメラ URL・音声出力・減光設定の復元と履歴の検証は、上記の設定画面と本体診断の手順に沿って進める。
 
 ## 共通の受入基準
 

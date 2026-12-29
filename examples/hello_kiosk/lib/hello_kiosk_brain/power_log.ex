@@ -56,7 +56,9 @@ defmodule HelloKioskBrain.PowerLog do
       pending: []
     }
 
-    st = pend(st, {:event, mono(), "起動", boot_text(st.boot_trace_path)})
+    previous = boot_text(st.boot_trace_path)
+    st = Map.put(st, :previous_exit, previous)
+    st = pend(st, {:event, mono(), "起動", previous})
     {:ok, st, {:continue, :load}}
   end
 
@@ -68,6 +70,8 @@ defmodule HelloKioskBrain.PowerLog do
   def handle_info(_, st), do: {:noreply, st}
 
   @impl true
+  def handle_call(:previous_exit, _from, st), do: {:reply, st.previous_exit, st}
+
   def handle_call(:snapshot, _from, st) do
     st = try_load(st)
     {:reply, %{hist: Enum.reverse(st.hist), events: st.events}, st}

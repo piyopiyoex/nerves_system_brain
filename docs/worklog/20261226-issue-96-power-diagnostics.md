@@ -26,7 +26,7 @@
 - 測定値の取り方を整理した。電池電圧は現行アプリの LRADC 7 値を読む。充電電流は PMU の設定値や `CHRGSTS` bit ではなく、電池 path の実電流を外部計測器で測る必要がある。5 V 入力電流は 4P2 rail とシステム負荷との共有があるため電池充電電流の代用にならない。電池温度は thermistor を LRADC で読む設計が候補だが、PW-SH6 の thermistor 配線・チャンネル・校正は未確認であり、現時点で測定方法を実機に結び付けられない。
 
 
-追加参照: [i.MX28 EVK Linux Reference Manual Chapter 27](https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imx-processors/77425/1/MX28_EVK_Linux_Reference_Manual.pdf)、[linux-brain power Pull Requests](https://github.com/brain-hackers/linux-brain/pulls?q=is%3Apr+power)、[linux-brain charger directory](https://github.com/brain-hackers/linux-brain/tree/brain/drivers/power/supply)、[u-boot-brain register header history](https://github.com/brain-hackers/u-boot-brain/commits/brain/arch/arm/include/asm/arch-mxs/regs-power-mx28.h)、[buildbrain submodules](https://github.com/brain-hackers/buildbrain/blob/master/.gitmodules)、[Brainux rootfs setup](https://github.com/brain-hackers/buildbrain/blob/master/os-brainux/setup_brainux.sh)、[brain-config source](https://github.com/brain-hackers/brain-config/blob/master/brain-config)。
+追加参照: [SHARP PW-SS6 / PW-SH6 / PW-SB6 共通取扱説明書](https://jp.sharp/support/dictionary/doc/pw_ss6_sh6_sb6_mn.pdf) は公称電圧・容量と充電温度を示すが、セル型番・許容充電電流・終止条件・温度センサー配線は示さない。[i.MX28 EVK Linux Reference Manual Chapter 27](https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imx-processors/77425/1/MX28_EVK_Linux_Reference_Manual.pdf)、[linux-brain power Pull Requests](https://github.com/brain-hackers/linux-brain/pulls?q=is%3Apr+power)、[linux-brain charger directory](https://github.com/brain-hackers/linux-brain/tree/brain/drivers/power/supply)、[u-boot-brain register header history](https://github.com/brain-hackers/u-boot-brain/commits/brain/arch/arm/include/asm/arch-mxs/regs-power-mx28.h)、[buildbrain submodules](https://github.com/brain-hackers/buildbrain/blob/master/.gitmodules)、[Brainux rootfs setup](https://github.com/brain-hackers/buildbrain/blob/master/os-brainux/setup_brainux.sh)、[brain-config source](https://github.com/brain-hackers/brain-config/blob/master/brain-config)。
 
 ## 実装
 
@@ -92,6 +92,8 @@ HelloKioskBrain.Charger.diagnostics()
 追加の stop / restart smoke check では、実機 IEx から `Charger.set_enabled(false)` を呼んで停止 register readback が OFF になることを確認し、続けて `Charger.set_enabled(true)` を呼んだ。直後は開始電圧 policy により register が OFF のままだったが、次の policy cycle では 5 V が検出され、battery voltage が start threshold 以下になった状態で 80 mA request の register readback が ON に戻った。`status.actual_charge_current_ma` は引き続き `:not_measured`。これは制御要求と register readback の動作確認で、電池へ流れた実電流の測定ではない。
 
 その後の読み取り専用 status 確認でも、opt-in と software control が有効、80 mA request と charge register ON が継続し、thermal hold は発生していなかった。実充電電流は引き続き `:not_measured`。これは制御状態のみの確認であり、満充電停止、USB 再接続、低残量での開始、電池温度保護の検証には当たらない。
+
+後日の opt-in firmware の read-only `Charger.status/0` / `diagnostics/0` では、build opt-in と software control が有効、5 V present、LRADC battery voltage 4,125 mV、設定値80 mAだった。同じ snapshot で charge register は OFF、CHRGSTS raw bit は true。CHRGSTS は実電流の証明に使わず、実充電電流と電池温度は未測定のまま。これは先の policy cycle 後の register ON readbackより後に取得した別 snapshotであり、PMU write は行っていない。Brain clock は未同期。
 
 ## 確認結果と残作業
 

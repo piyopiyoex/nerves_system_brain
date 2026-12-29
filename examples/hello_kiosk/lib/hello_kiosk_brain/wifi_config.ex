@@ -11,6 +11,7 @@ defmodule HelloKioskBrain.WifiConfig do
   to 90 seconds. Only a verified configuration is persisted; failures revert
   the previous running configuration. If no Wi-Fi interface exists, the new
   profile is saved for when one is plugged in, without claiming verification.
+  最後の接続先を削除するときは、空の一覧を接続確認なしで保存する。
 
   Passwords are never returned by `list/0` and are never logged. Leaving a
   password blank when editing a saved profile preserves the existing PSK.
@@ -80,7 +81,7 @@ defmodule HelloKioskBrain.WifiConfig do
   @doc "Add or edit a Wi-Fi profile using VintageNet, with connection rollback."
   def save_and_apply(idx, ssid, psk), do: GenServer.call(__MODULE__, {:save, idx, ssid, psk})
 
-  @doc "Remove a stored profile, refusing to delete the last profile."
+  @doc "保存済みの接続先を削除する。最後の1件も削除できる。"
   def delete_and_apply(idx), do: GenServer.call(__MODULE__, {:delete, idx})
 
   @impl true
@@ -109,7 +110,6 @@ defmodule HelloKioskBrain.WifiConfig do
   defp delete(idx) do
     with {:ok, old} <- current_config(),
          prev = networks(old),
-         true <- length(prev) > 1 || {:error, :last},
          :ok <- check_existing_index(idx, prev),
          removed <- Enum.at(prev, idx),
          updated = List.delete_at(prev, idx) do
@@ -189,9 +189,18 @@ defmodule HelloKioskBrain.WifiConfig do
         Map.put(Map.get(old, :vintage_net_wifi) || %{}, :networks, profiles)
       )
 
+    config =
+      case {profiles, networks(old), config.ipv4} do
+        {[_ | _], [], %{method: :disabled}} -> %{config | ipv4: %{method: :dhcp}}
+        _ -> config
+      end
+
     cond do
       NetMode.busy?() ->
         {:error, :busy}
+
+      profiles == [] and NetMode.enabled?(:wifi) ->
+        delete_last_active_profile(old, config)
 
       NetMode.enabled?(:wifi) ->
         start_active_update(old, config, target)
@@ -201,6 +210,17 @@ defmodule HelloKioskBrain.WifiConfig do
           :ok -> {:saved, "Wi-Fi 設定を保存しました (現在は無効です)"}
           {:error, _} -> {:error, :save_failed}
         end
+    end
+  end
+
+  defp delete_last_active_profile(old, config) do
+    with :ok <- apply_config(config),
+         :ok <- persist_config(config) do
+      {:saved, "Wi-Fi の接続先をすべて削除しました"}
+    else
+      {:error, _} ->
+        {:error, message} = restore(%{old: old}, "Wi-Fi の接続先を削除できませんでした")
+        {:error, {:delete_failed, message}}
     end
   end
 
