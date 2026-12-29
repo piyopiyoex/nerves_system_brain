@@ -78,7 +78,8 @@ int main(int argc, char **argv) {
     uint16_t *fb = mmap(0, FB_W * FB_H * 2, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (fb == MAP_FAILED) { perror("mmap fb0"); return 1; }
     memset(fb, 0, FB_W * FB_H * 2);
-    static uint8_t work[4096 * 4];
+    /* TJpgDec は作業領域を int32_t 単位でも読む。ARM926 では非整列アクセスで画像が崩れる。 */
+    _Alignas(int32_t) static uint8_t work[4096 * 4];
     uint8_t *jbuf = malloc(256 * 1024); uint16_t *out = malloc(FB_W * FB_H * 2);
     if (!jbuf || !out) { perror("malloc frame"); return 1; }
     int shown = 0, dropped = 0, last = -1; double dec_sum = 0, t0 = now();

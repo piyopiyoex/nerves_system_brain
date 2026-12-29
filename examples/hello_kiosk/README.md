@@ -10,21 +10,22 @@ Mix アプリ名と release 名は既存環境との互換性のため `hello_ki
 - システム: [nerves_system_brain](../..)（nerves_system_br ベース、
   カーネル/U-Boot は brain-hackers 資産を流用）
 
-PW-SH6 では固定 kernel での `mix burn`、デモ 8 種、USB 音声の再生・録音、メモの再起動後の保持と A/B 更新時の移行を確認した。
-試験条件と残りの実機確認項目は [作業記録](../../docs/worklog/20261130-feature-port.md) を参照。
+PW-SH6 では固定 kernel での `mix burn`、USB 音声の再生・録音、メモの再起動後の保持と A/B 更新時の移行を確認した。
+初回の試験条件は [作業記録](../../docs/worklog/20261130-feature-port.md) を参照。
 
 ## 機能
 
 - ホーム、タッチ・キー、デモ、BLE・有線 ENV センサー、音声、設定、電源メニュー。
 - 下部バーの「カメラ」はネットワークカメラの JPEG snapshot を表示する。設定と動作は [カメラモニタの作業記録](docs/worklog/20260926_ネットワークカメラモニタ基本設計.md) を参照。
-- デモ: MovingIcons、フライト、花火、おしゃべり時計、世界時計、プラネタリウム、お絵描きメモ、カレンダー、ノート、パパパの二重唱。動画と MIDI はそれぞれ `BRAIN_DEMO_VIDEO=1` / `BRAIN_DEMO_MIDI=1` を指定した firmware で追加する。
+- デモは移植元と同じ 3 列 × 5 行。素材や機器が必要な項目も位置は固定する。[各項目の実機確認と相違点](../../docs/worklog/20261229-mic-spectrum.md) を参照。
+- スペクトラムはマイクの音を 100 Hz〜10 kHz の 40 帯域で表示する。決定で一時停止・再開、左右でマイク音量を調整する。音声は保存しない。
 - デモのカレンダーでは `/data/hello_kiosk/calendar.ics` のローカル予定を表示する。日次・週次・月次・年次の繰り返しに対応し、月次・年次では単一の序数付き曜日（例: `BYDAY=-1FR`）も指定できる。詳しい制限は[カレンダー作業記録](../../docs/worklog/20261228-kiosk-calendar.md)を参照。
 - Wi-Fi 設定は VintageNet を使用する。USB HOST / NCM 切替は既存 System helper に委譲する。
 - USB audio は固定 kernel で実機確認済み。Bluetooth speaker と SwitchBot BLE は実験用 kernel での実機確認が残る。Bluetooth speaker と HCI USER scan は排他的。
 - メモ・設定は `/data/hello_kiosk/` に保存する。旧版の `/data/` 直下のファイルは初回にコピーする。
 - 起動時に内蔵 RTC が設定済みなら時計を復元する。`BRAIN_KIOSK_RTC=1` は手動設定と NTP 同期から RTC への保存を有効にする。
 - バックライト調光は [実験用 boot bundle](../../boot/README.md#実験用カーネルと-dtb) と `BRAIN_KIOSK_PWM=1` を指定した firmware で有効になる。
-- [デモの音声素材](#デモの音声素材) を生成すると、時刻・文字の読み上げ、時報、花火、パパパの二重唱も楽しめる。
+- [デモの音声素材](#デモの音声素材) を生成すると、時刻・文字の読み上げ、時報、パパパの二重唱も楽しめる。
 
 従来のスクリーンショットは [作業記録](docs/worklog/README.md) に残している。
 移植範囲と確認手順は [機能移植の基本設計](../../docs/feature-port-design.md) を参照。
@@ -50,13 +51,30 @@ just burn
 
 firmware の作成だけを行う場合は、`just kiosk-firmware` を実行する。
 
-動画を含める firmware は `BRAIN_DEMO_VIDEO=1 just kiosk-firmware` で作る。素材は firmware に入れず、PW-SH6 の `/root/video/` に置く。MP4 と MJPEG の作成手順・対応形式は [動画再生 worklog](../../docs/worklog/20261222-video-playback.md) を参照。
+### 動画と MIDI
+
+動画再生を有効にした firmware は `BRAIN_DEMO_VIDEO=1 just kiosk-firmware` で作る。動画ファイルは firmware に入れず、PW-SH6 の `/root/video/` に置く。MP4 と MJPEG の作成手順・対応形式は [動画再生 worklog](../../docs/worklog/20261222-video-playback.md) を参照。
+
+試験用の無音動画はこのディレクトリで `bash scripts/make_test_clips.sh tmp/brain-video` を実行して生成する。FFmpeg（drawtext 対応）、ffprobe、DejaVu Sans、Python 3 が必要。出力した 5 ファイルをまとめて `/root/video/` に置く。「動画」を開くたびに次の素材に切り替わる。各 12 秒で、色帯・動く点・コマ番号を確認できる。生成動画は CC0 1.0。
 
 MIDI を含める firmware は `BRAIN_DEMO_MIDI=1 just kiosk-firmware` で作る。楽譜からの WAV/ETF 再生成手順、音源の出典と確認状況は [MIDI 再生 worklog](../../docs/worklog/20261222-midi-playback.md) を参照。動画と MIDI は独立して有効化でき、両方を指定することもできる。
 
 書き込み先の選び方は[初回セットアップガイド](../../docs/getting-started.md#3-firmware-を-microsd-に書き込む)を参照。
 
 ### デモの音声素材
+
+移植元と同じ歌声・口の動き・字幕で確認する場合は、手元の信頼できる `hello_kiosk_brain` のルートを指定する。リポジトリのルートで次を実行する。
+
+```sh
+src=/path/to/hello_kiosk_brain
+BRAIN_DEMO_SOURCE="$src" BRAIN_DEMO_MIDI=1 BRAIN_DEMO_VIDEO=1 \
+  BRAIN_HWRECOG="$src/priv/bin/hwrecog" BRAIN_KKCONV="$src/priv/bin/kkconv" \
+  just kiosk-firmware
+```
+
+`BRAIN_DEMO_SOURCE` は二重唱の WAV・タイムライン・NOTICE と時刻・文字の WAV を release にコピーする。手書き・かな漢字変換の実行ファイルも指定すると、対応するモデル・辞書も同梱する。公開・再配布の前に各素材の利用条件を確認する。指定しない場合は従来どおり手元の `priv/audio` を使う。
+
+### 音声素材を自分で生成する場合
 
 Debian 系の開発ホストでは Open JTalk、辞書、Nitech の音声モデルを用意する。Debian では音声モデルのパッケージが `contrib` にある。
 
@@ -70,7 +88,7 @@ python3 scripts/gen_demo_audio.py
 二重唱は左右の旋律と伴奏を合成し、字幕と口の動きを合わせるタイムラインも同時に作る。
 別の場所にある音声モデルや辞書は `--voice` と `--dictionary` で指定できる。既存の音源を保持して試す場合は `--output` で別の生成先を選ぶ。
 世界地図と星表は checkout に含まれる。譜面と音声モデルの出典・利用条件は [NOTICE.original-demos](NOTICE.original-demos) を参照。生成した音源にもこのクレジットが入る。
-固定 kernel の実機で音を聴くには USB オーディオを接続する。
+USB オーディオを使う場合は、接続後に音声画面で出力先を確認する。
 
 `lovyangfx_elixir` は upstream の公開 tag `v0.2.0` に固定している。この tag は LovyanGFX `1.3.1` を使い、
 Nerves 2 の firmware build と PW-SH6 上での NIF load、framebuffer 情報の取得を確認した。
@@ -189,7 +207,7 @@ LovyanGFX の取得・build・NIF は `lovyangfx_elixir` が担当する。
 
 ## ノート
 
-デモ一覧から「ノート」を開く。英数字やかなを打つと先頭行の冒頭32文字で絞り込む。矢印で選び決定で開くか、行をタッチする。空き行を選ぶと新規作成できる。編集中は矢印で移動、決定で改行、後退で削除する。英数入力では下段で大文字と小文字を切り替える。画面上部の「切替」かキー56で英数、かな、カナの順に切り替える。かなとカナはローマ字で入力する。例えば「kya」で「きゃ」、「gakkou」で「がっこう」になる。検索も同じ操作で入力できる。
+デモ一覧から「ワープロ」を開く。英数字やかなを打つと先頭行の冒頭32文字で絞り込む。矢印で選び決定で開くか、行をタッチする。空き行を選ぶと新規作成できる。編集中は矢印で移動、決定で改行、後退で削除する。英数入力では下段で大文字と小文字を切り替える。画面上部の「切替」かキー56で英数、かな、カナの順に切り替える。かなとカナはローマ字で入力する。例えば「kya」で「きゃ」、「gakkou」で「がっこう」になる。検索も同じ操作で入力できる。
 
 一覧は更新日時が新しい順。選択中の文書を削除するには下段の「削除」、続けて「削除を確定」をタッチする。
 

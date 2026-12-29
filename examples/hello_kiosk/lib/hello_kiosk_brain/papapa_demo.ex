@@ -47,6 +47,8 @@ defmodule HelloKioskBrain.PapapaDemo do
   @doc "素材(WAV とタイムライン)が揃っているか。無い機体ではデモの項目を押せなくする。"
   def available?, do: File.exists?(wav_path()) and File.exists?(timeline_path())
 
+  def reference?, do: File.regular?(Path.join(Path.dirname(wav_path()), "NOTICE"))
+
   defp timeline_path,
     do: Path.join([:code.priv_dir(:hello_kiosk_brain), "audio", "papapa", "duet_timeline.term"])
 

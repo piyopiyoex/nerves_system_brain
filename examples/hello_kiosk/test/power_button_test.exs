@@ -11,12 +11,15 @@ defmodule HelloKioskBrain.PowerButtonTest do
 
     File.write!(
       helper,
-      "#!/bin/sh\nprintf 'ready up\\n'\nprintf 'down\\n'\nsleep 0.1\nprintf 'up\\n'\nsleep 5\n"
+      "#!/bin/sh\nprintf 'ready up\\n'\nprintf 'down\\n'\nprintf 'up\\n'\nread -r _\n"
     )
 
     File.chmod!(helper, 0o700)
 
-    {:ok, pid} = HelloKioskBrain.PowerButton.start_link(helper: helper, notify_to: self())
+    # Port の通知経路だけを確認する。押下時間の境界は下の State の試験で扱う。
+    {:ok, pid} =
+      HelloKioskBrain.PowerButton.start_link(helper: helper, notify_to: self(), min_press_ms: 0)
+
     assert_receive {:pswitch, :short}, 1_000
     GenServer.stop(pid)
   end

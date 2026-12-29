@@ -305,25 +305,25 @@ defmodule HelloKioskBrain.Kiosk do
   ]
   # 「デモ」の選択画面のカード(増やすときはここに足す)。id は開始時の動作: :moving_icons / :papapa
   @demo_cards [
-    %{
-      id: :moving_icons,
-      title: "Moving Icons",
-      desc: ["LovyanGFX の動くアイコン"],
-      color: 0x50DC78
-    },
+    %{id: :moving_icons, title: "Moving Icons", desc: ["LovyanGFX の動くアイコン"], color: 0x50DC78},
     %{id: :papapa, title: "パパパの二重唱", desc: ["魔笛より 男女の二重唱"], color: 0xFFA500},
     %{id: :flight, title: "フライト", desc: ["フライトシミュレータの計器"], color: 0x5AB0FF},
-    %{id: :fireworks, title: "花火", desc: ["夜の街に打ち上げ花火"], color: 0xFF6A8A},
+    %{id: :spectrum, title: "スペクトラム", desc: ["マイクの音を周波数で見る"], color: 0xFF6A8A},
     %{id: :talk, title: "おしゃべり時計", desc: ["キャラが時刻を話す"], color: 0xFFB0C8},
     %{id: :world, title: "世界時計", desc: ["昼と夜の世界地図"], color: 0x6AD0A0},
+    %{id: :calendar, title: "カレンダー", desc: ["日付別メモ・予定"], color: 0x7FC8F0},
     %{id: :stars, title: "プラネタリウム", desc: ["東京の星空を早回し"], color: 0xA08CFF},
     %{id: :memo, title: "お絵描きメモ", desc: ["ペンで手書き・自動で保存"], color: 0xF0E68C},
-    %{id: :calendar, title: "カレンダー", desc: ["月表示・日付別メモ"], color: 0x76DFCA},
-    %{id: :word, title: "ノート", desc: ["文書編集・見出し検索"], color: 0xFFD078}
+    %{id: :handwrite, title: "手書き入力", desc: ["ペンで書いた文字を認識"], color: 0xB8E08C},
+    %{id: :word, title: "ワープロ", desc: ["文章を書いて保存・読み出し"], color: 0xE8C8A0},
+    %{id: :midi, title: "MIDI 再生", desc: ["花のワルツ(全曲 7 分)"], color: 0x7FD8FF},
+    %{id: :video, title: "動画", desc: ["/root/video の動画を再生"], color: 0xFFD27F},
+    %{id: :camera, title: "カメラ", desc: ["ネットワークカメラの静止画"], color: 0x8FD3FF},
+    %{id: :touch, title: "タッチ/キー/QR", desc: ["タッチ・キー・QR リーダー"], color: 0xC0C0C0}
   ]
-  # 汎用ランナー(:anim 画面)で動くデモ。モジュールは init/1・full/1・frame/2(と任意で event/2・stop/1)を持つ
   @anim_mods %{
-    fireworks: HelloKioskBrain.FireworksDemo,
+    spectrum: HelloKioskBrain.SpectrumDemo,
+    handwrite: HandwriteDemo,
     talk: HelloKioskBrain.TalkDemo,
     world: HelloKioskBrain.WorldDemo,
     stars: HelloKioskBrain.StarDemo,
@@ -333,10 +333,7 @@ defmodule HelloKioskBrain.Kiosk do
   # 「デモ」の選択画面の「クレジット」ボタン(歌声 CC BY 3.0 などの表示)
   @credit_btn {664, 388, 168, 40}
   @demo_card_w 262
-  @demo_card_h 100
-  @demo_compact_cols 4
-  @demo_compact_w 196
-  @demo_compact_h 82
+  @demo_card_h 62
   @body_every 5
   @chime_tries 5
 
@@ -550,6 +547,11 @@ defmodule HelloKioskBrain.Kiosk do
     if consume or st.swallow_touch,
       do: {:noreply, %{st | swallow_touch: false}},
       else: dispatch_touch(st, x, y)
+  end
+
+  def handle_info({:key, code, :up}, %{screen: :anim, anim: %{mod: HandwriteDemo, s: hw}} = st) do
+    {:ok, next, _} = HandwriteDemo.key(hw, code, :up)
+    {:noreply, %{st | anim: %{mod: HandwriteDemo, s: next}}}
   end
 
   def handle_info({:key, code, :down}, st) do
@@ -1139,7 +1141,7 @@ defmodule HelloKioskBrain.Kiosk do
 
       st.screen == :demo_menu ->
         card =
-          demo_cards()
+          @demo_cards
           |> Enum.with_index()
           |> Enum.find(fn {_c, i} -> in_rect?(x, y, demo_card_rect(i)) end)
 
@@ -1241,11 +1243,18 @@ defmodule HelloKioskBrain.Kiosk do
   # パパパの二重唱: 音量キー(29/114)以外のキーで止めて選択画面へ(音量キーは曲の途中でも効く)
   defp on_key(%{screen: :papapa} = st, code) when code not in [29, 114], do: go(st, :demo_menu)
   # MIDI 中はキー 15 から電池画面へ移り、再生を続ける。
-  defp on_key(%{screen: :anim, anim: %{mod: HandwriteDemo, s: hw}} = st, c)
-       when c not in [29, 114] do
-    case HandwriteDemo.key(hw, c, :down) do
-      :pass -> go(st, :demo_menu)
-      {:ok, next, _} -> repaint(%{st | anim: %{mod: HandwriteDemo, s: next}})
+  defp on_key(%{screen: :anim, anim: %{mod: m, s: data}} = st, c)
+       when m in [HandwriteDemo, HelloKioskBrain.SpectrumDemo] and c not in [29, 114] do
+    case m.key(data, c, :down) do
+      :pass ->
+        go(st, :demo_menu)
+
+      {:ok, next, cmds} when m == HelloKioskBrain.SpectrumDemo ->
+        if cmds != [], do: Native.render(cmds)
+        {:noreply, %{st | anim: %{mod: m, s: next}}}
+
+      {:ok, next, _} ->
+        repaint(%{st | anim: %{mod: m, s: next}})
     end
   end
 
@@ -1263,7 +1272,7 @@ defmodule HelloKioskBrain.Kiosk do
   # 「デモ」の選択画面: 上下左右(103/108/105/106)で選択を動かし、決定(Enter=28)で開始、戻る(158)でホームへ。
   # 選択は state の :demo_sel(後から足した項目なので Map.get/put。ホットロードでも落ちない)。最後の位置は「クレジット」
   defp on_key(%{screen: :demo_menu} = st, code) when code in [103, 108, 105, 106, 28, 158] do
-    cards = demo_cards()
+    cards = @demo_cards
     n = length(cards)
     i = Map.get(st, :demo_sel, 0) |> min(n)
 
@@ -1959,7 +1968,7 @@ defmodule HelloKioskBrain.Kiosk do
   defp go(%{bg_anim: %{mod: _m, s: _s}} = st, scr) when scr != :battery,
     do: go(stop_background_anim(st), scr)
 
-  defp go(%{screen: :anim, anim: %{mod: HandwriteDemo, s: hw}} = st, :demo_menu) do
+  defp go(%{screen: :anim, anim: %{mod: HandwriteDemo, s: %{embed: true} = hw}} = st, :demo_menu) do
     w = WordDemo.insert(st.word, HandwriteDemo.result(hw))
     next = %{st | screen: :word, anim: nil}
     if w == st.word, do: repaint(next), else: word_result(next, w)
@@ -3534,24 +3543,14 @@ defmodule HelloKioskBrain.Kiosk do
 
   # --- 「デモ」の選択画面 ---
 
-  # 9 枚までは 3 列、動画と MIDI を同時に有効にしたときは 4 列で配置する。
-  defp demo_columns(n), do: if(n > 9, do: @demo_compact_cols, else: 3)
-
-  defp demo_card_rect(i), do: demo_card_rect(i, length(demo_cards()))
-
-  defp demo_card_rect(i, n) when n > 9 do
-    {16 + rem(i, @demo_compact_cols) * (@demo_compact_w + 12),
-     50 + div(i, @demo_compact_cols) * (@demo_compact_h + 10), @demo_compact_w, @demo_compact_h}
-  end
-
-  defp demo_card_rect(i, _n),
+  defp demo_card_rect(i),
     do:
-      {16 + rem(i, 3) * (@demo_card_w + 15), 50 + div(i, 3) * (@demo_card_h + 12), @demo_card_w,
+      {16 + rem(i, 3) * (@demo_card_w + 15), 50 + div(i, 3) * (@demo_card_h + 5), @demo_card_w,
        @demo_card_h}
 
   # 選択の移動(i == n は「クレジット」ボタン)。
   defp demo_move(i, n, code) do
-    cols = demo_columns(n)
+    cols = 3
 
     cond do
       code == 103 and i == n -> n - 1
@@ -3567,18 +3566,10 @@ defmodule HelloKioskBrain.Kiosk do
 
   defp demo_menu(st) do
     sel = Map.get(st, :demo_sel, 0)
-    card_defs = demo_cards()
-    compact = length(card_defs) > 9
-    title_font = if compact, do: :jp20, else: :jp24
-    desc_font = if compact, do: :jp12, else: :jp16
-    text_x = if compact, do: 12, else: 16
-    title_y = if compact, do: 27, else: 30
-    desc_y = if compact, do: 52, else: 64
-    desc_pitch = if compact, do: 16, else: 20
 
     cards =
-      for {c, i} <- Enum.with_index(card_defs) do
-        {x, y, w, h} = demo_card_rect(i, length(card_defs))
+      for {c, i} <- Enum.with_index(@demo_cards) do
+        {x, y, w, h} = demo_card_rect(i)
         ok = demo_available?(c.id)
 
         [
@@ -3592,27 +3583,13 @@ defmodule HelloKioskBrain.Kiosk do
           ),
           Draw.rrect(x, y, w, h, 12, @panel),
           Draw.rframe(x, y, w, h, 12, if(ok, do: c.color, else: @tab_off)),
-          Draw.text(
-            x + text_x,
-            y + title_y,
-            :ml,
-            title_font,
-            if(ok, do: c.color, else: @dim),
-            c.title
-          ),
+          Draw.text(x + 16, y + 20, :ml, :jp24, if(ok, do: c.color, else: @dim), c.title),
           for {line, j} <- Enum.with_index(c.desc) do
-            Draw.text(
-              x + text_x,
-              y + desc_y + j * desc_pitch,
-              :ml,
-              desc_font,
-              if(ok, do: @fg, else: @dim),
-              line
-            )
+            Draw.text(x + 16, y + 46 + j * 20, :ml, :jp16, if(ok, do: @fg, else: @dim), line)
           end,
           if(ok,
             do: Draw.text(x + w - 12, y + h - 14, :mr, :jp16, @accent, ">"),
-            else: Draw.text(x + w - 12, y + h - 14, :mr, :jp12, @warn, "素材なし")
+            else: Draw.text(x + w - 12, y + h - 14, :mr, :jp12, @warn, unavailable_label(c.id))
           )
         ]
       end
@@ -3628,7 +3605,7 @@ defmodule HelloKioskBrain.Kiosk do
         @dim,
         "矢印キーで選んで決定 / 戻るでホーム ・ 再生中はタッチ/キーで終了"
       ),
-      if(sel == length(card_defs),
+      if(sel == length(@demo_cards),
         do:
           Draw.rframe(
             elem(@credit_btn, 0) - 4,
@@ -3659,22 +3636,44 @@ defmodule HelloKioskBrain.Kiosk do
     ]
   end
 
+  defp unavailable_label(:spectrum), do: "マイクなし"
+  defp unavailable_label(:handwrite), do: "認識未設定"
+  defp unavailable_label(_), do: "素材なし"
+
   # クレジット(CC BY 3.0 の表示を含む。内容は NOTICE と同じ)
+  defp audio_credits do
+    if PapapaDemo.reference?() do
+      [
+        {:l, "歌・伴奏: 原典の楽譜(Simrock 版 c.1814、パブリックドメイン)から採譜し、ピアノ用に縮めて合成"},
+        {:l, "歌声(パパゲーノ): HTS Voice \"NIT ATR503 M001\""},
+        {:s, "  © 2003-2012 Nagoya Institute of Technology  /  CC BY 3.0"},
+        {:l, "歌声(パパゲーナ): MMDAgent Example「Mei」(mei_normal)"},
+        {:s, "  © Nagoya Institute of Technology  /  CC BY 3.0"},
+        {:l, "音声合成: Open JTalk(Modified BSD)"},
+        {:s, "  CC BY 3.0: https://creativecommons.org/licenses/by/3.0/"}
+      ]
+    else
+      [
+        {:l, "生成版: The Royal Edition の譜面から採譜し、伴奏と二重唱を合成"},
+        {:l, "読み上げ: HTS Voice \"NIT ATR503 M001\" (Open JTalk)"},
+        {:s,
+         "  © 2003–2012 Nagoya Institute of Technology  /  © 2003–2008 Tokyo Institute of Technology"},
+        {:s, "  CC BY 3.0: https://creativecommons.org/licenses/by/3.0/"}
+      ]
+    end
+  end
+
   defp credits_screen do
     lines = [
       {:h, "パパパの二重唱"},
       {:l, "曲: W. A. モーツァルト《魔笛》K.620 より「パ・パ・パ」(パブリックドメイン)"},
-      {:l, "生成版: The Royal Edition の譜面から採譜し、伴奏と二重唱を合成"},
-      {:l, "読み上げ: HTS Voice \"NIT ATR503 M001\" (Open JTalk)"},
-      {:s,
-       "  © 2003–2012 Nagoya Institute of Technology  /  © 2003–2008 Tokyo Institute of Technology"},
-      {:s, "  CC BY 3.0: https://creativecommons.org/licenses/by/3.0/"},
+      audio_credits(),
       {:h, "そのほか"},
       {:l, "描画: LovyanGFX / キャラクター: オリジナル(スタックチャン風)"}
     ]
 
     {rows, _} =
-      Enum.map_reduce(lines, 78, fn
+      Enum.map_reduce(List.flatten(lines), 78, fn
         {:h, t}, y -> {Draw.text(30, y, :ml, :jp24, @accent, t), y + 36}
         {:l, t}, y -> {Draw.text(30, y, :ml, :jp16, @fg, t), y + 26}
         {:s, t}, y -> {Draw.text(30, y, :ml, :jp12, @dim, t), y + 26}
@@ -3688,6 +3687,8 @@ defmodule HelloKioskBrain.Kiosk do
     ]
   end
 
+  defp demo_available?(:handwrite), do: HelloKioskBrain.Handwrite.available?()
+  defp demo_available?(:spectrum), do: HelloKioskBrain.SpectrumDemo.available?()
   defp demo_available?(:papapa), do: PapapaDemo.available?()
   defp demo_available?(:video), do: video_demo_enabled?() and VideoDemo.available?()
   defp demo_available?(:midi), do: midi_demo_enabled?() and MidiDemo.available?()
@@ -3851,29 +3852,23 @@ defmodule HelloKioskBrain.Kiosk do
     {:noreply, st}
   end
 
-  defp demo_start(st, id) when is_map_key(@anim_mods, id) do
-    Audio.touch()
+  defp demo_start(st, id) when id in [:camera, :touch], do: go(st, id)
+
+  defp demo_start(st, id) when id in [:spectrum, :handwrite] do
+    if demo_available?(id), do: start_animation(st, id), else: repaint(st)
+  end
+
+  defp demo_start(st, id) when is_map_key(@anim_mods, id), do: start_animation(st, id)
+  defp demo_start(st, _), do: {:noreply, st}
+
+  defp start_animation(st, id) do
+    if id != :spectrum, do: Audio.touch()
     m = Map.fetch!(@anim_mods, id)
     Code.ensure_loaded(m)
     st = %{st | screen: :anim, anim: %{mod: m, s: m.init(System.monotonic_time(:millisecond))}}
     paint(st)
     send(self(), :anim_tick)
     {:noreply, st}
-  end
-
-  defp demo_start(st, _), do: {:noreply, st}
-
-  defp demo_cards do
-    cards =
-      if midi_demo_enabled?() do
-        @demo_cards ++ [%{id: :midi, title: "MIDI 再生", desc: ["花のワルツ(約7分)"], color: 0x7FD8FF}]
-      else
-        @demo_cards
-      end
-
-    if video_demo_enabled?(),
-      do: cards ++ [%{id: :video, title: "動画", desc: ["MP4 / MJPEG"], color: 0xFFD27F}],
-      else: cards
   end
 
   defp video_demo_enabled?, do: Application.get_env(:hello_kiosk_brain, :video_demo, false)
