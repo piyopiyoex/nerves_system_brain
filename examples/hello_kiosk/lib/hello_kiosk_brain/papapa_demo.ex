@@ -55,6 +55,16 @@ defmodule HelloKioskBrain.PapapaDemo do
   @doc "再生開始の遅れの補正(ミリ秒)。設定 `:papa_off`(実聴で決める。正なら字幕・口を遅らせる)。"
   def sync_offset_ms, do: Mixer.get_setting(:papa_off, 0)
 
+  def adjust_offset(_, 28), do: 0
+  def adjust_offset(ms, 105), do: max(-500, ms - 20)
+  def adjust_offset(ms, 106), do: min(500, ms + 20)
+
+  def timing(ms),
+    do: [
+      Draw.rect(0, 40, 854, 25, @bg),
+      Draw.text(427, 52, :mc, :jp16, 0x90A8C0, "左右で口と字幕を調整  #{ms} ms ・ 決定でリセット")
+    ]
+
   @doc "タイムラインを読む(読み込みは 1 回だけ、以後は :persistent_term)。読めなければ nil。"
   def timeline do
     case :persistent_term.get(@key, nil) do
@@ -120,7 +130,8 @@ defmodule HelloKioskBrain.PapapaDemo do
   end
 
   @doc "全面描画(開始時)。"
-  def full(parts, opts), do: [Draw.clear(@bg), title(), credit_line(), update(parts, opts)]
+  def full(parts, opts),
+    do: [Draw.clear(@bg), title(), timing(sync_offset_ms()), credit_line(), update(parts, opts)]
 
   @doc "キャラクターと字幕だけの部分描画。`opts`: `%{nervous: boolean, wob: 0 | 1}`。"
   def update(parts, opts) do

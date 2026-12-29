@@ -37,17 +37,17 @@ defmodule HelloKioskBrain.WorldDemo do
 
   def init(now), do: %{map_at: now, sec: -1}
 
-  def full(_s), do: [Draw.clear(0x05080F), map_layer(), clock_layer()]
+  def full(s), do: [Draw.clear(0x05080F), map_layer(), clock_layer(s)]
 
   def frame(s, now) do
-    sec = div(System.os_time(:second), 1)
+    sec = System.os_time(:second)
 
     cond do
       now - s.map_at >= 30_000 ->
-        {[map_layer(), clock_layer()], %{s | map_at: now, sec: sec}, 200}
+        {[map_layer(), clock_layer(s)], %{s | map_at: now, sec: sec}, 200}
 
       sec != s.sec ->
-        {clock_layer(), %{s | sec: sec}, 200}
+        {clock_layer(s), %{s | sec: sec}, 200}
 
       true ->
         {[], s, 200}
@@ -161,7 +161,7 @@ defmodule HelloKioskBrain.WorldDemo do
     end
   end
 
-  defp clock_layer do
+  defp clock_layer(s) do
     utc = DateTime.utc_now()
     jst = DateTime.add(utc, 9 * 3600, :second)
     f = fn t -> Calendar.strftime(t, "%H:%M:%S") end
@@ -169,6 +169,7 @@ defmodule HelloKioskBrain.WorldDemo do
     [
       Draw.rect(0, 0, @w, 34, 0x05080F),
       Draw.text(14, 17, :ml, :jp20, 0xE8EEF5, "世界時計"),
+      Draw.text(125, 17, :ml, :jp16, 0xFFE58A, clock_label(Map.get(s, :clock))),
       Draw.text(300, 17, :ml, :jp20, 0x9FB4D0, "UTC " <> f.(utc)),
       Draw.text(520, 17, :ml, :jp20, 0xFFE58A, "日本 " <> f.(jst)),
       Draw.text(
@@ -181,6 +182,12 @@ defmodule HelloKioskBrain.WorldDemo do
       )
     ]
   end
+
+  defp clock_label(:unsynced), do: "時刻未同期"
+  defp clock_label(:host), do: "PC 照合済み"
+  defp clock_label(:manual), do: "手動設定"
+  defp clock_label(:synced), do: "NTP 同期済み"
+  defp clock_label(_), do: ""
 
   defp to_xy(lon, lat),
     do:

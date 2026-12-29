@@ -314,6 +314,10 @@ defmodule HelloKioskBrain.Audio do
   # UAC アダプタは 2ch 固定で、モノラル WAV は tinyplay が "failed to open for pcm" で失敗する
   # (A-Z 素材は mono)。ステレオならそのまま、モノラルなら play_seq と同じ経路でステレオ化して再生。
   @impl true
+  # 長い音源の再生中は操作音や時報で出力デバイスを奪わない。
+  def handle_cast({kind, _}, %{file: %{port: port}} = state)
+      when is_port(port) and kind in [:play, :play_seq], do: {:noreply, state}
+
   def handle_cast({:play, name}, %{bt: bt} = state) when bt != nil do
     if name == "touch" and byte_size(bt.pending) > 0 do
       {:noreply, count(state, :touch_dropped)}
