@@ -17,6 +17,18 @@ defmodule HelloKioskBrain.DeviceChecksTest do
     assert DeviceChecks.progress(MapSet.new(corners ++ keys ++ switches)) == "全項目確認済み"
   end
 
+  test "目標到達後も実件数を表示する" do
+    for n <- [20, 21] do
+      [line | _] =
+        DeviceChecks.response_lines(%{
+          {:key, :home, :touch, :active, :early} => InputLag.summary(List.duplicate(120, n))
+        })
+
+      assert line =~ "#{n}件   中央値"
+      assert line =~ "20件到達"
+    end
+  end
+
   test "キー応答は復帰とタッチを除き方向と起動時期別に遅い入力の割合を示す" do
     [early, late, back_early, back_late] =
       DeviceChecks.response_lines(%{
@@ -32,6 +44,9 @@ defmodule HelloKioskBrain.DeviceChecksTest do
     assert back_early =~ "タッチ → ホーム   180秒未満   1件"
     assert back_early =~ "1件 (100.0%)"
     assert back_late =~ "180秒以降   記録なし"
+    assert early =~ "あと19件"
+    assert late =~ "あと17件"
+    assert back_late =~ "あと20件"
     assert is_list(DeviceChecks.draw(MapSet.new(), true))
   end
 
@@ -39,6 +54,7 @@ defmodule HelloKioskBrain.DeviceChecksTest do
     pid = start_supervised!(InputLag)
     note = {:note, :key, nil, 0, 15, 0, 0, {:home, :touch, :active}}
     GenServer.cast(pid, note)
+    :sys.get_state(pid)
     assert {:all, all} = InputLag.measurement_transitions()
     assert all == InputLag.transitions()
     InputLag.start_measurement()

@@ -172,3 +172,11 @@ clean:
 	@rmdir $(MIDI_PRIV_DIR) 2>/dev/null || true
 
 FORCE:
+
+# 認識モデルと辞書は端末に別途配置し、指定した実行ファイルだけを取り込む。
+.PHONY: input-helpers
+all: input-helpers
+input-helpers:
+	@mkdir -p "$(PRIV_DIR)/input_helpers"
+	@if [ -n "$$BRAIN_HWRECOG" ]; then install -m755 "$$BRAIN_HWRECOG" "$(PRIV_DIR)/input_helpers/hwrecog"; else $(RM) "$(PRIV_DIR)/input_helpers/hwrecog"; fi
+	@if [ -n "$$BRAIN_KKCONV" ]; then install -m755 "$$BRAIN_KKCONV" "$(PRIV_DIR)/input_helpers/kkconv"; else $(RM) "$(PRIV_DIR)/input_helpers/kkconv"; fi

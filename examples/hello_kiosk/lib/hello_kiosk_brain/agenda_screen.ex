@@ -1,10 +1,10 @@
 defmodule HelloKioskBrain.AgendaScreen do
   @moduledoc "選択日の予定を読み取り専用で表示する。"
-  alias HelloKioskBrain.{Draw, LocalAgenda}
+  alias HelloKioskBrain.{CalendarSync, Draw, LocalAgenda}
   @size 7
   @buttons [{"前日", 103}, {"翌日", 106}, {"月表示へ", 158}]
 
-  def start(date, load \\ &LocalAgenda.load/0) do
+  def start(date, load \\ &CalendarSync.load/0, timeout \\ 5_000) do
     parent = self()
     ref = make_ref()
 
@@ -12,22 +12,28 @@ defmodule HelloKioskBrain.AgendaScreen do
       Task.start(fn ->
         result =
           try do
-            source = load.()
-            {source, LocalAgenda.day(source, date)}
+            case load.() do
+              {source, label} when is_binary(label) ->
+                {source, LocalAgenda.day(source, date), label}
+
+              source ->
+                {source, LocalAgenda.day(source, date)}
+            end
           catch
-            _, _ -> {[], 1}
+            _, _ -> {{[], 1}, {[], 1}}
           end
 
         send(parent, {:agenda_loaded, ref, result})
       end)
 
-    timer = Process.send_after(parent, {:agenda_loaded, ref, :timeout}, 5_000)
+    timer = Process.send_after(parent, {:agenda_loaded, ref, :timeout}, timeout)
 
     %{
       ref: ref,
       worker: pid,
       timer: timer,
       date: date,
+      status: "日本時間",
       page: 0,
       pages: nil,
       errors: 0,
@@ -50,6 +56,8 @@ defmodule HelloKioskBrain.AgendaScreen do
     %{s | pages: [], errors: 1, worker: nil, timer: nil, ref: nil}
   end
 
+  def loaded(s, {source, result, status}), do: loaded(%{s | status: status}, {source, result})
+
   def loaded(s, {source, {items, errors}}) do
     Process.cancel_timer(s.timer)
 
@@ -68,6 +76,19 @@ defmodule HelloKioskBrain.AgendaScreen do
 
   def key(_, code) when code in [1, 158], do: :exit
   def key(%{pages: nil} = s, _), do: s
+
+  def key(s, 110) do
+    start(
+      s.date,
+      fn ->
+        result = CalendarSync.sync()
+        {source, status} = CalendarSync.load()
+        {source, if(result == :failed, do: "同期失敗  " <> status, else: status)}
+      end,
+      30000
+    )
+  end
+
   def key(%{source: nil} = s, code) when code in [103, 105, 106, 108], do: s
 
   def key(s, code) when code in [103, 105], do: shift(s, -1)
@@ -103,6 +124,8 @@ defmodule HelloKioskBrain.AgendaScreen do
     }
   end
 
+  def touch(s, x, y) when x in 670..837 and y in 0..70, do: key(s, 110)
+
   def touch(s, x, y) when x in 16..837 and y in 410..467 do
     if rem(x - 16, 274) < 266 do
       {_, code} = Enum.at(@buttons, div(x - 16, 274))
@@ -124,9 +147,17 @@ defmodule HelloKioskBrain.AgendaScreen do
         :mr,
         :jp16,
         0xFFD566,
-        if(s.errors > 0, do: "読み込めない予定またはファイルがあります", else: "日本時間")
+        s.status
       ),
       Draw.text(24, 62, :ml, :jp12, 0xA3DCE4, "矢印で日付移動・前後キーで一覧ページ移動"),
+      Draw.text(
+        827,
+        62,
+        :mr,
+        :jp12,
+        0x76DFCA,
+        if(s.errors > 0, do: "読込エラーあり    同期・再読込", else: "同期・再読込")
+      ),
       body(s),
       for {{label, _}, i} <- Enum.with_index(@buttons) do
         x = 16 + i * 274

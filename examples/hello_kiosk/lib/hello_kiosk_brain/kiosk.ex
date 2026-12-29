@@ -21,6 +21,8 @@ defmodule HelloKioskBrain.Kiosk do
   alias HelloKioskBrain.{
     Audio,
     CalendarDemo,
+    WordDemo,
+    HandwriteDemo,
     AgendaScreen,
     MemoDemo,
     CameraMonitor,
@@ -295,6 +297,7 @@ defmodule HelloKioskBrain.Kiosk do
     :credits,
     :calendar,
     :agenda,
+    :word,
     :flight,
     :anim,
     :camera,
@@ -315,7 +318,8 @@ defmodule HelloKioskBrain.Kiosk do
     %{id: :world, title: "世界時計", desc: ["昼と夜の世界地図"], color: 0x6AD0A0},
     %{id: :stars, title: "プラネタリウム", desc: ["東京の星空を早回し"], color: 0xA08CFF},
     %{id: :memo, title: "お絵描きメモ", desc: ["ペンで手書き・自動で保存"], color: 0xF0E68C},
-    %{id: :calendar, title: "カレンダー", desc: ["月表示・日付別メモ"], color: 0x76DFCA}
+    %{id: :calendar, title: "カレンダー", desc: ["月表示・日付別メモ"], color: 0x76DFCA},
+    %{id: :word, title: "ノート", desc: ["文書編集・見出し検索"], color: 0xFFD078}
   ]
   # 汎用ランナー(:anim 画面)で動くデモ。モジュールは init/1・full/1・frame/2(と任意で event/2・stop/1)を持つ
   @anim_mods %{
@@ -346,6 +350,17 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   @impl true
+  def handle_info({:word_candidates, ref, result}, %{screen: :word} = st),
+    do: word_result(st, WordDemo.converted(st.word, ref, result))
+
+  def handle_info({:word_candidates, _, _}, st), do: {:noreply, st}
+
+  def handle_info({:word_save, ref}, %{screen: :word, word_ref: ref} = st) do
+    word_result(st, WordDemo.save(st.word))
+  end
+
+  def handle_info({:word_save, _}, st), do: {:noreply, st}
+
   def handle_info({:agenda_loaded, ref, result}, %{screen: :agenda, agenda: %{ref: ref}} = st)
       when is_reference(ref) do
     repaint(%{st | agenda: AgendaScreen.loaded(st.agenda, result)})
@@ -713,6 +728,8 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # --- 入力ディスパッチ -------------------------------------------------------
+
+  defp on_touch(%{screen: :word} = st, x, y), do: word_result(st, WordDemo.touch(st.word, x, y))
 
   defp on_touch(%{screen: :agenda} = st, x, y),
     do: agenda_result(st, AgendaScreen.touch(st.agenda, x, y))
@@ -1201,6 +1218,9 @@ defmodule HelloKioskBrain.Kiosk do
       else: go(st, :touch)
   end
 
+  defp on_key(%{screen: :word} = st, c) when c not in [29, 114],
+    do: word_result(st, WordDemo.key(st.word, c))
+
   defp on_key(%{screen: :agenda} = st, code) when code not in [29, 114],
     do: agenda_result(st, AgendaScreen.key(st.agenda, code))
 
@@ -1220,6 +1240,14 @@ defmodule HelloKioskBrain.Kiosk do
   # パパパの二重唱: 音量キー(29/114)以外のキーで止めて選択画面へ(音量キーは曲の途中でも効く)
   defp on_key(%{screen: :papapa} = st, code) when code not in [29, 114], do: go(st, :demo_menu)
   # MIDI 中はキー 15 から電池画面へ移り、再生を続ける。
+  defp on_key(%{screen: :anim, anim: %{mod: HandwriteDemo, s: hw}} = st, c)
+       when c not in [29, 114] do
+    case HandwriteDemo.key(hw, c, :down) do
+      :pass -> go(st, :demo_menu)
+      {:ok, next, _} -> repaint(%{st | anim: %{mod: HandwriteDemo, s: next}})
+    end
+  end
+
   defp on_key(%{screen: :anim, anim: %{mod: MidiDemo}} = st, 15) do
     Audio.touch()
     go(st, :battery)
@@ -1726,6 +1754,14 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  defp open_confirm_off(%{screen: :word} = st) do
+    w = WordDemo.save(st.word)
+
+    if w.edit && w.edit.dirty,
+      do: elem(repaint(%{st | word: w}), 1),
+      else: open_confirm_off(Map.drop(%{st | screen: :home}, [:word, :word_ref]))
+  end
+
   defp open_confirm_off(%{screen: :agenda} = st) do
     AgendaScreen.stop(st.agenda)
     open_confirm_off(Map.delete(%{st | screen: :home}, :agenda))
@@ -1922,6 +1958,12 @@ defmodule HelloKioskBrain.Kiosk do
   defp go(%{bg_anim: %{mod: _m, s: _s}} = st, scr) when scr != :battery,
     do: go(stop_background_anim(st), scr)
 
+  defp go(%{screen: :anim, anim: %{mod: HandwriteDemo, s: hw}} = st, :demo_menu) do
+    w = WordDemo.insert(st.word, HandwriteDemo.result(hw))
+    next = %{st | screen: :word, anim: nil}
+    if w == st.word, do: repaint(next), else: word_result(next, w)
+  end
+
   defp go(%{screen: :anim, anim: %{mod: MemoDemo, s: %{date: date}}} = st, :demo_menu) do
     calendar = st.calendar |> Map.put(:date, date) |> calendar_marks(nil)
     go(%{st | screen: :home, anim: nil, calendar: calendar}, :calendar)
@@ -2067,6 +2109,9 @@ defmodule HelloKioskBrain.Kiosk do
 
       :flight ->
         Native.render(FlightDemo.full(st.flight.sim))
+
+      :word ->
+        Native.render(WordDemo.full(st.word))
 
       :agenda ->
         Native.render(AgendaScreen.full(st.agenda))
@@ -3682,6 +3727,43 @@ defmodule HelloKioskBrain.Kiosk do
 
     Map.put(st, :ntp_request, ref)
   end
+
+  defp word_result(st, {:convert, reading, w}) do
+    parent = self()
+    ref = make_ref()
+
+    Task.start(fn ->
+      send(parent, {:word_candidates, ref, HelloKioskBrain.Kkc.convert(reading)})
+    end)
+
+    word_result(st, %{w | conversion: %{ref: ref, reading: reading}, message: "変換中"})
+  end
+
+  defp word_result(st, {:handwrite, w}) do
+    if w.edit.dirty do
+      repaint(%{st | word: w})
+    else
+      hw = HandwriteDemo.init(0) |> Map.put(:embed, true)
+      send(self(), :anim_tick)
+      go(%{st | word: w, anim: %{mod: HandwriteDemo, s: hw}}, :anim)
+    end
+  end
+
+  defp word_result(st, :exit), do: go(Map.drop(st, [:word, :word_ref]), :demo_menu)
+  defp word_result(%{word: w} = st, w), do: {:noreply, st}
+
+  defp word_result(st, w) do
+    ref = make_ref()
+    if w.edit && w.edit.dirty, do: Process.send_after(self(), {:word_save, ref}, 20000)
+    repaint(%{st | word: w, word_ref: ref})
+  end
+
+  defp demo_start(st, :word),
+    do:
+      go(
+        Map.merge(st, %{word: Map.get_lazy(st, :word, &WordDemo.init/0), word_ref: make_ref()}),
+        :word
+      )
 
   defp demo_start(st, :calendar) do
     st =

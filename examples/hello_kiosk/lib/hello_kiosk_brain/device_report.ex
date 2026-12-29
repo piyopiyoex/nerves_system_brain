@@ -28,7 +28,7 @@ defmodule HelloKioskBrain.DeviceReport do
     }
   end
 
-  defp firmware_uuid do
+  def firmware_uuid do
     Nerves.Runtime.KV.get_active("nerves_fw_uuid")
   catch
     _, _ -> nil

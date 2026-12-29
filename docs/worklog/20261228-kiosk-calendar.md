@@ -139,3 +139,11 @@ PW-SH6 へ UUID `9c3a1d97-9084-5573-d8f6-cb7478405e0d` を OTA し、slot A / Va
 ホスト試験で月末金曜、月次の5回目、年次の第4木曜、年内の第1月曜、COUNT と未対応規則を確認した。Elixir 1.20.2 / OTP 29 で書式検査と全192件の試験が成功した。256 件の月次5回目予定を含む ICS の解析はホストで334 msだった（日時抽出・描画を含まない）。
 
 `BRAIN_KIOSK_CHARGER_CONTROL=1 BRAIN_KIOSK_RTC=0` で firmware build と `just kiosk-check` が成功。UUID `48f1b31b-4693-5446-9168-6ebdefd3ccbe` を PW-SH6 の slot A へ OTA し、Valid、充電制御有効、RTC 書き込み無効を確認した。実機 IEx で毎月最終金曜、11月第4木曜、年内第1月曜の予定と COUNT 後の終了を確認した。ICS はメモリ上で解析し、端末ファイルは変更していない。物理キーと液晶表示の確認は未実施。
+
+## 2026-12-29 境界日の修正と本体診断
+
+上記の slot A の確認後、年末から逆に数える序数の符号と、UTC の予定が日本時間で翌日に移る場合の基準日を修正した。月次の BYMONTH は無視せず警告対象とした。年末から2番目の月曜と、UTC の最終金曜が日本時間で翌月に入る例を含めてホスト試験193件が成功した。
+
+本体診断の「キー応答」ではホームとタッチの往復を方向・起動時期ごとに分け、20件までの残数を表示する。20件以上でも実件数を示す。入力元の自動識別や版をまたぐ比較は未実装。examples/hello_kiosk で mix format --check-formatted と mix test（194件）が成功した。既存 System と上記の充電・RTC 設定で just kiosk-firmware と just kiosk-check が成功した。System の再構築と CI は未実施。
+
+PW-SH6 に USB NCM で UUID `edf76735-0ffe-53c7-9a4c-f4e7f48c839a` を OTA し、Valid、充電制御有効、RTC 書き込み無効を確認した。SSH で上記の2系列の 2025-12-22 と 2024-06-29 を照合した。診断用の模擬集計で1件の行は「あと19件」、未計測の3行は「あと20件」となった。物理操作と液晶の目視、給電条件、SD 型番、boot bundle revision は未確認。

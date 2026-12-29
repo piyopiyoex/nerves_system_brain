@@ -54,3 +54,5 @@ hello_kiosk_brain-*.tar
 /priv/audio/**
 !/priv/audio/key.wav
 /priv/.kiosk-audio-*/
+
+/priv/input_helpers/

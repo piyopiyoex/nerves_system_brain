@@ -27,6 +27,8 @@ defmodule HelloKioskBrain.Application do
              Application.get_env(:hello_kiosk_brain, :charger_control_enabled, false)},
           HelloKioskBrain.TouchWatch,
           HelloKioskBrain.BrainClock,
+          HelloKioskBrain.Handwrite,
+          HelloKioskBrain.Kkc,
           HelloKioskBrain.InputLag,
           HelloKioskBrain.Input,
           HelloKioskBrain.SwitchBotScanner,

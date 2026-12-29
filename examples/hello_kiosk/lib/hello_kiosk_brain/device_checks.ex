@@ -41,12 +41,13 @@ defmodule HelloKioskBrain.DeviceChecks do
 
       case stats[{:key, from, to, :active, phase}] do
         nil ->
-          "#{label}   記録なし"
+          "#{label}   記録なし（あと20件）"
 
         s ->
+          remaining = if s.n < 20, do: "あと#{20 - s.n}件", else: "20件到達"
           percent = Float.round(100 * s.slow / s.n, 1)
 
-          "#{label}   #{s.n}件   中央値 #{s.p50} ms   P95 #{s.p95} ms   300 ms以上 #{s.slow}件 (#{percent}%)"
+          "#{label}   #{s.n}件   中央値 #{s.p50} ms   P95 #{s.p95} ms   300 ms以上 #{s.slow}件 (#{percent}%)  #{remaining}"
       end
     end
   end
