@@ -50,8 +50,7 @@ defmodule HelloKioskBrain.Recorder do
 
   @doc "別プロセスで 録音→再生 を実行し、状態を `parent` へ通知する。"
   def start(parent) do
-    spawn(fn -> run(parent) end)
-    :ok
+    spawn_monitor(fn -> run(parent) end)
   end
 
   defp run(parent) do

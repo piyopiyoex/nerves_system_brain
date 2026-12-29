@@ -259,6 +259,7 @@ defmodule HelloKioskBrain.Kiosk do
       voice_az: false,
       voice_last: nil,
       rec_busy: false,
+      rec_monitor: nil,
       # USB 役割ダイアログ: 選択中(:host | :ncm)と結果メッセージ
       usb_sel: :host,
       usb_msg: nil,
@@ -449,14 +450,17 @@ defmodule HelloKioskBrain.Kiosk do
     {:noreply, st}
   end
 
-  # 録音ボタンの進行表示(Recorder から)。完了/失敗で rec_busy を戻す。
+  # 表示文言や終了理由によらず、録音プロセス終了時に操作を戻す。
   def handle_info({:rec_state, text}, st) do
-    st = %{
-      st
-      | voice_last: text,
-        rec_busy: not String.starts_with?(text, ["録音 5", "録音失敗", "録音デバイス", "arecord"])
-    }
+    st = %{st | voice_last: text}
+    if st.screen == :spare2, do: paint(st)
+    {:noreply, st}
+  end
 
+  def handle_info({:DOWN, ref, :process, _, reason}, %{rec_monitor: ref} = st)
+      when is_reference(ref) do
+    text = if reason == :normal, do: st.voice_last, else: "録音を中断しました"
+    st = %{st | rec_busy: false, rec_monitor: nil, voice_last: text}
     if st.screen == :spare2, do: paint(st)
     {:noreply, st}
   end
@@ -588,13 +592,15 @@ defmodule HelloKioskBrain.Kiosk do
   def handle_info({:audio_file_started, ms}, %{screen: :papapa, papa: p} = st),
     do: {:noreply, %{st | papa: %{p | t0: ms}}}
 
-  def handle_info(:papa_tick, %{screen: :papapa} = st), do: {:noreply, papa_tick(st)}
+  def handle_info({:timeout, ref, :papa_tick}, %{screen: :papapa, frame_timer: ref} = st),
+    do: {:noreply, papa_tick(st)}
 
   # 曲が最後まで流れたら、クレジットを見せてから選択画面へ(タッチ/キーで戻る)
   def handle_info({:audio_file_done, _rc}, %{screen: :papapa} = st), do: go(st, :credits)
 
   # 汎用ランナーのデモ: 描画ループと、音の開始/終了の通知(おしゃべり時計など)
-  def handle_info(:anim_tick, %{screen: :anim} = st), do: {:noreply, anim_tick(st)}
+  def handle_info({:timeout, ref, :anim_tick}, %{screen: :anim, frame_timer: ref} = st),
+    do: {:noreply, anim_tick(st)}
 
   def handle_info({tag, _} = msg, %{screen: :anim, anim: %{mod: m, s: s}} = st)
       when tag in [:audio_file_started, :audio_file_done] do
@@ -658,7 +664,8 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # フライトデモの描画ループ
-  def handle_info(:flight_tick, %{screen: :flight} = st), do: {:noreply, flight_tick(st)}
+  def handle_info({:timeout, ref, :flight_tick}, %{screen: :flight, frame_timer: ref} = st),
+    do: {:noreply, flight_tick(st)}
 
   def handle_info(_, st), do: {:noreply, st}
 
@@ -1961,7 +1968,7 @@ defmodule HelloKioskBrain.Kiosk do
       st |> Map.put(:screen, :anim) |> Map.put(:anim, %{mod: m, s: s}) |> Map.put(:bg_anim, nil)
 
     paint(st)
-    send(self(), :anim_tick)
+    st = schedule_frame(st, :anim_tick, 0)
     {:noreply, st}
   end
 
@@ -3722,7 +3729,7 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   defp calendar_result(st, {:memo, date}) do
-    send(self(), :anim_tick)
+    st = schedule_frame(st, :anim_tick, 0)
     go(%{st | anim: %{mod: MemoDemo, s: MemoDemo.dated(date)}}, :anim)
   end
 
@@ -3757,7 +3764,7 @@ defmodule HelloKioskBrain.Kiosk do
       repaint(%{st | word: w})
     else
       hw = HandwriteDemo.init(0) |> Map.put(:embed, true)
-      send(self(), :anim_tick)
+      st = schedule_frame(st, :anim_tick, 0)
       go(%{st | word: w, anim: %{mod: HandwriteDemo, s: hw}}, :anim)
     end
   end
@@ -3802,7 +3809,7 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   defp demo_start(st, :video) do
-    videos = VideoDemo.list()
+    videos = VideoDemo.playable()
 
     if video_demo_enabled?() and videos != [] do
       index = rem(Map.get(st, :video_next, 0), length(videos))
@@ -3829,7 +3836,7 @@ defmodule HelloKioskBrain.Kiosk do
       Code.ensure_loaded(m)
       st = %{st | screen: :anim, anim: %{mod: m, s: m.init(System.monotonic_time(:millisecond))}}
       paint(st)
-      send(self(), :anim_tick)
+      st = schedule_frame(st, :anim_tick, 0)
       {:noreply, st}
     else
       {:noreply, st}
@@ -3848,7 +3855,7 @@ defmodule HelloKioskBrain.Kiosk do
     }
 
     paint(st)
-    send(self(), :flight_tick)
+    st = schedule_frame(st, :flight_tick, 0)
     {:noreply, st}
   end
 
@@ -3867,7 +3874,7 @@ defmodule HelloKioskBrain.Kiosk do
     Code.ensure_loaded(m)
     st = %{st | screen: :anim, anim: %{mod: m, s: m.init(System.monotonic_time(:millisecond))}}
     paint(st)
-    send(self(), :anim_tick)
+    st = schedule_frame(st, :anim_tick, 0)
     {:noreply, st}
   end
 
@@ -3898,17 +3905,18 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # 汎用ランナーの 1 コマ: デモが返した描画と、次のコマまでの待ち(ms)
+  # 前のデモから遅れて届いたタイマーは参照が一致しないので描画しない。
+  defp schedule_frame(st, tag, delay) do
+    Map.put(st, :frame_timer, :erlang.start_timer(delay, self(), tag))
+  end
+
   defp anim_tick(%{anim: %{mod: m, s: s}} = st) do
     {cmds, s, delay} = m.frame(s, System.monotonic_time(:millisecond))
     if cmds != [] and st.standby.mode != :standby, do: Native.render(cmds)
 
     delay = if st.standby.mode == :standby, do: max(delay, 250), else: delay
 
-    if delay > 0,
-      do: Process.send_after(self(), :anim_tick, delay),
-      else: send(self(), :anim_tick)
-
-    %{st | anim: %{mod: m, s: s}}
+    schedule_frame(%{st | anim: %{mod: m, s: s}}, :anim_tick, delay)
   end
 
   defp background_anim_tick(%{bg_anim: %{mod: m, s: s}} = st) do
@@ -3938,8 +3946,7 @@ defmodule HelloKioskBrain.Kiosk do
         else: {FlightDemo.attitude(sim), sim}
 
     if st.standby.mode != :standby, do: Native.render(cmds)
-    Process.send_after(self(), :flight_tick, if(st.standby.mode == :standby, do: 250, else: 0))
-    %{st | flight: %{sim: sim}}
+    schedule_frame(%{st | flight: %{sim: sim}}, :flight_tick, 0)
   end
 
   # パパパの二重唱を始める。音は別プロセスで鳴らし(Audio.play_file)、起動の通知 `:audio_file_started` の時刻を
@@ -3958,8 +3965,7 @@ defmodule HelloKioskBrain.Kiosk do
 
     case safe_play_file() do
       :ok ->
-        Process.send_after(self(), :papa_tick, 30)
-        {:noreply, st}
+        {:noreply, schedule_frame(st, :papa_tick, 30)}
 
       _ ->
         # 出力先が無い(音が出せない)ときは始めない
@@ -3985,8 +3991,7 @@ defmodule HelloKioskBrain.Kiosk do
     if sig != p.sig and st.standby.mode != :standby,
       do: Native.render(PapapaDemo.update(parts, %{nervous: nervous, wob: wob}))
 
-    Process.send_after(self(), :papa_tick, 20)
-    %{st | papa: %{p | sig: sig}}
+    schedule_frame(%{st | papa: %{p | sig: sig}}, :papa_tick, 20)
   end
 
   defp wifi_del_confirm(%{wf: wf}) do
@@ -4524,8 +4529,8 @@ defmodule HelloKioskBrain.Kiosk do
 
       in_rect?(x, y, @vbtn_rec) ->
         if Recorder.available?() and not st.rec_busy do
-          Recorder.start(self())
-          st = %{st | rec_busy: true, voice_last: "録音の準備…"}
+          {_, monitor} = Recorder.start(self())
+          st = %{st | rec_monitor: monitor, rec_busy: true, voice_last: "録音の準備…"}
           paint(st)
           {:noreply, st}
         else

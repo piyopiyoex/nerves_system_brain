@@ -283,8 +283,10 @@ jobs:
       - name: Run host tests
         run: mix test
 
-      - name: Test microphone FFT
-        run: python3 scripts/test_micfft.py
+      - name: Test microphone FFT and MJPEG decoding
+        run: |
+          python3 scripts/test_micfft.py
+          bash scripts/test_vplay.sh
 
       - name: Resolve Brain target dependencies
         run: MIX_TARGET=brain mix deps.get

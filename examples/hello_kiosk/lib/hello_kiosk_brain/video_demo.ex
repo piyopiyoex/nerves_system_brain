@@ -41,7 +41,8 @@ defmodule HelloKioskBrain.VideoDemo do
     Enum.uniq(mp4 ++ mjpeg)
   end
 
-  def available?, do: Enum.any?(list(), &(player(&1) != nil))
+  def playable, do: Enum.filter(list(), &(player(&1) != nil))
+  def available?, do: playable() != []
 
   @doc "題名・クレジットの行・コマの速さ・寸法・音のパス。"
   def info(base) do
@@ -167,33 +168,16 @@ defmodule HelloKioskBrain.VideoDemo do
     end
   end
 
-  # priv のヘルパーを /root にコピーして使う(pswatch・devmem と同じ)。大きさが違うか、priv の方が新しければ入れ替える
-  # (大きさが同じまま中身が変わる版があった。ffmpeg は 5 MB あるので中身の比較はしない)
-  defp helper(name) do
-    src = Path.join([to_string(:code.priv_dir(:hello_kiosk_brain)), "bin", name])
-    dst = "/root/" <> name
+  # A/B 更新・復帰の際も、起動中の release と同じ版の実行ファイルを使う。
+  defp helper(name), do: executable(Application.app_dir(:hello_kiosk_brain, "priv/bin"), name)
 
-    cond do
-      File.exists?(src) and stale?(src, dst) ->
-        with {:ok, _} <- File.copy(src, dst),
-             :ok <- File.chmod(dst, 0o755),
-             do: dst,
-             else: (_ -> nil)
+  @doc false
+  def executable(dir, name) when name in ["pxplay", "ffmpeg", "vplay"] do
+    path = Path.join(dir, name)
 
-      File.exists?(dst) ->
-        dst
-
-      true ->
-        nil
-    end
-  rescue
-    _ -> nil
-  end
-
-  defp stale?(src, dst) do
-    case {File.stat(src, time: :posix), File.stat(dst, time: :posix)} do
-      {{:ok, a}, {:ok, b}} -> a.size != b.size or a.mtime > b.mtime
-      _ -> true
+    case File.stat(path) do
+      {:ok, %{type: :regular, mode: mode}} when Bitwise.band(mode, 0o111) != 0 -> path
+      _ -> nil
     end
   end
 end
