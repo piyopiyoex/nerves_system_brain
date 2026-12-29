@@ -81,11 +81,17 @@ else
 .PHONY: clean-video
 all: clean-video
 clean-video:
-	$(RM) $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN)
+	$(RM) $(VPLAY_BIN) $(FFMPEG_BIN)
+ifneq ($(BRAIN_DEMO_MIDI),1)
+	$(RM) $(PXPLAY_BIN)
+endif
 endif
 
 ifeq ($(BRAIN_DEMO_MIDI),1)
 MIDI_ASSETS = $(MIDI_PRIV_WAV) $(MIDI_PRIV_ETF)
+ifneq ($(strip $(NERVES_SDK_SYSROOT)),)
+MIDI_ASSETS += $(PXPLAY_BIN)
+endif
 else
 .PHONY: clean-midi
 all: clean-midi

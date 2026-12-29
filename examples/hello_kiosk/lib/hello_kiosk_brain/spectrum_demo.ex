@@ -277,12 +277,24 @@ defmodule HelloKioskBrain.SpectrumDemo do
       | bars: rev_tuple(bars),
         peaks: rev_tuple(peaks),
         hold: rev_tuple(hold),
-        hz: if(elem(vals, @bands + 1) >= @hz_min, do: elem(vals, @bands), else: 0),
+        hz: stable_hz(s.hz, elem(vals, @bands), elem(vals, @bands + 1)),
         level: elem(vals, @bands + 2)
     }
 
     cmds = if rem(s.n, @info_every) == 0, do: [cmds, info(s)], else: cmds
     {cmds, s}
+  end
+
+  # 閾値付近のちらつきを抑える。小さな揺れは平滑化し、大きな音程変化にはすぐ追従する。
+  defp stable_hz(_, 0, _), do: 0
+
+  defp stable_hz(old, hz, level) do
+    cond do
+      level < @hz_min - 6 -> 0
+      level < @hz_min and (old == 0 or abs(old - hz) * 20 > old) -> 0
+      abs(old - hz) * 20 <= old -> div(2 * old + hz + 1, 3)
+      true -> hz
+    end
   end
 
   defp rev_tuple(list), do: list |> Enum.reverse() |> List.to_tuple()
@@ -427,7 +439,7 @@ defmodule HelloKioskBrain.SpectrumDemo do
   defp toggle(s) do
     s =
       start(
-        %{s | bars: zeros(), peaks: zeros(), hold: zeros()},
+        %{s | bars: zeros(), peaks: zeros(), hold: zeros(), hz: 0, level: 0},
         System.monotonic_time(:millisecond)
       )
 

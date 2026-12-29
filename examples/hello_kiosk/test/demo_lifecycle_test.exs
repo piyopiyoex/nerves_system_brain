@@ -19,6 +19,17 @@ defmodule HelloKioskBrain.DemoLifecycleTest do
     assert done.voice_last == busy.voice_last
   end
 
+  test "MIDI の再生位置は曲の範囲内に制限し、開始通知を鍵盤の時刻に反映する" do
+    alias HelloKioskBrain.MidiDemo
+    s = %{song: %{length_ms: 60000}, t0: 100, lo_i: 14}
+    assert MidiDemo.seek_position(s, -10000, 120) == 0
+    assert MidiDemo.seek_position(s, 10000, 50500) == 59000
+    next = MidiDemo.event({:audio_file_started, 1500}, Map.put(s, :offset_ms, 12000))
+    assert next.t0 == -10500
+    assert next.lo_i == 0
+    refute Map.has_key?(next, :offset_ms)
+  end
+
   @tag :tmp_dir
   test "同じサイズと時刻でも起動した版の実行ファイルだけを使う", %{tmp_dir: dir} do
     for slot <- ["a", "b"] do

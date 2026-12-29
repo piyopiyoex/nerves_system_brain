@@ -615,6 +615,17 @@ defmodule HelloKioskBrain.Kiosk do
     {:noreply, Map.put(st, :bg_anim, %{mod: m, s: s})}
   end
 
+  def handle_info(
+        {port, event},
+        %{screen: :anim, anim: %{mod: MidiDemo, s: %{stream: port} = s}} = st
+      ) do
+    {:noreply, put_in(st.anim.s, MidiDemo.stream_event(event, s))}
+  end
+
+  def handle_info({port, event}, %{bg_anim: %{mod: MidiDemo, s: %{stream: port} = s}} = st) do
+    {:noreply, put_in(st.bg_anim.s, MidiDemo.stream_event(event, s))}
+  end
+
   # 動画: クレジット表示後に Port を起動し、MP4 内の音声 FIFO は既存 Audio に渡す。
   def handle_info({:video_go, ref}, %{screen: :video, video: %{ref: ref, port: nil} = video} = st) do
     case VideoDemo.start(video.base, video.info.fps) do
@@ -1272,6 +1283,12 @@ defmodule HelloKioskBrain.Kiosk do
       {:ok, next, _} ->
         repaint(%{st | anim: %{mod: m, s: next}})
     end
+  end
+
+  defp on_key(%{screen: :anim, anim: %{mod: MidiDemo, s: s}} = st, code)
+       when code in [105, 106] do
+    next = MidiDemo.seek(s, if(code == 105, do: -10000, else: 10000))
+    repaint(put_in(st.anim.s, next))
   end
 
   defp on_key(%{screen: :anim, anim: %{mod: MidiDemo}} = st, 15) do
