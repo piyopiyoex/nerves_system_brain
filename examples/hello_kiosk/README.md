@@ -17,8 +17,9 @@ PW-SH6 では固定 kernel での `mix burn`、USB 音声の再生・録音、�
 
 - ホーム、タッチ・キー、デモ、BLE・有線 ENV センサー、音声、設定、電源メニュー。
 - 下部バーの「カメラ」はネットワークカメラの JPEG snapshot を表示する。設定と動作は [カメラモニタの作業記録](docs/worklog/20260926_ネットワークカメラモニタ基本設計.md) を参照。
-- デモは移植元と同じ 3 列 × 5 行。素材や機器が必要な項目も位置は固定する。[各項目の実機確認と相違点](../../docs/worklog/20261229-mic-spectrum.md) を参照。
+- デモは移植元と同じ 3 列 × 5 行。最後に開いた項目を記憶する。使えない項目を選ぶと必要な設定や素材を表示する。[移植元との比較](../../docs/worklog/20261229-mic-spectrum.md)と[追加検証](../../docs/worklog/20261230-demo-polish.md) を参照。
 - スペクトラムはマイクの音を 100 Hz〜10 kHz の 40 帯域で表示する。決定で一時停止・再開、左右でマイク音量を調整する。音声は保存しない。
+- 「パパパの二重唱」の再生中は左右キーで口と字幕の表示を 20 ms ずつ調整する。右で遅らせ、左で早める（±500 ms）。決定で補正を 0 に戻す。
 - デモのカレンダーでは `/data/hello_kiosk/calendar.ics` のローカル予定を表示する。日次・週次・月次・年次の繰り返しに対応し、月次・年次では単一の序数付き曜日（例: `BYDAY=-1FR`）も指定できる。詳しい制限は[カレンダー作業記録](../../docs/worklog/20261228-kiosk-calendar.md)を参照。
 - Wi-Fi 設定は VintageNet を使用する。USB HOST / NCM 切替は既存 System helper に委譲する。
 - USB audio は固定 kernel で実機確認済み。Bluetooth speaker と SwitchBot BLE は実験用 kernel での実機確認が残る。Bluetooth speaker と HCI USER scan は排他的。
@@ -55,9 +56,9 @@ firmware の作成だけを行う場合は、`just kiosk-firmware` を実行す�
 
 動画再生を有効にした firmware は `BRAIN_DEMO_VIDEO=1 just kiosk-firmware` で作る。動画ファイルは firmware に入れず、PW-SH6 の `/root/video/` に置く。MP4 と MJPEG の作成手順・対応形式は [動画再生 worklog](../../docs/worklog/20261222-video-playback.md) を参照。
 
-試験用の無音動画はこのディレクトリで `bash scripts/make_test_clips.sh tmp/brain-video` を実行して生成する。FFmpeg（drawtext 対応）、ffprobe、DejaVu Sans、Python 3 が必要。出力した 5 ファイルをまとめて `/root/video/` に置く。「動画」を開くたびに次の素材に切り替わる。各 12 秒で、色帯・動く点・コマ番号を確認できる。生成動画は CC0 1.0。
+試験用の無音動画はこのディレクトリで `bash scripts/make_test_clips.sh tmp/brain-video` を実行して生成する。FFmpeg（drawtext 対応）、ffprobe、DejaVu Sans、Python 3 が必要。出力した 5 ファイルをまとめて `/root/video/` に置く。「動画」を開くたびに次の素材に切り替わる。題名の表示中に左右キーで選べる。最後の選択から 3 秒後に再生する。各 12 秒で、色帯・動く点・コマ番号を確認できる。生成動画は CC0 1.0。
 
-MIDI を含める firmware は `BRAIN_DEMO_MIDI=1 just kiosk-firmware` で作る。楽譜からの WAV/ETF 再生成手順、音源の出典と確認状況は [MIDI 再生 worklog](../../docs/worklog/20261222-midi-playback.md) を参照。動画と MIDI は独立して有効化でき、両方を指定することもできる。
+MIDI の再生中は左右キーで 10 秒ずつ移動する。MIDI を含める firmware は `BRAIN_DEMO_MIDI=1 just kiosk-firmware` で作る。楽譜からの WAV/ETF 再生成手順、音源の出典と確認状況は [MIDI 再生 worklog](../../docs/worklog/20261222-midi-playback.md) を参照。動画と MIDI は独立して有効化でき、両方を指定することもできる。
 
 書き込み先の選び方は[初回セットアップガイド](../../docs/getting-started.md#3-firmware-を-microsd-に書き込む)を参照。
 
@@ -193,7 +194,7 @@ System を書き直す場合は `just local-build` と `just burn` を使う。�
 | `HelloKioskBrain.SshAuth` | NervesSSH 用の PW-SH6 固有 lightweight password callback（公開鍵認証 / IEx / exec / SFTP 自体は NervesSSH が担当） |
 
 補助バイナリ `devmem`（`/dev/mem` mmap R/W）は `src/devmem.c` から KIOSK の `Makefile` / `elixir_make` で ARMv5 向けに生成する。
-動画 helper `pxplay`, `vplay`, `ffmpeg` も `BRAIN_DEMO_VIDEO=1` の target build だけで生成する。動画再生は PXP と `/dev/fb0` を使うため、PW-SH6 以外での動作は対象外。
+動画の `vplay` と `ffmpeg` は `BRAIN_DEMO_VIDEO=1`、`pxplay` は動画か MIDI を有効にした場合に生成する。起動した release の `priv/bin` から直接実行する。動画再生は PXP と `/dev/fb0` を使うため、PW-SH6 以外での動作は対象外。
 MIDI の WAV/ETF も `BRAIN_DEMO_MIDI=1` の target build だけで `priv/audio/midi/` に staging する。
 ネットワークカメラ用の `camera_viewer` は `src/camera_viewer.c` から target build 時だけ生成する。CLI の local JPEG benchmark mode に加え、`{:packet, 4}` の persistent Erlang Port mode を持ち、libjpeg-turbo で JPEG を縮小 decode して RGB565 framebuffer へ一括転送する。
 LovyanGFX の取得・build・NIF は `lovyangfx_elixir` が担当する。
@@ -207,17 +208,17 @@ LovyanGFX の取得・build・NIF は `lovyangfx_elixir` が担当する。
 
 ## ノート
 
-デモ一覧から「ワープロ」を開く。英数字やかなを打つと先頭行の冒頭32文字で絞り込む。矢印で選び決定で開くか、行をタッチする。空き行を選ぶと新規作成できる。編集中は矢印で移動、決定で改行、後退で削除する。英数入力では下段で大文字と小文字を切り替える。画面上部の「切替」かキー56で英数、かな、カナの順に切り替える。かなとカナはローマ字で入力する。例えば「kya」で「きゃ」、「gakkou」で「がっこう」になる。検索も同じ操作で入力できる。
+デモ一覧から「ワープロ」を開く。文書は `/data/hello_kiosk/word/` の UTF-8 テキスト（各 8 KiB 以内）。既存の `1.txt`〜`8.txt` もそのまま開ける。
 
-一覧は更新日時が新しい順。選択中の文書を削除するには下段の「削除」、続けて「削除を確定」をタッチする。
-
-保存先は `/data/hello_kiosk/word/1.txt` から `8.txt` まで。各8 KiB 以内の UTF-8 とする。編集操作が止まって20秒後、保存ボタン、一覧へ戻る操作で保存する。外部変更を検出したら保存を中止する。右上の「再読込」を2回押すと未保存の編集を破棄して一覧を読み直す。
-
-見出し検索では、ひらがな・カタカナと全角・半角の違いを無視する。
+- **作成・管理**　一覧で「新規」をタッチし、文書名を 32 文字以内で入力して決定する。空の番号を選んでも作成できる。選択中の文書は右上の「名前変更」で改名し、「削除」→「削除を確定」で削除する。
+- **検索**　文書名と先頭行の冒頭 32 文字を検索する。ひらがな・カタカナ、全角・半角を区別しない。上下キーでページをまたいで選択できる。決定または行のタッチで開く。
+- **入力**　矢印で移動、決定で改行、後退で削除する。「切替」またはキー 56 で英数・かな・カナを切り替える。かなとカナはローマ字で入力する。
+- **保存・復元**　編集が止まって 1.5 秒後に下書き、20 秒後に本文を保存する。「保存」や一覧へ戻る操作でも本文を保存する。中断後は一覧上部の「下書き」を開く。元の文書に外部変更があれば別名で保存する。右上の「再読込」を 2 回押すと未保存の編集を破棄する。
+- **手書き履歴**　単独の手書き入力で保存した履歴は「手書き履歴」から別名の文書に複製できる。末尾の 8 KiB に収まる行が対象。元の履歴は変更しない。
 
 ### 任意の日本語入力
 
-firmware のビルド時に、使う機能の環境変数に ARM 用実行ファイルの絶対パスを指定する。対応するデータは端末に別途配置する。標準構成には含めない。
+firmware のビルド時に、使う機能の環境変数に ARM 用実行ファイルの絶対パスを指定する。`BRAIN_DEMO_SOURCE` を使わない場合は対応するデータを端末に別途配置する。標準構成には含めない。
 
 | 環境変数 | 実行ファイル | 端末上のデータ |
 |---|---|---|
