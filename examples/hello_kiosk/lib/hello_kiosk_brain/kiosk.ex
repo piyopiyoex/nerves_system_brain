@@ -338,6 +338,11 @@ defmodule HelloKioskBrain.Kiosk do
 
   def handle_info({:word_candidates, _, _}, st), do: {:noreply, st}
 
+  def handle_info({:word_draft, ref}, %{screen: :word, word_ref: ref} = st) do
+    w = WordDemo.checkpoint(st.word)
+    if w == st.word, do: {:noreply, st}, else: repaint(%{st | word: w})
+  end
+
   def handle_info({:word_save, ref}, %{screen: :word, word_ref: ref} = st) do
     word_result(st, WordDemo.save(st.word))
   end
@@ -3797,7 +3802,12 @@ defmodule HelloKioskBrain.Kiosk do
 
   defp word_result(st, w) do
     ref = make_ref()
-    if w.edit && w.edit.dirty, do: Process.send_after(self(), {:word_save, ref}, 20000)
+
+    if w.edit && w.edit.dirty do
+      Process.send_after(self(), {:word_draft, ref}, 1500)
+      Process.send_after(self(), {:word_save, ref}, 20000)
+    end
+
     repaint(%{st | word: w, word_ref: ref})
   end
 

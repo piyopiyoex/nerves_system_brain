@@ -1,22 +1,34 @@
 defmodule HelloKioskBrain.WordDemo do
-  @moduledoc "独立した8冊のノート。先頭行を見出しとして検索する。"
-  alias HelloKioskBrain.{Draw, DurableFile, LetterSpeaker, Romaji}
-  @limit 8192
+  @moduledoc "既存の番号付きノートと名前付き文書を一覧表示し、名前・先頭行で検索する。"
+  alias HelloKioskBrain.{Draw, DurableFile, LetterSpeaker, Romaji, WordStore}
+  @limit WordStore.limit()
   @cols 38
 
   def init(dir \\ "/data/hello_kiosk/word") do
-    notes = for i <- 1..8, into: %{}, do: {i, read(Path.join(dir, "#{i}.txt"))}
+    order = WordStore.list(dir)
+    notes = Map.new(order, fn id -> {id, WordStore.read(WordStore.path(dir, id))} end)
 
-    order =
-      Enum.sort_by(1..8, fn i ->
-        case File.stat(Path.join(dir, "#{i}.txt"), time: :posix) do
-          {:ok, stat} -> {0, -stat.mtime, i}
-          _ -> {1, 0, i}
-        end
-      end)
+    drafts =
+      for {id, base} <- notes,
+          draft = WordStore.draft(WordStore.path(dir, id), base),
+          into: %{},
+          do: {id, draft}
+
+    order = Enum.sort_by(order, &(not Map.has_key?(drafts, &1)))
+
+    history =
+      Application.get_env(:hello_kiosk_brain, :handwriting_log, "/root/handwriting/notes.txt")
+
+    {order, notes} =
+      case WordStore.history(history) do
+        nil -> {order, notes}
+        text -> {order ++ [:history], Map.put(notes, :history, text)}
+      end
 
     %{
       order: order,
+      drafts: drafts,
+      naming: nil,
       delete: nil,
       conversion: nil,
       dir: dir,
@@ -30,20 +42,13 @@ defmodule HelloKioskBrain.WordDemo do
     }
   end
 
-  defp read(path) do
-    case File.open(path, [:read, :binary], &IO.binread(&1, @limit + 1)) do
-      {:error, :enoent} ->
-        nil
+  defp name(:history), do: "手書き履歴"
+  defp name(id), do: to_string(id)
 
-      {:ok, :eof} ->
-        ""
-
-      {:ok, data} when is_binary(data) and byte_size(data) <= @limit ->
-        if String.valid?(data) and not String.contains?(data, <<0>>), do: data, else: :error
-
-      _ ->
-        :error
-    end
+  defp page(s) do
+    ids = visible(s)
+    offset = div(Enum.find_index(ids, &(&1 == s.selected)) || 0, 8) * 8
+    Enum.slice(ids, offset, 8)
   end
 
   defp title(nil), do: "新しい文書"
@@ -52,7 +57,10 @@ defmodule HelloKioskBrain.WordDemo do
 
   defp visible(s) do
     query = search_text(s.query)
-    for i <- s.order, String.contains?(search_text(title(s.notes[i])), query), do: i
+
+    for i <- s.order,
+        String.contains?(search_text(name(i) <> " " <> title(s.notes[i])), query),
+        do: i
   end
 
   defp search_text(text) do
@@ -63,6 +71,71 @@ defmodule HelloKioskBrain.WordDemo do
 
   @modes %{abc: :kana, kana: :kata, kata: :abc}
   @names %{abc: "英数", kana: "かな", kata: "カナ"}
+  def key(%{naming: op} = s, c) when not is_nil(op) and c in [1, 158],
+    do: %{
+      s
+      | naming: nil,
+        query: "",
+        pending: "",
+        message: "",
+        selected: s.selected || hd(s.order)
+    }
+
+  def key(%{naming: op} = s, 28) when not is_nil(op) do
+    s = if s.pending == "", do: s, else: compose(s, "")
+    source = if op == :rename, do: s.selected
+
+    case WordStore.name(s.dir, source, String.trim(s.query), s.notes[source]) do
+      {:ok, id} ->
+        next = %{init(s.dir) | selected: id, mode: s.mode}
+
+        case op do
+          :new ->
+            key(next, 28)
+
+          :rename ->
+            next
+
+          {:copy, text} ->
+            saved = next |> key(28) |> insert(text) |> save()
+
+            if s.selected != :history and not saved.edit.dirty do
+              old = WordStore.path(s.dir, s.selected)
+
+              if WordStore.draft(old, s.notes[s.selected]) == {:conflict, text},
+                do: WordStore.discard(old)
+
+              %{saved | drafts: Map.delete(saved.drafts, s.selected)}
+            else
+              saved
+            end
+        end
+
+      {:error, :eexist} ->
+        %{s | message: "同名あり"}
+
+      {:error, :changed} ->
+        %{s | message: "外部変更"}
+
+      {:error, :invalid} ->
+        %{s | message: "名前を確認"}
+
+      _ ->
+        %{s | message: "保存失敗"}
+    end
+  end
+
+  def key(%{naming: op} = s, c) when not is_nil(op) and c not in [1, 158, 28] do
+    cond do
+      c == 56 -> %{s | mode: @modes[s.mode], pending: "", query: s.query <> s.pending}
+      c == 14 and s.pending != "" -> %{s | pending: String.slice(s.pending, 0..-2//1)}
+      c == 14 -> %{s | query: String.slice(s.query, 0, max(0, String.length(s.query) - 1))}
+      char(c) == "" -> s
+      s.mode == :abc -> %{s | query: String.slice(s.query <> char(c), 0, 32)}
+      true -> compose(s, char(c))
+    end
+  end
+
   def key(%{conversion: %{parts: parts} = conv} = s, c) when c in [105, 106, 103, 108, 57, 28] do
     i = conv.index
     part = Enum.at(parts, i)
@@ -127,12 +200,25 @@ defmodule HelloKioskBrain.WordDemo do
       c in [1, 158] ->
         :exit
 
-      c == 28 and s.selected != nil and s.notes[s.selected] != :error ->
-        %{
-          s
-          | edit: %{left: s.notes[s.selected] || "", right: "", upper: false, dirty: false},
-            message: ""
-        }
+      c == 15 ->
+        naming(s, :new)
+
+      c == 28 and s.selected == :history ->
+        naming(s, {:copy, s.notes.history})
+
+      c == 28 and s.selected != nil ->
+        case s.drafts[s.selected] do
+          {:conflict, text} ->
+            naming(s, {:copy, text})
+
+          {:ok, text} ->
+            open(s, text, true)
+
+          nil ->
+            if s.notes[s.selected] == :error,
+              do: %{s | message: "読込失敗"},
+              else: open(s, s.notes[s.selected] || "", false)
+        end
 
       c in [103, 108, 105, 106] and ids != [] ->
         pos = Enum.find_index(ids, &(&1 == s.selected))
@@ -155,7 +241,13 @@ defmodule HelloKioskBrain.WordDemo do
     if next.edit.dirty, do: next, else: %{next | edit: nil, query: "", message: ""}
   end
 
-  def key(%{message: "もう一度で編集を破棄"} = s, 111), do: init(s.dir)
+  def key(%{message: "もう一度で編集を破棄"} = s, 111) do
+    case WordStore.discard(WordStore.path(s.dir, s.selected)) do
+      :ok -> init(s.dir)
+      _ -> %{s | message: "破棄失敗"}
+    end
+  end
+
   def key(s, 111), do: %{s | message: "もう一度で編集を破棄"}
 
   def key(s, 15), do: save(s)
@@ -184,6 +276,18 @@ defmodule HelloKioskBrain.WordDemo do
         ch = char(c)
         change(s, e.left <> if(e.upper, do: String.upcase(ch), else: ch))
     end
+  end
+
+  defp open(s, text, dirty),
+    do: %{
+      s
+      | edit: %{left: text, right: "", upper: false, dirty: dirty},
+        message: if(dirty, do: "下書き復元", else: "")
+    }
+
+  defp naming(s, op) do
+    value = if op == :rename, do: name(s.selected), else: ""
+    %{s | naming: op, query: value, pending: "", delete: nil, message: ""}
   end
 
   def converted(%{conversion: %{ref: ref, reading: reading}} = s, ref, {:ok, [_ | _] = parts}) do
@@ -222,8 +326,12 @@ defmodule HelloKioskBrain.WordDemo do
         change(%{s | pending: pending, edit: %{s.edit | dirty: true}}, left)
       end
     else
-      next = %{s | query: String.slice(s.query <> text, 0, 24), pending: pending}
-      %{next | selected: List.first(visible(next))}
+      if s.naming do
+        %{s | query: String.slice(s.query <> text, 0, 32), pending: pending}
+      else
+        next = %{s | query: String.slice(s.query <> text, 0, 24), pending: pending}
+        %{next | selected: List.first(visible(next))}
+      end
     end
   end
 
@@ -289,21 +397,39 @@ defmodule HelloKioskBrain.WordDemo do
     end
   end
 
+  def checkpoint(%{edit: %{dirty: true} = e} = s) do
+    path = WordStore.path(s.dir, s.selected)
+    {pending, _} = Romaji.feed(s.mode, s.pending, "")
+    text = e.left <> pending <> e.right
+
+    case WordStore.checkpoint(path, s.notes[s.selected], text) do
+      :ok -> s
+      _ -> %{s | message: "下書き保存失敗"}
+    end
+  end
+
+  def checkpoint(s), do: s
+
+  def save(%{edit: nil} = s), do: s
+
   def save(%{pending: p} = s) when p != "" do
     next = compose(s, "")
     if next.pending == "", do: save(next), else: next
   end
 
   def save(%{edit: %{dirty: true} = e} = s) do
-    path = Path.join(s.dir, "#{s.selected}.txt")
+    path = WordStore.path(s.dir, s.selected)
     text = e.left <> e.right
 
-    with true <- read(path) == s.notes[s.selected],
+    with true <- WordStore.read(path) == s.notes[s.selected],
          :ok <- DurableFile.atomic_write(path, text) do
+      WordStore.discard(path)
+
       %{
         s
         | order: [s.selected | List.delete(s.order, s.selected)],
           notes: Map.put(s.notes, s.selected, text),
+          drafts: Map.delete(s.drafts, s.selected),
           edit: %{e | dirty: false},
           message: "保存済み"
       }
@@ -315,21 +441,44 @@ defmodule HelloKioskBrain.WordDemo do
 
   def save(s), do: s
 
+  def touch(%{naming: op} = s, x, y) when not is_nil(op) do
+    cond do
+      y < 58 and x in 510..679 -> key(s, 56)
+      y < 420 -> s
+      x >= 684 -> key(s, 158)
+      x >= 513 -> key(s, 28)
+      x < 171 -> key(s, 14)
+      true -> s
+    end
+  end
+
+  def touch(%{edit: nil} = s, x, y) when y >= 420 and x in 342..512, do: naming(s, :new)
+
+  def touch(%{edit: nil} = s, x, y) when y < 58 and x >= 680 do
+    if s.selected not in [nil, :history] and is_binary(s.notes[s.selected]) and
+         not Map.has_key?(s.drafts, s.selected), do: naming(s, :rename), else: s
+  end
+
   def touch(%{edit: nil, selected: id} = s, x, y) when y >= 420 and x in 513..683 do
-    path = Path.join(s.dir, "#{id}.txt")
+    path = WordStore.path(s.dir, id)
 
     cond do
-      not is_binary(s.notes[id]) ->
+      Map.has_key?(s.drafts, id) ->
+        %{s | message: "下書きあり", delete: nil}
+
+      id == :history or not is_binary(s.notes[id]) ->
         s
 
       s.delete != id ->
         %{s | delete: id}
 
-      read(path) != s.notes[id] ->
+      WordStore.read(path) != s.notes[id] ->
         %{s | delete: nil, message: "外部変更"}
 
       true ->
-        with :ok <- File.rm(path), :ok <- DurableFile.sync_parent(path) do
+        with :ok <- File.rm(path),
+             :ok <- DurableFile.sync_parent(path),
+             :ok <- WordStore.discard(path) do
           init(s.dir)
         else
           _ -> %{init(s.dir) | message: "削除要確認"}
@@ -351,7 +500,7 @@ defmodule HelloKioskBrain.WordDemo do
   def touch(s, x, y) when y >= 420, do: key(s, Enum.at([105, 106, 42, 15, 158], div(x, 171), 158))
 
   def touch(%{edit: nil} = s, _, y) when y in 60..411 do
-    case Enum.at(visible(s), div(y - 60, 44)) do
+    case Enum.at(page(s), div(y - 60, 44)) do
       nil -> s
       id -> key(%{s | selected: id, pending: ""}, 28)
     end
@@ -371,20 +520,40 @@ defmodule HelloKioskBrain.WordDemo do
     ]
   end
 
+  defp content(%{naming: op} = s) when not is_nil(op) do
+    title =
+      case op do
+        :new -> "新しい文書"
+        :rename -> "名前を変更"
+        {:copy, _} -> if s.selected == :history, do: "手書き履歴を複製", else: "外部変更のため下書きを別名保存"
+      end
+
+    {title,
+     [
+       label(30, 140, "文書名を入力してください（32 文字まで）", 0x79DFCA),
+       label(30, 200, s.query <> s.pending <> "┃", 0xFFFFFF),
+       label(30, 270, s.message, 0xFFD078)
+     ], ["一字消す", "", "", "決定", "取消"]}
+  end
+
   defp content(%{edit: nil} = s) do
     rows =
-      for {id, i} <- Enum.with_index(visible(s)) do
+      for {id, i} <- Enum.with_index(page(s)) do
         label(
           24,
           82 + i * 44,
-          "#{id}   #{title(s.notes[id])}",
+          String.slice(
+            if(s.drafts[id], do: "下書き  ", else: "") <> name(id) <> "   " <> title(s.notes[id]),
+            0,
+            39
+          ),
           if(id == s.selected, do: 0xFFD078, else: 0xFFFFFF)
         )
       end
 
     {"ノート    検索  #{String.slice(s.query <> s.pending, max(0, String.length(s.query <> s.pending) - 16), 16)}",
-     [rows, label(685, 28, s.message, 0xFFD078)],
-     ["前へ", "次へ", "", if(s.delete, do: "削除を確定", else: "削除"), "戻る"]}
+     [rows, label(685, 28, if(s.message == "", do: "名前変更", else: s.message), 0xFFD078)],
+     ["前へ", "次へ", "新規", if(s.delete, do: "削除を確定", else: "削除"), "戻る"]}
   end
 
   defp content(%{edit: e} = s) do
@@ -428,7 +597,7 @@ defmodule HelloKioskBrain.WordDemo do
           []
       end
 
-    {"ノート #{s.selected}    #{s.message}",
+    {"#{String.slice(name(s.selected), 0, 7)}  #{s.message}",
      [rows, info, label(370, 28, "手書き", 0xFFD078), label(690, 28, "再読込", 0xFFD078)],
      ["左", "右", if(e.upper, do: "ABC", else: "abc"), "保存", "保存して戻る"]}
   end

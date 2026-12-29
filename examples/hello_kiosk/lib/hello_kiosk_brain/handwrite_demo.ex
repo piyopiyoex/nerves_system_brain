@@ -401,9 +401,7 @@ defmodule HelloKioskBrain.HandwriteDemo do
           %{s | note: "保存する文章がありません"}
 
         true ->
-          File.mkdir_p(Path.dirname(@store))
-
-          case File.write(@store, [stamp(), "\t", text, "\n"], [:append]) do
+          case HelloKioskBrain.DurableFile.append_sync(@store, stamp() <> "\t" <> text <> "\n") do
             :ok -> %{clear_area(s) | text: "", note: "保存しました(#{String.length(text)} 字)"}
             {:error, why} -> %{s | note: "保存できません(#{inspect(why)})"}
           end
