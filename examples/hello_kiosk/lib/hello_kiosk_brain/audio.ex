@@ -744,7 +744,8 @@ defmodule HelloKioskBrain.Audio do
   end
 
   # 16bit モノラル PCM の各サンプルを L/R に複製してステレオ化。
-  defp mono_to_stereo(data), do: for(<<s::binary-2 <- data>>, into: <<>>, do: s <> s)
+  @doc false
+  def mono_to_stereo(data), do: for(<<s::16 <- data>>, into: <<>>, do: <<s::16, s::16>>)
 
   defp read_wav(name) do
     path = wav_path(name)

@@ -3,6 +3,13 @@ defmodule HelloKioskBrain.AudioTest do
 
   alias HelloKioskBrain.Audio
 
+  test "16 bit PCM の各サンプルを左右に複製する" do
+    pcm = <<0, 128, 255, 127, 1, 2, 0, 0>>
+
+    assert Audio.mono_to_stereo(pcm) ==
+             <<0, 128, 0, 128, 255, 127, 255, 127, 1, 2, 1, 2, 0, 0, 0, 0>>
+  end
+
   @onboard %{card: 0, id: "BrainBU26154", usbid: nil, name: "Onboard"}
   @usb %{card: 1, id: "USB", usbid: "1b3f:2008", name: "USB Audio"}
   @cards [@usb, @onboard]
