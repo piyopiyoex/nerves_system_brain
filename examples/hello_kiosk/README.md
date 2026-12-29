@@ -17,12 +17,12 @@ PW-SH6 では固定 kernel での `mix burn`、デモ 8 種、USB 音声の再�
 
 - ホーム、タッチ・キー、デモ、BLE・有線 ENV センサー、音声、設定、電源メニュー。
 - 下部バーの「カメラ」はネットワークカメラの JPEG snapshot を表示する。設定と動作は [カメラモニタの作業記録](docs/worklog/20260926_ネットワークカメラモニタ基本設計.md) を参照。
-- デモ: MovingIcons、フライト、花火、おしゃべり時計、世界時計、プラネタリウム、お絵描きメモ、パパパの二重唱。動画と MIDI はそれぞれ `BRAIN_DEMO_VIDEO=1` / `BRAIN_DEMO_MIDI=1` を指定した firmware で追加する。
+- デモ: MovingIcons、フライト、花火、おしゃべり時計、世界時計、プラネタリウム、お絵描きメモ、カレンダー、ノート、パパパの二重唱。動画と MIDI はそれぞれ `BRAIN_DEMO_VIDEO=1` / `BRAIN_DEMO_MIDI=1` を指定した firmware で追加する。
 - デモのカレンダーでは `/data/hello_kiosk/calendar.ics` のローカル予定を表示する。日次・週次・月次・年次の繰り返しに対応し、月次・年次では単一の序数付き曜日（例: `BYDAY=-1FR`）も指定できる。詳しい制限は[カレンダー作業記録](../../docs/worklog/20261228-kiosk-calendar.md)を参照。
 - Wi-Fi 設定は VintageNet を使用する。USB HOST / NCM 切替は既存 System helper に委譲する。
 - USB audio は固定 kernel で実機確認済み。Bluetooth speaker と SwitchBot BLE は実験用 kernel での実機確認が残る。Bluetooth speaker と HCI USER scan は排他的。
 - メモ・設定は `/data/hello_kiosk/` に保存する。旧版の `/data/` 直下のファイルは初回にコピーする。
-- 時計は起動時に内蔵 RTC から復元する。`BRAIN_KIOSK_RTC=1` は手動設定と NTP 同期から RTC への保存を有効にする。
+- 起動時に内蔵 RTC が設定済みなら時計を復元する。`BRAIN_KIOSK_RTC=1` は手動設定と NTP 同期から RTC への保存を有効にする。
 - バックライト調光は [実験用 boot bundle](../../boot/README.md#実験用カーネルと-dtb) と `BRAIN_KIOSK_PWM=1` を指定した firmware で有効になる。
 - [デモの音声素材](#デモの音声素材) を生成すると、時刻・文字の読み上げ、時報、花火、パパパの二重唱も楽しめる。
 
@@ -145,15 +145,11 @@ System を書き直す場合は `just local-build` と `just burn` を使う。�
 
 ```sh
 ./scripts/screenshot.sh        # 実機 LCD をリモートで PNG 取得
-./scripts/settime.sh           # 母艦の時刻を Brain に設定（必要な場合）
 ```
 
-> 現行 DTB では `/dev/rtc0` を利用しない。System の `restore_brain_rtc` が既存の
-> System の `brain-rtc` で RTC の復元を試みる。時刻が未設定の場合は NTP または
-> `settime.sh` で合わせる。Kiosk の手動設定は既定で Linux 時計を変更し、`BRAIN_KIOSK_RTC=1` の firmware では RTC にも保存する。
+### 時計を合わせる
 
-過去に使用していた release 単位の SFTP hot reload 手順は `docs/worklog/` に履歴として残している。
-現在の標準 workflow には含めない。
+カレンダー上部の時計表示をタップすると、日本時間で日時を設定できる。USB 直結時はリポジトリ直下で `just clock-sync-linux` を実行すると、PC の時刻に合わせられる。再起動を繰り返す場合は `just clock-watch` を使う。[動作条件と停止方法](../../docs/getting-started.md#usb-直結で時刻を確認する)を参照。
 
 ## モジュール構成
 

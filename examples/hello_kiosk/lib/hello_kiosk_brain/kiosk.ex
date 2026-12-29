@@ -543,12 +543,13 @@ defmodule HelloKioskBrain.Kiosk do
   def handle_info({:key, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
   def handle_info({:pen, _, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
 
-  def handle_info({:touch, _, _}, %{swallow_touch: true} = st),
-    do: {:noreply, %{st | swallow_touch: false}}
-
   def handle_info({:touch, x, y}, st) do
+    # ペンを離したときの通知で復帰を判定し、復帰に使った操作は画面に渡さない。
     {st, consume} = display_activity(st, :touch)
-    if consume, do: {:noreply, st}, else: dispatch_touch(st, x, y)
+
+    if consume or st.swallow_touch,
+      do: {:noreply, %{st | swallow_touch: false}},
+      else: dispatch_touch(st, x, y)
   end
 
   def handle_info({:key, code, :down}, st) do
@@ -901,7 +902,7 @@ defmodule HelloKioskBrain.Kiosk do
 
       in_rect?(x, y, @clk_cancel) ->
         Audio.touch()
-        go(%{st | set_msg: nil}, :settings)
+        leave_clock(st, nil)
 
       true ->
         {:noreply, st}
@@ -1295,7 +1296,7 @@ defmodule HelloKioskBrain.Kiosk do
   defp on_key(%{screen: :usb_result} = st, _code), do: go(st, :home)
 
   # 時計ダイアログのキー=キャンセル(設定画面へ戻る。誤操作で時刻を変えない)
-  defp on_key(%{screen: :clock_dialog} = st, _code), do: go(%{st | set_msg: nil}, :settings)
+  defp on_key(%{screen: :clock_dialog} = st, _code), do: leave_clock(st, nil)
 
   defp on_key(%{screen: :chg_dialog} = st, code) when code in [29, 114],
     do: chg_step(%{st | last_key: code}, if(code == 29, do: 1, else: -1))
@@ -3704,6 +3705,17 @@ defmodule HelloKioskBrain.Kiosk do
   defp agenda_result(%{agenda: s} = st, s), do: {:noreply, st}
   defp agenda_result(st, s), do: repaint(%{st | agenda: s})
 
+  defp calendar_result(st, :clock) do
+    repaint(
+      Map.merge(st, %{
+        screen: :clock_dialog,
+        clock_edit: clock_edit_now(),
+        clock_return: :calendar,
+        set_msg: nil
+      })
+    )
+  end
+
   defp calendar_result(st, {:agenda, date}) do
     go(Map.put(st, :agenda, AgendaScreen.start(date)), :agenda)
   end
@@ -3722,7 +3734,7 @@ defmodule HelloKioskBrain.Kiosk do
     ref = make_ref()
 
     Task.start(fn ->
-      send(parent, {:calendar_ntp, ref, HelloKioskBrain.BrainClock.ntp_status()})
+      send(parent, {:calendar_ntp, ref, HelloKioskBrain.BrainClock.calendar_status()})
     end)
 
     Map.put(st, :ntp_request, ref)
@@ -4320,6 +4332,20 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # 現在の日本時間(JST)から編集の初期値を作る。時刻が未設定(2024 年より前)なら 2026-01-01 09:00。
+  defp leave_clock(st, msg) do
+    {dest, st} = Map.pop(st, :clock_return, :settings)
+    st = %{st | clock_edit: nil, set_msg: msg}
+
+    if dest == :calendar and not match?({:error, _}, msg) do
+      calendar =
+        CalendarDemo.refresh(st.calendar, CalendarDemo.today()) |> calendar_marks(st.calendar)
+
+      go(check_calendar_clock(%{st | calendar: calendar}), :calendar)
+    else
+      go(st, :settings)
+    end
+  end
+
   defp clock_edit_now do
     case HelloKioskBrain.BrainClock.local_time() do
       nil -> %{year: 2026, month: 1, day: 1, hour: 9, minute: 0}
@@ -4378,7 +4404,7 @@ defmodule HelloKioskBrain.Kiosk do
       end
 
     Audio.touch()
-    go(%{st | set_msg: msg, clock_edit: nil}, :settings)
+    leave_clock(st, msg)
   end
 
   defp clock_dialog(st) do

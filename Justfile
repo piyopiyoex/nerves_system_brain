@@ -177,3 +177,8 @@ clock-status host="172.31.85.213":
 [positional-arguments]
 clock-sync-linux host="172.31.85.213":
     @bash tools/brain_clock.sh sync-linux "$1"
+
+# USB の再接続後も PC の時刻に合わせる。Ctrl+C で終了する。
+[positional-arguments]
+clock-watch host="172.31.85.213":
+    @bash tools/brain_clock.sh watch "$1"

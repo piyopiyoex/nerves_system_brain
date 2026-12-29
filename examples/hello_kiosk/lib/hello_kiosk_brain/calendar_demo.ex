@@ -40,6 +40,7 @@ defmodule HelloKioskBrain.CalendarDemo do
 
   defp offset(date), do: rem(Date.day_of_week(Date.beginning_of_month(date)), 7)
 
+  def touch(_, x, y) when x in 340..680 and y in 5..54, do: :clock
   def touch(s, x, y) when x in 696..839 and y in 5..54, do: key(s, 110)
 
   def touch(s, x, y) when x in 14..839 and y in 92..403 do
@@ -74,9 +75,11 @@ defmodule HelloKioskBrain.CalendarDemo do
   end
 
   def hint(nil, _), do: "時計未設定・日時を確認してください"
-  def hint(_, :synced), do: "矢印で選択   決定で今日へ"
-  def hint(_, :unsynced), do: "NTP 未同期・日付を確認してください"
-  def hint(_, _), do: "時刻同期不明・日付を確認してください"
+  def hint(_, :synced), do: "NTP 同期済み・決定で今日へ"
+  def hint(_, :unsynced), do: "NTP 未同期・時計を設定"
+  def hint(_, :host), do: "PC と時刻照合済み・時計設定"
+  def hint(_, :manual), do: "手動設定済み・時計設定"
+  def hint(_, _), do: "時刻同期不明・時計設定"
 
   def full(%{date: date, today: today} = s, ntp \\ :unknown) do
     first = offset(date)
@@ -85,10 +88,11 @@ defmodule HelloKioskBrain.CalendarDemo do
     [
       Draw.clear(0x101C2C),
       Draw.text(20, 30, :ml, :jp32, 0xFFFFFF, "#{date.year}年 #{date.month}月 #{date.day}日"),
+      Draw.rrect(340, 5, 340, 50, 10, 0x203B54),
       Draw.text(
-        676,
+        510,
         30,
-        :mr,
+        :mc,
         :jp16,
         0xA3DCE4,
         hint(today, ntp)

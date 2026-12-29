@@ -34,4 +34,15 @@ defmodule HelloKioskBrain.BrainClockTest do
     assert %{rtc: {:error, :unavailable}, ntp: :unknown, rtc_writes: false} =
              BrainClock.diagnostics()
   end
+
+  test "PC 時刻での補正は NTP 未同期かつ RTC 書き込み無効の場合だけ行う" do
+    assert BrainClock.host_action(:synced, false, @now, @now + 60) == :ntp_synced
+    assert BrainClock.host_action(:unknown, false, @now, @now + 60) == :ntp_unknown
+    assert BrainClock.host_action(:unsynced, true, @now, @now + 60) == :rtc_writes_enabled
+
+    for diff <- -3..3 do
+      expected = if abs(diff) <= 2, do: :already_close, else: :adjust
+      assert BrainClock.host_action(:unsynced, false, @now, @now + diff) == expected
+    end
+  end
 end

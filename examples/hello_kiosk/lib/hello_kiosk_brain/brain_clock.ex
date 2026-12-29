@@ -70,6 +70,36 @@ defmodule HelloKioskBrain.BrainClock do
     _, _ -> :unknown
   end
 
+  @doc "NTP 同期を優先し、未同期なら今回の起動中に時計を合わせた方法を返す。"
+  def calendar_status do
+    case ntp_status() do
+      :unsynced -> GenServer.call(__MODULE__, :clock_source)
+      status -> status
+    end
+  catch
+    _, _ -> :unknown
+  end
+
+  @doc "SSH で受け取った PC 時刻を Linux 時計だけに反映する。"
+  def sync_from_host(epoch) do
+    if valid_epoch?(epoch) and Application.get_env(:hello_kiosk_brain, :target) == :brain do
+      GenServer.call(__MODULE__, {:sync_from_host, epoch}, 8_000)
+    else
+      {:error, :invalid_host_time}
+    end
+  end
+
+  @doc false
+  def host_action(ntp, rtc, now, epoch) do
+    cond do
+      ntp == :synced -> :ntp_synced
+      ntp != :unsynced -> :ntp_unknown
+      rtc -> :rtc_writes_enabled
+      abs(now - epoch) <= 2 -> :already_close
+      true -> :adjust
+    end
+  end
+
   def diagnostics do
     %{
       linux_epoch: System.os_time(:second),
@@ -109,6 +139,20 @@ defmodule HelloKioskBrain.BrainClock do
   end
 
   @impl true
+  def handle_call(:clock_source, _, state),
+    do: {:reply, Map.get(state, :source, :unsynced), state}
+
+  def handle_call({:sync_from_host, epoch}, _, state) do
+    result =
+      case host_action(ntp_status(), rtc_writes_enabled?(), System.os_time(:second), epoch) do
+        :adjust -> set_linux_time(epoch)
+        other -> other
+      end
+
+    next = if result in [:ok, :already_close], do: Map.put(state, :source, :host), else: state
+    {:reply, result, next}
+  end
+
   def handle_call({:set_time, epoch}, _from, state) do
     result =
       with :ok <- set_linux_time(epoch) do
@@ -125,6 +169,7 @@ defmodule HelloKioskBrain.BrainClock do
     last_write =
       if result == :ok and rtc_writes_enabled?(), do: monotonic(), else: state.last_write
 
+    state = if result == :ok, do: Map.put(state, :source, :manual), else: state
     {:reply, result, %{state | last_write: last_write}}
   end
 

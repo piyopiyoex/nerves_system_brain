@@ -5,8 +5,19 @@ set -euo pipefail
 mode=${1:-status}
 host=${2:-172.31.85.213}
 case "$mode" in
+    watch)
+        # 接続が戻ったら再試行する。未同期の PC からは設定しない。
+        while true; do
+            if [[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" == yes ]]; then
+                bash "$0" sync-linux "$host" || echo "時計の確認を再試行します" >&2
+            else
+                echo "PC の NTP 同期を待っています" >&2
+            fi
+            sleep 60
+        done
+        ;;
     status|sync-linux) ;;
-    *) echo "Usage: $0 [status|sync-linux] [host]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [status|sync-linux|watch] [host]" >&2; exit 2 ;;
 esac
 
 # 機体側で設定条件を確認する。RTC 書き込みが有効な場合は set_time を呼ばない。
@@ -20,6 +31,7 @@ code+='ntp = NervesTime.synchronized?(); rtc = BrainClock.rtc_writes_enabled?();
   mode == "status" -> :status
   ntp -> :ntp_synced
   rtc -> :rtc_writes_enabled
+  function_exported?(BrainClock, :sync_from_host, 1) -> BrainClock.sync_from_host(epoch)
   abs(System.os_time(:second) - epoch) <= 2 -> :already_close
   true -> BrainClock.set_time(epoch)
 end

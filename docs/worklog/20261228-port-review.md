@@ -1,6 +1,6 @@
-# 2026-12-28 PW-SH6 向け移植差分の再調査
+# PW-SH6 の移植差分と実機検証（2026-12-28〜29）
 
-[初回の棚卸し](20261222-feature-port-inventory.md)を補う。対応範囲と受入条件は[移植設計](../feature-port-design.md)にまとめた。以下はローカルのソース調査で、移植先での動作確認は含まない。
+[初回の棚卸し](20261222-feature-port-inventory.md)を補う。対応範囲と受入条件は[移植設計](../feature-port-design.md)にまとめた。前半は移植元の調査、後半は移植先での検証記録。操作方法は[アプリの README](../../examples/hello_kiosk/README.md)を参照。
 
 ## 比較範囲
 
@@ -52,3 +52,71 @@ USB NCM 接続の PW-SH6 に UUID `286690b9-3093-50b3-29f0-a9364da8a17d` を転�
 `examples/hello_kiosk` で `mise exec -- mix format --check-formatted` と `mise exec -- mix test`（206件）が成功した。候補の確定、表記の異なる見出し検索、取得処理を差し替えた同期失敗・接続先変更、比較対象の絞り込みを確認した。
 
 既存 System でリポジトリ直下の `BRAIN_KIOSK_CHARGER_CONTROL=1 BRAIN_KIOSK_RTC=0 mise exec -- just kiosk-firmware` と `mise exec -- just kiosk-check` が成功した。今回の変更は外部入力ヘルパーを含めずビルドした。実サーバーとの通信、System 再構築、CI、PW-SH6 への転送と実機確認は未実施。
+
+## 2026-12-29 検証した firmware
+
+| 変更 | 転送先 | 確認結果 |
+|---|---|---|
+| 標準構成の再ビルド | 転送なし | CA 144件を確認 |
+| 充電制御を有効にした端末用構成 | B | ノート、予定、入力計測を確認。タッチ復帰の不具合を検出 |
+| タッチ復帰修正 | A | 合成入力と利用者のタップで復帰を確認 |
+| 時計設定と PC 時刻照合 | B | USB 再接続後の補正と設定画面の復帰を確認 |
+
+### ホスト試験と標準構成
+
+対象は `66f1a99`。リポジトリ直下で `mise exec -- just app-check`、`mise exec -- tools/check.sh`、`mise exec -- tools/check_fwup.sh` が成功した。`examples/hello_kiosk` で `mise exec -- mix test --seed 0 --warnings-as-errors` も成功し、ホスト試験は両回とも206件が通った。
+
+- 既存の `o/brain/.config` では `BR2_PACKAGE_CA_CERTIFICATES` が無効だった。`nerves_defconfig` は有効なので、`mise exec -- just local-build` で既存の出力を更新し、`mise exec -- just kiosk-firmware` と `mise exec -- just kiosk-check` を実行した。いずれも成功した。クリーンビルドは未実施。
+- 標準構成の firmware UUID は `be210a44-add2-5193-04cf-72705990b77f`。`.fw` の `data/rootfs.img` から `debugfs` で取り出した `/etc/ssl/certs/ca-certificates.crt` は Buildroot の target と一致し、証明書は144件だった。
+- ホストで CalendarSync のモジュール名と CA ファイルのパスだけを変更した一時コピーを使った。ローカル CA が署名した localhost 用証明書で Python の HTTPS サーバーを起動し、終日予定の取得と日別表示用データを確認した。HTTP 302、128 KiB 超、IP アドレス指定によるホスト名不一致は拒否された。外部の予定配信サービスは未確認。
+- USB NCM 接続の PW-SH6 は旧版 `286690b9-3093-50b3-29f0-a9364da8a17d`（Valid）。SSH で開蓋、入力準備完了、表示要求と適用値がともに active であることを確認した。上記の CA ファイルと CalendarSync はなかった。`mise exec -- just clock-status` でホストとの差は −247 秒、NTP 未同期、RTC 未設定。時刻変更と OTA は行っていない。新版の実機動作、給電条件、SD 型番、boot bundle revision は未確認。
+
+## 2026-12-29 PW-SH6 への転送と動作確認
+
+同じ `66f1a99` で接続中の機体の設定を維持するため、`BRAIN_KIOSK_CHARGER_CONTROL=1 BRAIN_KIOSK_RTC=0 mise exec -- just kiosk-firmware` で再生成した。`just kiosk-check` と `just upload-preflight` が成功し、rootfs の CA 144件は System と一致した。`just local-env` の環境で `mix upload 172.31.85.213 --firmware _build/brain_dev/nerves/images/hello_kiosk_brain.fw` を実行した。USB NCM 経由で A から B に切り替わり、B の UUID は `e7f15efd-e25b-5263-a816-64a1d0c4a0bf`。両スロットの validated は 1。充電制御有効、RTC 書き込み無効、CA ファイル 216,590 bytes を確認した。
+
+- SSH から Kiosk に合成入力を送った。カレンダーでキー110を2回使い、URL 未設定の予定画面を開いて再読込し、エラー0件を確認した。別途端末の一時ディレクトリで取得関数を差し替え、終日予定、取得失敗後の再利用、URL 変更後の非表示を確認した。
+- 空のノート一覧から「カナ」を入力し、手書き未設定の案内と自動保存を確認した。開き直して「かな」で検索し、保存内容を照合した。試験文書だけを確認操作で削除し、空の一覧とホームへの復帰を確認した。
+- `InputLag.start_measurement/0` の後、`{:timed_input, System.system_time(:microsecond), {:key, code, :down}}` でキー15と1を交互に送り、各回の状態取得後に次を送った。InputLag 開始から180秒未満の集計は一時ディレクトリに保存し、同じ集計で比較処理を確認した。異なる版の性能比較は行っていない。
+
+| InputLag 開始後 | 方向 | 件数 | 中央値 ms | P95 ms | 300 ms 以上 |
+|---|---|---:|---:|---:|---:|
+| 180秒未満 | ホーム → タッチ | 21 | 167 | 267 | 1 |
+| 180秒未満 | タッチ → ホーム | 21 | 214 | 312 | 3 |
+| 180秒以降 | ホーム → タッチ | 21 | 112 | 278 | 1 |
+| 180秒以降 | タッチ → ホーム | 21 | 251 | 304 | 2 |
+
+再起動後の時計はホストより279秒遅れ、NTP 未同期、RTC 未設定。時刻は変更していない。物理入力、液晶表示、外部 HTTPS 通信、認識モデルと辞書を使う入力、実際の充電電流、給電条件、SD 型番、boot bundle revision は未確認。
+
+## 2026-12-29 物理操作と任意機能の追加試験
+
+上記と同じ PW-SH6、slot B、USB NCM 接続で実施。Linux は `6.1.70-pwsh6-port`、SD のデバイス名は `ASTC`（30,535,680 セクター）。`/` は ext4 ro、`/root` は p4 ext4 rw。浅い standby 中も SSH が応答し、表示の要求と適用はともに standby だった。TouchWatch は観測時点で203回確認し、復旧要求0回、エラーなし。異常からの復旧は未確認。
+
+- 利用者が物理キーでホームとタッチ画面を往復し、四隅のタッチ、閉蓋時の消灯と開蓋時の復帰を確認した。ノートも概ね良好との報告。ノート画面での計測結果は下記を参照。
+- 端末の一時ディレクトリに CalendarSync のモジュール名と CA パスを変更した試験用コピーを置いた。USB NCM のホスト側アドレスを SAN とする試験証明書で ICS を配信した。試験 CA で終日予定を取得し、HTTP 302 と128 KiB 超の応答を拒否した。同じサーバーへの接続は標準 CA で失敗し、試験 CA では再度成功した。外部インターネットへの経路はなかった。
+- 移植元 `3c50c52` の hwrecog、kkconv、handwriting-ja.hwq、anthy.dic を一時転送し、両端で SHA-256 を照合した。モジュール名と参照先を変えた Handwrite と Kkc で、横線と十字の合成座標をまとめて渡すと第1候補は順に「一」「十」（合計636 ms）。「かな」の候補に「仮名」を確認した。ホストでは `MIX_APP_PATH` を一時ディレクトリに設定し、`make input-helpers` の指定なし、片方ずつ、両方の4構成で実行権限、ファイル一致、無効時の除去を確認した。
+- 試験用モジュールを停止・削除し、端末の一時ファイルとディレクトリを削除した。通常 firmware は両ヘルパーを含まない。実際のペン入力から候補を確定する一連の操作は未確認。
+
+### ノートの応答と消灯後の入力
+
+- タブレット姿勢でタッチが動作し、物理キー入力が抑止されることを利用者が確認した。
+- 通常表示中のノート内の物理キー操作35件は中央値137 ms、P95 は642 ms。300 ms 以上の3件は全体が642、721、538 ms、待ちが498、586、391 ms。ファイル転送などと同じ時間帯を含む。入力内容は収集していない。
+- 一時ファイルに16バイトの行を512行書き、8 KiB の上限で追記が拒否されることと、1文字削除後の同じ長さの編集を保存して再読み込めることを確認した。`WordDemo.full/1` は250、237、315 ms。描画処理を含めず、長文の画面構築だけで時間がかかる。試験ファイルは削除した。
+- 消灯後にタッチで復帰しないと利用者から報告があった。端末は開蓋、タッチ復帰有効、表示要求と適用値が standby で、タッチ通知が繰り返し届いていた。消灯中のペン通知で立てた `swallow_touch` が、復帰判定に必要な最後のタッチ通知まで破棄していた。
+- `test/input_restart_test.exs` にペン押下・移動・解放・タッチの順で通知する試験を追加した。修正前は standby のままで失敗した。復帰を判定してから画面操作を抑止するように変更し、`examples/hello_kiosk` で `mise exec -- mix format --check-formatted` と `mise exec -- mix test --warnings-as-errors`（207件）が成功した。
+
+### タッチ復帰修正版の実機確認
+
+`66f1a99` に上記の修正と試験を加え、充電制御有効・RTC 書き込み無効で再ビルドした。`just kiosk-check` と `just upload-preflight` の成功後に USB NCM 経由で転送した。slot A の UUID は `26d40ede-fa5d-59bd-f28d-149e0ce2165c`。A、B ともに validated。開蓋、充電制御有効、RTC 書き込み無効、STR 無効を確認した。
+
+1. 合成入力でデモ一覧を開き、電源短押し相当の通知で消灯した。座標 (100, 275) でペン押下・移動・解放・タッチを送ると、一覧のまま表示が active に戻った。表示適用エラーなし。同じ操作をもう一度送るとカレンダーが開いた。ホームへ戻した。
+2. 利用者が消灯後の実際のタップで画面が復帰することを確認した。端末の計測でも standby 中のタッチでホームから別画面に移動せず、表示は active になった。この1件は645 ms で、通常表示中の応答とは区別する。
+3. 利用者もデモ一覧で電源を短押しし、カレンダーの位置を1回タップすると一覧に復帰し、2回目にカレンダーが開くことを確認した。予定とメモの画面遷移についても報告があり、集計で予定との往復2回、メモとの往復4回を確認した。本文や選択日の目視結果は未確認。
+
+## 2026-12-29 USB での時計合わせ
+
+GitHub Actions [run 52414664429](https://github.com/piyopiyoex/nerves_system_brain/actions/runs/52414664429) は全5項目が成功し、System ビルドは55分29秒だった。対象は `66f1a99` で、タッチ復帰と時計の追加修正は含まない。
+
+- USB NCM だけの端末は外部 NTP サーバーへの経路がなく、PC は同期済みだった。[時計合わせ](../getting-started.md)の監視コマンドと、カレンダーから時計設定を開く操作を追加した。ホストで `mise exec -- mix test --warnings-as-errors`（209件）、リポジトリ直下で `mise exec -- tools/check.sh` に成功した。Just 1.40.0 の `just --unstable --fmt --check` は変更前と同じ既存箇所で差分が出た。
+- タッチ復帰修正と同じビルド設定・検査手順で再転送した。PW-SH6 の slot B は UUID `38ca2cef-4f0b-5feb-e89b-a3bba60f5739`、両スロットとも validated。充電制御有効、RTC 書き込み無効。
+- 再起動中に `timeout 85s mise exec -- just clock-watch` を開始した。初回 SSH 接続はタイムアウトし、再試行で PC との時刻差は0秒になった。合成入力で12月30日を選び、時計設定をキャンセルして選択日が変わらないことと、PC 照合済みの状態を確認した。手動設定を適用し、手動設定済みに変わることを確認した。最後に `just clock-sync-linux` で再度差を0秒にした。NTP は未同期、RTC は未設定のまま。監視コマンドは終了した。

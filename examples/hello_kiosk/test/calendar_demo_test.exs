@@ -18,6 +18,15 @@ defmodule HelloKioskBrain.CalendarDemoTest do
     assert Cal.hint(~D[2026-12-23], :synced) =~ "今日へ"
   end
 
+  test "時計設定と予定のタッチ領域を分け、時刻の確認方法を表示する" do
+    s = Cal.init(~D[2026-12-29])
+    assert Cal.touch(s, 510, 30) == :clock
+    assert Cal.touch(s, 768, 30) == {:agenda, s.date}
+    assert Cal.hint(s.today, :host) =~ "PC"
+    assert Cal.hint(s.today, :manual) =~ "手動"
+    assert Cal.hint(nil, :host) =~ "未設定"
+  end
+
   test "月末を丸め、月境界を日・週単位で移動する" do
     s = Cal.init(~D[2024-01-31])
     assert Cal.key(s, 109).date == ~D[2024-02-29]
