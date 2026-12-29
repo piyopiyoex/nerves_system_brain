@@ -20,6 +20,9 @@ defmodule HelloKioskBrain.Kiosk do
 
   alias HelloKioskBrain.{
     Audio,
+    CalendarDemo,
+    AgendaScreen,
+    MemoDemo,
     CameraMonitor,
     Charger,
     ChargerPolicy,
@@ -290,6 +293,8 @@ defmodule HelloKioskBrain.Kiosk do
     :chg_dialog,
     :papapa,
     :credits,
+    :calendar,
+    :agenda,
     :flight,
     :anim,
     :camera,
@@ -309,7 +314,8 @@ defmodule HelloKioskBrain.Kiosk do
     %{id: :talk, title: "おしゃべり時計", desc: ["キャラが時刻を話す"], color: 0xFFB0C8},
     %{id: :world, title: "世界時計", desc: ["昼と夜の世界地図"], color: 0x6AD0A0},
     %{id: :stars, title: "プラネタリウム", desc: ["東京の星空を早回し"], color: 0xA08CFF},
-    %{id: :memo, title: "お絵描きメモ", desc: ["ペンで手書き・自動で保存"], color: 0xF0E68C}
+    %{id: :memo, title: "お絵描きメモ", desc: ["ペンで手書き・自動で保存"], color: 0xF0E68C},
+    %{id: :calendar, title: "カレンダー", desc: ["月表示・日付別メモ"], color: 0x76DFCA}
   ]
   # 汎用ランナー(:anim 画面)で動くデモ。モジュールは init/1・full/1・frame/2(と任意で event/2・stop/1)を持つ
   @anim_mods %{
@@ -340,6 +346,19 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   @impl true
+  def handle_info({:agenda_loaded, ref, result}, %{screen: :agenda, agenda: %{ref: ref}} = st)
+      when is_reference(ref) do
+    repaint(%{st | agenda: AgendaScreen.loaded(st.agenda, result)})
+  end
+
+  def handle_info({:agenda_loaded, _, _}, st), do: {:noreply, st}
+
+  def handle_info({:calendar_ntp, ref, status}, %{screen: :calendar, ntp_request: ref} = st) do
+    next = Map.put(st, :calendar_ntp, status)
+    if next != st, do: paint(next)
+    {:noreply, next}
+  end
+
   def handle_info(:tick, st) do
     st = ensure_input_subscription(st)
     st = %{st | ticks: st.ticks + 1}
@@ -347,6 +366,19 @@ defmodule HelloKioskBrain.Kiosk do
     st = maybe_power_button(st)
     st = display_event(st, :tick)
     st = background_anim_tick(st)
+
+    st =
+      if st.screen == :calendar and st.standby.mode != :standby do
+        st = if rem(st.ticks, 30) == 0, do: check_calendar_clock(st), else: st
+
+        calendar =
+          CalendarDemo.refresh(st.calendar, CalendarDemo.today()) |> calendar_marks(st.calendar)
+
+        if calendar != st.calendar, do: paint(%{st | calendar: calendar})
+        %{st | calendar: calendar}
+      else
+        st
+      end
 
     # 時報デモが始まったら 5 Hz で再描画(秒の小数まで表示して音と見比べられるように)
     if Process.get(:demo_ticking) != true and HelloKioskBrain.TimeSignal.demo_clock() != nil do
@@ -682,7 +714,12 @@ defmodule HelloKioskBrain.Kiosk do
 
   # --- 入力ディスパッチ -------------------------------------------------------
 
-  # デモ中は NIF スレッドが画面を専有: 任意のタッチ/キーでホームへ戻る
+  defp on_touch(%{screen: :agenda} = st, x, y),
+    do: agenda_result(st, AgendaScreen.touch(st.agenda, x, y))
+
+  defp on_touch(%{screen: :calendar} = st, x, y),
+    do: calendar_result(st, CalendarDemo.touch(st.calendar, x, y))
+
   defp on_touch(%{screen: :demo} = st, _x, _y), do: go(st, :demo_menu)
   defp on_touch(%{screen: :video} = st, _x, _y), do: go(st, :demo_menu)
   defp on_touch(%{screen: :camera} = st, _x, _y), do: go(st, :home)
@@ -1163,6 +1200,12 @@ defmodule HelloKioskBrain.Kiosk do
       do: repaint(check_input(st, code)),
       else: go(st, :touch)
   end
+
+  defp on_key(%{screen: :agenda} = st, code) when code not in [29, 114],
+    do: agenda_result(st, AgendaScreen.key(st.agenda, code))
+
+  defp on_key(%{screen: :calendar} = st, code) when code not in [29, 114],
+    do: calendar_result(st, CalendarDemo.key(st.calendar, code))
 
   defp on_key(%{screen: :demo} = st, code) do
     case Enum.find(@bar, fn {_l, kind, _t, kc} -> kc == code and kind == :tab end) do
@@ -1683,6 +1726,11 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  defp open_confirm_off(%{screen: :agenda} = st) do
+    AgendaScreen.stop(st.agenda)
+    open_confirm_off(Map.delete(%{st | screen: :home}, :agenda))
+  end
+
   defp open_confirm_off(%{screen: :demo} = st) do
     Native.stop_moving_icons()
     open_confirm_off(%{st | screen: :home})
@@ -1823,6 +1871,11 @@ defmodule HelloKioskBrain.Kiosk do
 
   defp in_rect?(px, py, {x, y, w, h}), do: px >= x and px < x + w and py >= y and py < y + h
 
+  defp go(%{screen: :agenda} = st, scr) when scr != :agenda do
+    AgendaScreen.stop(st.agenda)
+    go(Map.delete(%{st | screen: :calendar}, :agenda), scr)
+  end
+
   defp go(%{screen: :demo} = st, scr) when scr != :demo do
     Native.stop_moving_icons()
 
@@ -1868,6 +1921,11 @@ defmodule HelloKioskBrain.Kiosk do
 
   defp go(%{bg_anim: %{mod: _m, s: _s}} = st, scr) when scr != :battery,
     do: go(stop_background_anim(st), scr)
+
+  defp go(%{screen: :anim, anim: %{mod: MemoDemo, s: %{date: date}}} = st, :demo_menu) do
+    calendar = st.calendar |> Map.put(:date, date) |> calendar_marks(nil)
+    go(%{st | screen: :home, anim: nil, calendar: calendar}, :calendar)
+  end
 
   defp go(%{screen: :anim, anim: %{mod: m, s: s}} = st, scr) when scr != :anim do
     if function_exported?(m, :stop, 1), do: m.stop(s)
@@ -2009,6 +2067,12 @@ defmodule HelloKioskBrain.Kiosk do
 
       :flight ->
         Native.render(FlightDemo.full(st.flight.sim))
+
+      :agenda ->
+        Native.render(AgendaScreen.full(st.agenda))
+
+      :calendar ->
+        Native.render(CalendarDemo.full(st.calendar, st.calendar_ntp))
 
       :anim ->
         Native.render(st.anim.mod.full(st.anim.s))
@@ -2192,22 +2256,16 @@ defmodule HelloKioskBrain.Kiosk do
 
   # JST(UTC+9)の日付・時刻。時計が未設定(1970 年起点など)ならグレー表示。
   defp clock_label do
-    jst =
-      :calendar.universal_time()
-      |> :calendar.datetime_to_gregorian_seconds()
-      |> Kernel.+(9 * 3600)
-      |> :calendar.gregorian_seconds_to_datetime()
+    case HelloKioskBrain.BrainClock.local_time() do
+      nil ->
+        {"時刻未設定", @dim}
 
-    {{y, _, _} = date, _time} = jst
+      {date, _} = jst ->
+        wd = Enum.at(~w(月 火 水 木 金 土 日), :calendar.day_of_the_week(date) - 1)
+        ndt = NaiveDateTime.from_erl!(jst)
 
-    if y < 2024 do
-      {"時刻未設定", @dim}
-    else
-      wd = Enum.at(~w(月 火 水 木 金 土 日), :calendar.day_of_the_week(date) - 1)
-      ndt = NaiveDateTime.from_erl!(jst)
-
-      {Calendar.strftime(ndt, "%Y-%m-%d") <> "(#{wd}) " <> Calendar.strftime(ndt, "%H:%M:%S"),
-       @fg}
+        {Calendar.strftime(ndt, "%Y-%m-%d") <> "(#{wd}) " <> Calendar.strftime(ndt, "%H:%M:%S"),
+         @fg}
     end
   end
 
@@ -3589,6 +3647,52 @@ defmodule HelloKioskBrain.Kiosk do
   defp demo_available?(:midi), do: midi_demo_enabled?() and MidiDemo.available?()
   defp demo_available?(_), do: true
 
+  defp calendar_marks(%{date: %{year: y, month: m}} = s, %{
+         date: %{year: y, month: m},
+         marks: marks
+       }),
+       do: Map.put(s, :marks, marks)
+
+  defp calendar_marks(s, _), do: Map.put(s, :marks, CalendarDemo.marked_days(s.date))
+
+  defp agenda_result(st, :exit), do: go(st, :calendar)
+  defp agenda_result(%{agenda: s} = st, s), do: {:noreply, st}
+  defp agenda_result(st, s), do: repaint(%{st | agenda: s})
+
+  defp calendar_result(st, {:agenda, date}) do
+    go(Map.put(st, :agenda, AgendaScreen.start(date)), :agenda)
+  end
+
+  defp calendar_result(st, {:memo, date}) do
+    send(self(), :anim_tick)
+    go(%{st | anim: %{mod: MemoDemo, s: MemoDemo.dated(date)}}, :anim)
+  end
+
+  defp calendar_result(st, :exit), do: go(st, :demo_menu)
+  defp calendar_result(%{calendar: s} = st, s), do: {:noreply, st}
+  defp calendar_result(st, s), do: repaint(%{st | calendar: calendar_marks(s, st.calendar)})
+
+  defp check_calendar_clock(st) do
+    parent = self()
+    ref = make_ref()
+
+    Task.start(fn ->
+      send(parent, {:calendar_ntp, ref, HelloKioskBrain.BrainClock.ntp_status()})
+    end)
+
+    Map.put(st, :ntp_request, ref)
+  end
+
+  defp demo_start(st, :calendar) do
+    st =
+      st
+      |> Map.put(:calendar, calendar_marks(CalendarDemo.init(), nil))
+      |> Map.put(:calendar_ntp, :unknown)
+      |> check_calendar_clock()
+
+    go(st, :calendar)
+  end
+
   defp demo_start(st, :moving_icons) do
     Audio.touch()
     go(st, :demo)
@@ -4135,15 +4239,10 @@ defmodule HelloKioskBrain.Kiosk do
 
   # 現在の日本時間(JST)から編集の初期値を作る。時刻が未設定(2024 年より前)なら 2026-01-01 09:00。
   defp clock_edit_now do
-    {{y, mo, d}, {h, mi, _s}} =
-      :calendar.universal_time()
-      |> :calendar.datetime_to_gregorian_seconds()
-      |> Kernel.+(9 * 3600)
-      |> :calendar.gregorian_seconds_to_datetime()
-
-    if y < 2024,
-      do: %{year: 2026, month: 1, day: 1, hour: 9, minute: 0},
-      else: %{year: y, month: mo, day: d, hour: h, minute: mi}
+    case HelloKioskBrain.BrainClock.local_time() do
+      nil -> %{year: 2026, month: 1, day: 1, hour: 9, minute: 0}
+      {{y, mo, d}, {h, mi, _}} -> %{year: y, month: mo, day: d, hour: h, minute: mi}
+    end
   end
 
   # 欄を 1 つ増減する。月・日・時・分は端で回り込み(日はその月の日数)、年は 2024〜2037 で止める。

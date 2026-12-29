@@ -167,3 +167,13 @@ console host="172.31.85.213":
 [private]
 _check-output:
     @test ! -L o && test ! -L "{{brain_build_dir}}" || { echo "Refusing symlinked build output" >&2; exit 1; }
+
+# USB 接続した端末の時計とホストの差を確認する。
+[positional-arguments]
+clock-status host="172.31.85.213":
+    @bash tools/brain_clock.sh status "$1"
+
+# NTP 未同期で RTC 書き込みが無効な端末の Linux 時計をホストに合わせる。
+[positional-arguments]
+clock-sync-linux host="172.31.85.213":
+    @bash tools/brain_clock.sh sync-linux "$1"

@@ -25,6 +25,10 @@ defmodule HelloKioskBrain.MemoDemo do
 
   def init(_now), do: open(@store)
 
+  def dated(%Date{} = date, dir \\ "/data/hello_kiosk") do
+    open(Path.join(dir, "memo-#{Date.to_iso8601(date)}.bin")) |> Map.put(:date, date)
+  end
+
   @doc false
   def open(path) do
     {strokes, bytes, error} = load(path)
@@ -43,7 +47,7 @@ defmodule HelloKioskBrain.MemoDemo do
   def full(s),
     do: [
       Draw.clear(@paper),
-      paper(),
+      paper(s),
       s.strokes |> Enum.reverse() |> Enum.map(&stroke_cmds/1),
       toolbar(s)
     ]
@@ -118,7 +122,7 @@ defmodule HelloKioskBrain.MemoDemo do
         {:ok, %{s | color: c}, toolbar(%{s | color: c})}
 
       :clear when match_read_error ->
-        next = open(s.path)
+        next = Map.merge(open(s.path), Map.take(s, [:date]))
         {:ok, next, full(next)}
 
       :clear ->
@@ -156,10 +160,12 @@ defmodule HelloKioskBrain.MemoDemo do
 
   # --- 描画 ---
 
-  defp paper do
+  defp paper(s) do
+    title = if s[:date], do: "#{s.date} のメモ", else: "お絵描きメモ(描いたものは自動で保存)"
+
     [
       for(y <- 40..(@canvas_h - 1)//40, do: Draw.line(0, y, @w - 1, y, @grid)),
-      Draw.text(@w - 10, 10, :tr, :jp12, 0xA8A498, "お絵描きメモ(描いたものは自動で保存)")
+      Draw.text(@w - 10, 10, :tr, :jp12, 0x827E71, title)
     ]
   end
 

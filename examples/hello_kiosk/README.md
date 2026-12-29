@@ -18,6 +18,7 @@ PW-SH6 では固定 kernel での `mix burn`、デモ 8 種、USB 音声の再�
 - ホーム、タッチ・キー、デモ、BLE・有線 ENV センサー、音声、設定、電源メニュー。
 - 下部バーの「カメラ」はネットワークカメラの JPEG snapshot を表示する。設定と動作は [カメラモニタの作業記録](docs/worklog/20260926_ネットワークカメラモニタ基本設計.md) を参照。
 - デモ: MovingIcons、フライト、花火、おしゃべり時計、世界時計、プラネタリウム、お絵描きメモ、パパパの二重唱。動画と MIDI はそれぞれ `BRAIN_DEMO_VIDEO=1` / `BRAIN_DEMO_MIDI=1` を指定した firmware で追加する。
+- デモのカレンダーでは `/data/hello_kiosk/calendar.ics` のローカル予定を表示する。日次・週次・月次・年次の繰り返しに対応し、月次・年次では単一の序数付き曜日（例: `BYDAY=-1FR`）も指定できる。詳しい制限は[カレンダー作業記録](../../docs/worklog/20261228-kiosk-calendar.md)を参照。
 - Wi-Fi 設定は VintageNet を使用する。USB HOST / NCM 切替は既存 System helper に委譲する。
 - USB audio は固定 kernel で実機確認済み。Bluetooth speaker と SwitchBot BLE は実験用 kernel での実機確認が残る。Bluetooth speaker と HCI USER scan は排他的。
 - メモ・設定は `/data/hello_kiosk/` に保存する。旧版の `/data/` 直下のファイルは初回にコピーする。

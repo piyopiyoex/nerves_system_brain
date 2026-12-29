@@ -55,4 +55,20 @@ defmodule HelloKioskBrain.MemoDemoTest do
       assert File.read!(path) == bad
     end
   end
+
+  @tag :tmp_dir
+  test "追記できなかった筆跡を破棄し、保存先が戻れば続きから書ける", %{tmp_dir: dir} do
+    path = Path.join(dir, "memo")
+    saved = dot(MemoDemo.open(path))
+    File.rename!(path, path <> ".old")
+    File.mkdir!(path)
+    failed = dot(saved)
+    assert failed.save_error != nil
+    assert failed.strokes == saved.strokes
+    assert failed.bytes == saved.bytes
+    File.rmdir!(path)
+    File.rename!(path <> ".old", path)
+    assert dot(failed).save_error == nil
+    assert length(MemoDemo.open(path).strokes) == 2
+  end
 end

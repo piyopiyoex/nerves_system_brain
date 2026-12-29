@@ -1,0 +1,37 @@
+defmodule HelloKioskBrain.BrainClockTest do
+  use ExUnit.Case, async: true
+  alias HelloKioskBrain.BrainClock
+  @now 1_800_000_000
+
+  test "未設定だけを初期化対象とし、同じ終了値でも読取失敗時は書き込まない" do
+    assert {:error, :clock_unset} = unset = BrainClock.decode_rtc({"brain-rtc: clock unset\n", 1})
+    assert BrainClock.rtc_needs_update?(@now, unset)
+
+    for {msg, reason} <- [
+          {"brain-rtc: lock: busy", :lock_failed},
+          {"brain-rtc: seconds register unavailable", :register_unavailable},
+          {"brain-rtc: PW-SH6 with the kernel RTC disabled is required", :unsupported_target},
+          {"brain-rtc: clock unset unexpectedly", {:exit_status, 1}}
+        ] do
+      assert {:error, ^reason} = error = BrainClock.decode_rtc({msg, 1})
+      refute BrainClock.rtc_needs_update?(@now, error)
+    end
+  end
+
+  test "範囲内の秒だけを採用し差が2秒以内なら更新しない" do
+    assert BrainClock.decode_rtc({"1800000000\n", 0}) == {:ok, @now}
+
+    for text <- ["", "0", "2147483647", "1800000000x"] do
+      assert BrainClock.decode_rtc({text, 0}) == {:error, :invalid_rtc_output}
+    end
+
+    for diff <- -3..3 do
+      assert BrainClock.rtc_needs_update?(@now, {:ok, @now + diff}) == abs(diff) > 2
+    end
+  end
+
+  test "RTC helper と NTP のないホストでも診断できる" do
+    assert %{rtc: {:error, :unavailable}, ntp: :unknown, rtc_writes: false} =
+             BrainClock.diagnostics()
+  end
+end

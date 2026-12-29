@@ -1,5 +1,5 @@
 defmodule HelloKioskBrain.DeviceReport do
-  @moduledoc "更新前後の比較用に、機体名と入力・復旧の集計だけを取得する。"
+  @moduledoc "更新前後の比較用に、機体名、時計の状態と入力・復旧の集計を取得する。"
   alias HelloKioskBrain.{Input, InputLag, TouchWatch}
 
   def unit_name(path \\ "/root/unit_name") do
@@ -18,6 +18,7 @@ defmodule HelloKioskBrain.DeviceReport do
     %{
       unit: unit_name(),
       firmware_uuid: firmware_uuid(),
+      clock: HelloKioskBrain.BrainClock.diagnostics(),
       uptime_s: InputLag.uptime_s(),
       inputs: InputLag.stats(),
       history: InputLag.save_status(),

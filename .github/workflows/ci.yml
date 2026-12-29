@@ -222,9 +222,6 @@ jobs:
           test -s "$app_kmods/hid-cp2112.ko"
           test ! -e "$app_kmods/strres.ko"
 
-      - name: 開発用コマンドで hello_kiosk の firmware を作成
-        run: just kiosk-firmware
-
       - name: STR module を含む実験 firmware を作成
         env:
           BRAIN_KMOD_DIR: ${{ runner.temp }}/pwsh6-str-boot/kmod
@@ -268,6 +265,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes libmnl-dev
+
+      - name: Cache host dependencies
+        uses: actions/cache@v6
+        with:
+          path: examples/hello_kiosk/deps
+          key: hello-kiosk-host-${{ runner.os }}-${{ hashFiles('examples/hello_kiosk/mix.lock', 'examples/hello_kiosk/.tool-versions') }}
+          restore-keys: |
+            hello-kiosk-host-${{ runner.os }}-
 
       - name: Fetch dependencies
         run: mix deps.get

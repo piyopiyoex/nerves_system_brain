@@ -4,6 +4,7 @@
 
 ## 実験機能移植
 
+- [入力復旧と日付別手書きメモ](20261228-kiosk-calendar.md)
 - [12月28日の移植差分と採用判断](20261228-port-review.md)
 - [移植対象一覧と担当段階](20261222-feature-port-inventory.md)
 - [移植元との初回比較・PW-SH6 baseline (P9)](20261217-experimental-feature-baseline.md)
