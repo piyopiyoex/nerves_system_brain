@@ -162,6 +162,14 @@ Nerves に展開させます。Mix の依存ソースは再利用し、コンパ
 ネットワークを切った状態で `mix firmware` を実行できます。依存ソースは一時ディレクトリにコピーし、
 ホストの Erlang、Elixir、Mix archive とシステムツールは引き続き使用します。
 
+### 検査したアーカイブを保存する
+
+変更のない作業コピーで対象コミットの System をビルドし、`tools/check_prebuilt.sh --stage` を実行します。
+System と toolchain の版、PW-SH6 の起動ファイル、オフラインでのビルドと一時イメージを確認します。
+成功すると `.nerves/candidate.<短縮コミットID>.<乱数>/` に両アーカイブと `SHA256SUMS` を保存します。
+既存の Buildroot 出力を再利用するため、リリース用にはクリーンビルドが必要です。
+この操作はタグや GitHub Release を作成しません。配布確認用の資料は別途収集してください。
+
 手動で調べる場合は、ビルド用の作業コピーと、追跡対象のファイルだけを置いた利用者用の作業コピーで
 次を実行し、両方のアーカイブ名が一致することを確認します。取得した起動ファイルの有無で名前は変わりません。
 
@@ -195,5 +203,15 @@ mix nerves.artifact.details
   [ライセンス一覧](https://toolchains.bootlin.com/downloads/releases/licenses/) と照合し、不足分を別途用意します。
 - Buildroot の外から取り込む [起動ファイル](../boot/README.md) と無線用 firmware は、取得元、対応ソース、
   `NOTICE` と `LICENSES/` を個別に確認します。
+
+`tools/prepare_release_review.sh --with-sources` は [取得リスト](release-sources.tsv) のファイルを
+初回に HTTPS で取得し、以降は `.nerves/upstream-review/` のキャッシュを再利用します。
+出力先の `upstream/` にコピーしたファイルの SHA256 を毎回検査します。破損した場合は該当する
+キャッシュファイルを退避して再実行します。SDK や起動ファイルの版を変える際はリストも見直してください。
+
+取得リストの列は SHA256、相対パス、URL です。Bootlin の `summary.csv` にあるソースアーカイブと
+ライセンスファイルに加え、該当版のパッチと series、ツールチェーンのビルド設定を含みます。
+PW-SH6 用には buildbrain と、そのリビジョンが参照する linux-brain、u-boot-brain、nkbin_maker を収集します。
+取得時の照合値はファイルの変化を調べるためのもので、配布条件やバイナリとの一致は別途確認します。
 
 このディレクトリは内部確認用です。パスや作業中のファイル名を含むため、そのまま公開しないでください。
