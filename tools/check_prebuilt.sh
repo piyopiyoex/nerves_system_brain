@@ -16,10 +16,20 @@ esac
 if [[ ${1:-} == --stage ]]; then
     [[ -z $(git status --porcelain) ]] || { echo '配布候補は変更のない作業コピーで作成してください' >&2; exit 1; }
     [[ $(cat VERSION) == "$(cat toolchain/VERSION)" ]] || { echo 'System と toolchain の版が異なります' >&2; exit 1; }
+    metadata=$(tar -xOf o/brain/images/rootfs.tar ./usr/lib/os-release)
+    if ! grep -Fxq 'NERVES_SYSTEM_NAME=nerves_system_brain' <<< "$metadata" ||
+        ! grep -Fxq "NERVES_SYSTEM_VERSION=$(cat VERSION)" <<< "$metadata"; then
+        echo 'rootfs の System 名または版が異なります。just local-build で再生成してください' >&2
+        exit 1
+    fi
     tools/fetch_boot_assets.sh
     for asset in edsh6exe.bin zImage imx28-pwsh6{,-peripheral}.dtb uEnv.{a,b,auto-a,auto-b}.txt; do
         cmp "boot/$asset" "o/brain/images/brain-boot/$asset"
     done
+fi
+if [[ -n ${1:-} && ! -s $app/deps/lovyangfx_elixir/c_src/vendor/lovyangfx/src/LovyanGFX.hpp ]]; then
+    echo 'オフライン検査の前に just kiosk-firmware で LovyanGFX のソースを取得してください' >&2
+    exit 1
 fi
 [[ $(uname -sm) == 'Linux x86_64' ]] || { echo 'Linux x86_64 が必要です' >&2; exit 1; }
 [[ -s o/brain/images/rootfs.tar && -d $app/deps/nerves ]] ||
