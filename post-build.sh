@@ -7,6 +7,9 @@ set -eu
 : "${NERVES_DEFCONFIG_DIR:?Buildroot NERVES_DEFCONFIG_DIR is required}"
 : "${BINARIES_DIR:?Buildroot BINARIES_DIR is required}"
 
+# nerves_system_br は作業ディレクトリ名を使うため、配布する System 名に固定する。
+sed -i 's/^NERVES_SYSTEM_NAME=.*/NERVES_SYSTEM_NAME=nerves_system_brain/' "$TARGET_DIR/usr/lib/os-release"
+
 # Install the PW-SH6 RTC helper on the rootfs so it is available before p4 mounts.
 mkdir -p "${TARGET_DIR}/usr/bin"
 "${HOST_DIR}/bin/arm-linux-gcc" -Os -Wall -Wextra \
