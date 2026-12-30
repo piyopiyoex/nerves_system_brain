@@ -124,6 +124,8 @@ GitHub Actions の `system-build` job は checkout 内の `o/brain` を使い、
 `just local-build` を実行する。Buildroot の download cache は再利用するが、ビルド中間生成物は再利用しない。
 ビルド後に `images/rootfs.tar` と `images/rootfs.ext4` を確認し、開発者と同じ `just kiosk-firmware` で firmware を作成します。`just kiosk-check` で、一時イメージへの書き込み、PW-SH6 用 MBR の補正と読み戻し、slot A のファイルシステムを確認します。実機起動は手元の PW-SH6 で確認します。
 
+PR の差分が `examples/hello_kiosk/lib/**/*.ex`、同アプリの `test/**/*.exs` と README、リポジトリ直下の README、`docs/` の Markdown に収まる場合、実験 kernel と機種別・STR firmware のビルドを省略する。標準 firmware の検証は維持する。従来どおり、直下の README と `docs/` の Markdown だけを変更した PR は System ビルドも省く。`main` への push と、差分を判定できない場合は全構成を検査する。
+
 ## System artifact を確認する（保守者向け）
 
 通常のアプリ開発では不要です。Nerves の標準フローで System artifact をビルドする場合は、依存取得後に次を実行します。

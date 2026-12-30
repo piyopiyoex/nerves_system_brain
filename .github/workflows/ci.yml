@@ -70,13 +70,14 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      app_only: ${{ steps.scope.outputs.app_only }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
-      - name: PR 全体が文書だけの変更か判定
+      - name: PR の変更範囲から実験 kernel の再ビルド要否を判定
         id: scope
         if: github.event_name == 'pull_request'
         env:
@@ -91,6 +92,12 @@ jobs:
 
           if git diff --quiet "$BASE_SHA" HEAD -- . ':(exclude,glob)docs/**/*.md' ':(exclude)README.md'; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE_SHA" HEAD -- . \
+              ':(exclude,glob)docs/**/*.md' ':(exclude)README.md' \
+              ':(exclude)examples/hello_kiosk/README.md' \
+              ':(exclude,glob)examples/hello_kiosk/lib/**/*.ex' \
+              ':(exclude,glob)examples/hello_kiosk/test/**/*.exs'; then
+            echo "app_only=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set up Erlang/Elixir
@@ -135,6 +142,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Check out the pinned Linux source
+        if: needs.system-project.outputs.app_only != 'true'
         uses: actions/checkout@v7
         with:
           repository: brain-hackers/linux-brain
@@ -190,11 +198,13 @@ jobs:
           test -s "o/brain/images/rootfs.ext4"
 
       - name: pinned kernel から STR module を含む boot bundle を作成
+        if: needs.system-project.outputs.app_only != 'true'
         env:
           BRAIN_KERNEL_GIT_DIR: ${{ github.workspace }}/linux-brain-source
         run: just boot-build "$RUNNER_TEMP/pwsh6-str-boot"
 
       - name: PW-SH5 のキーと音声設定を含む実験 boot bundle を作成
+        if: needs.system-project.outputs.app_only != 'true'
         env:
           BRAIN_KERNEL_GIT_DIR: ${{ github.workspace }}/linux-brain-source
         run: |
@@ -209,6 +219,7 @@ jobs:
           test ! -e "$app_kmods/strres.ko"
 
       - name: PW-SH7 のキーと音声設定を含む実験 boot bundle を作成
+        if: needs.system-project.outputs.app_only != 'true'
         env:
           BRAIN_KERNEL_GIT_DIR: ${{ github.workspace }}/linux-brain-source
         run: |
@@ -223,17 +234,23 @@ jobs:
           test ! -e "$app_kmods/strres.ko"
 
       - name: STR module を含む実験 firmware を作成
+        if: needs.system-project.outputs.app_only != 'true'
         env:
           BRAIN_KMOD_DIR: ${{ runner.temp }}/pwsh6-str-boot/kmod
           BRAIN_STR: "1"
         run: just kiosk-firmware
 
-      - name: STR module の梱包と通常 firmware からの除去を確認
+      - name: STR module の梱包を確認
+        if: needs.system-project.outputs.app_only != 'true'
+        run: test -s examples/hello_kiosk/_build/brain_dev/lib/hello_kiosk_brain/priv/kmod/strres.ko
+
+      - name: 通常 firmware を作り、任意の module が残っていないことを確認
         run: |
-          str_module="examples/hello_kiosk/_build/brain_dev/lib/hello_kiosk_brain/priv/kmod/strres.ko"
-          test -s "$str_module"
           just kiosk-firmware
-          test ! -e "$str_module"
+          app_kmods=examples/hello_kiosk/_build/brain_dev/lib/hello_kiosk_brain/priv/kmod
+          for module in strres cdc-acm hid-cp2112; do
+            test ! -e "$app_kmods/$module.ko"
+          done
 
       - name: firmware を一時イメージに書き込み MBR を検証
         run: just kiosk-check
