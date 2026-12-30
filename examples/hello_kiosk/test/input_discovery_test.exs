@@ -29,6 +29,12 @@ defmodule HelloKioskBrain.InputDiscoveryTest do
              :tablet
   end
 
+  test "探索先がない場合も入力機器の再探索を続けられる" do
+    root = Path.join(System.tmp_dir!(), "missing-input-#{System.unique_integer([:positive])}")
+    assert Input.discover_switch_devices(root) == []
+    assert Input.find_named_device("brain-kbd-gpio", root) == nil
+  end
+
   test "discovers switch devices from sysfs fixture" do
     root = Path.join(System.tmp_dir!(), "brain-input-#{System.unique_integer([:positive])}")
     on_exit(fn -> File.rm_rf!(root) end)

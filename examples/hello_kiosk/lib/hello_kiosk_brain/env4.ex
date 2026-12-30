@@ -163,19 +163,20 @@ defmodule HelloKioskBrain.Env4 do
   end
 
   defp usb_present? do
-    Path.wildcard("/sys/bus/usb/devices/*/idVendor")
-    |> Enum.any?(fn f ->
+    HelloKioskBrain.Sysfs.entries("/sys/bus/usb/devices", "")
+    |> Enum.any?(fn device ->
+      f = Path.join(["/sys/bus/usb/devices", device, "idVendor"])
       read_trim(f) == @usb_vid and read_trim(Path.join(Path.dirname(f), "idProduct")) == @usb_pid
     end)
   end
 
   defp find_bus do
-    Path.wildcard("/sys/bus/i2c/devices/i2c-*/name")
-    |> Enum.find_value(fn f ->
+    HelloKioskBrain.Sysfs.entries("/sys/bus/i2c/devices", "i2c-")
+    |> Enum.find_value(fn adapter ->
+      f = Path.join(["/sys/bus/i2c/devices", adapter, "name"])
+
       if String.starts_with?(read_trim(f), "CP2112") do
-        case f
-             |> Path.dirname()
-             |> Path.basename()
+        case adapter
              |> String.replace_prefix("i2c-", "")
              |> Integer.parse() do
           {bus, ""} -> bus

@@ -155,13 +155,12 @@ defmodule HelloKioskBrain.QrReader do
 
   @doc false
   def discover_device(sys_class_tty \\ "/sys/class/tty", dev_root \\ "/dev") do
-    Path.wildcard(Path.join(sys_class_tty, "ttyACM*"))
-    |> Enum.sort()
-    |> Enum.find_value(fn tty_path ->
-      device_path = Path.join(tty_path, "device")
+    HelloKioskBrain.Sysfs.entries(sys_class_tty, "ttyACM")
+    |> Enum.find_value(fn tty ->
+      device_path = Path.join([sys_class_tty, tty, "device"])
 
       if usb_id(device_path) == @usb_id do
-        Path.join(dev_root, Path.basename(tty_path))
+        Path.join(dev_root, tty)
       end
     end)
   end

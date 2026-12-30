@@ -448,6 +448,9 @@ defmodule HelloKioskBrain.Kiosk do
       st.screen == :battery and rem(st.ticks, 60) != 0 ->
         paint_header_only(st)
 
+      st.screen == :demo_menu and rem(st.ticks, @body_every) == 0 ->
+        refresh_demo_menu(st)
+
       st.screen in @header_only_screens and rem(st.ticks, @body_every) != 0 ->
         paint_header_only(st)
 
@@ -4042,13 +4045,32 @@ defmodule HelloKioskBrain.Kiosk do
     ]
   end
 
+  # 前回描いた表示と比較する。起動の可否は決定時にも改めて確認する。
+  defp demo_labels do
+    for card <- @demo_cards, into: %{} do
+      {card.id, unless(demo_available?(card.id), do: unavailable_label(card.id))}
+    end
+  end
+
+  defp refresh_demo_menu(st) do
+    labels = demo_labels()
+
+    if labels == Process.get(:drawn_demo_labels) do
+      paint_header_only(st)
+    else
+      paint(Map.put(st, :demo_labels, labels))
+    end
+  end
+
   defp demo_menu(st) do
+    labels = Map.get_lazy(st, :demo_labels, &demo_labels/0)
+    Process.put(:drawn_demo_labels, labels)
     sel = Map.get(st, :demo_sel, 0)
 
     cards =
       for {c, i} <- Enum.with_index(@demo_cards) do
         {x, y, w, h} = DemoMenu.rect(i)
-        ok = demo_available?(c.id)
+        ok = is_nil(labels[c.id])
 
         [
           Draw.rrect(x, y, w, h, 12, @panel),
@@ -4059,7 +4081,7 @@ defmodule HelloKioskBrain.Kiosk do
           end,
           if(ok,
             do: Draw.text(x + w - 12, y + h - 14, :mr, :jp16, @accent, ">"),
-            else: Draw.text(x + w - 12, y + h - 14, :mr, :jp12, @warn, unavailable_label(c.id))
+            else: Draw.text(x + w - 12, y + h - 14, :mr, :jp12, @warn, labels[c.id])
           )
         ]
       end
