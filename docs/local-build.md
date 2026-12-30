@@ -105,8 +105,8 @@ mix nerves.info
 ```
 
 `just local-env` は Buildroot output から Nerves 2 用の local System artifact directory を用意し、
-`NERVES_SYSTEM` と `NERVES_TOOLCHAIN` を設定する。`mix nerves.info` で
-`nerves_system_brain` とローカルの `NERVES_SYSTEM` が選ばれていることを確認する。Buildroot output の再利用は
+`NERVES_SYSTEM` と `NERVES_TOOLCHAIN` を設定する。`mix nerves.info` でツールの版を確認し、
+`printf '%s\n' "$NERVES_SYSTEM" "$NERVES_TOOLCHAIN"` で参照先を確認する。Buildroot output の再利用は
 ローカル開発用であり、リリース検証は CI のクリーンビルドで行う。
 
 ## 問題の切り分け
@@ -140,5 +140,28 @@ MIX_TARGET=brain mix nerves.artifact.build nerves_system_brain --full
 `nerves_system_br`、Buildroot、toolchain の情報は[作業記録](worklog/20261220-nerves-artifact-build.md)を参照してください。
 System build は `images/fwup.conf` と `images/brain-boot/` を archive に含めます。
 手元の System archive がこれらを含まない場合は作り直してください。
-独立 toolchain artifact の生成・配布は別途確認が必要です。
-下流 firmware 開発時は、前節のとおり checkout 内の Buildroot output を使う方法も利用できます。
+
+### 配布前の確認
+
+PW-SH6 用の System（portable）と開発 PC 用の toolchain（Linux x86_64）は別々のアーカイブです。
+端末に直接書き込む `.fw` は、これらを使ってアプリ側で作成します。公開前は通常の開発に前節の `just local-env` を使ってください。
+
+配布候補の検査では、ビルド用の作業コピーと、追跡対象のファイルだけを置いた利用者用の作業コピーで
+次を実行し、両方のアーカイブ名が一致することを確認します。取得した起動ファイルの有無で名前は変わりません。
+
+```sh
+cd examples/hello_kiosk
+unset NERVES_SYSTEM NERVES_TOOLCHAIN NERVES_SDK_IMAGES NERVES_SDK_SYSROOT CROSSCOMPILE
+export MIX_TARGET=brain
+mix deps.get
+mix nerves.artifact.details
+```
+
+利用者側では空の作業ディレクトリを作り、`NERVES_DL_DIR`、`NERVES_ARTIFACTS_DIR`、`MIX_BUILD_ROOT` を
+それぞれその下の `dl`、`artifacts`、`build` に設定します。配布候補を `$NERVES_DL_DIR/<パッケージ名>-<版>/` に置き、
+`mix nerves.artifact.details` で両方が `downloaded` になったら `mix firmware` を実行します。
+生成物は `../../tools/burn_brain_sd.sh --check-image "$MIX_BUILD_ROOT/brain_dev/nerves/images/hello_kiosk_brain.fw"` で確認できます。
+
+別アプリでも PW-SH6 では `config :nerves, :firmware, rootfs_type: :ext4` を指定し、System の `fwup.conf` を使います。
+機種や起動ファイルを変更する場合は、従来どおりローカル System と機種別の検証スクリプトを使います。
+初回書き込みには [MBR 補正を含む手順](getting-started.md) が必要です。

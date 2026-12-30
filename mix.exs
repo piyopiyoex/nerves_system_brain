@@ -71,7 +71,8 @@ defmodule NervesSystemBrain.MixProject do
         {"TARGET_ABI", "gnueabi"},
         {"TARGET_GCC_FLAGS", "-marm -mcpu=arm926ej-s -mfloat-abi=soft"}
       ],
-      checksum: package_files()
+      # 利用ガイドの更新だけで配布済みの System を無効にしない。
+      checksum: package_files() -- ["docs", "README.md"]
     ]
   end
 
@@ -98,14 +99,24 @@ defmodule NervesSystemBrain.MixProject do
       "LICENSES/*",
       "NOTICE",
       "docs",
-      "boot",
+      # 取得した固定版の 3 ファイルは tools/fetch_boot_assets.sh の SHA256 で管理する。
+      # 取得前の利用者と取得後のビルド環境で同じ artifact 名にする。
+      "boot/README.md",
+      "boot/imx28-pwsh6-peripheral.dt*",
+      "boot/uEnv*.txt",
+      "boot/patches",
+      "boot/uboot-patches",
       "fwup_include",
       "lib",
       "rootfs_overlay",
       "tools",
       "src/brain_rtc.c",
       "src/brain_fsync_dir.c",
-      "toolchain",
+      "toolchain/lib",
+      "toolchain/UPSTREAM",
+      "toolchain/VERSION",
+      "toolchain/defconfig",
+      "toolchain/mix.exs",
       "busybox.fragment",
       "Config.in",
       "fwup.conf",
