@@ -397,12 +397,13 @@ defmodule HelloKioskBrain.Input do
 
   @doc false
   def find_named_device(name, root \\ "/sys/class/input", dev_root \\ "/dev/input") do
-    Path.wildcard(Path.join(root, "event*/device/name"))
-    |> Enum.find_value(fn path ->
+    HelloKioskBrain.Sysfs.entries(root, "event")
+    |> Enum.find_value(fn event ->
+      path = Path.join([root, event, "device", "name"])
+
       case File.read(path) do
         {:ok, value} ->
           if String.trim(value) == name do
-            event = path |> Path.dirname() |> Path.dirname() |> Path.basename()
             Path.join(dev_root, event)
           end
 
@@ -414,15 +415,16 @@ defmodule HelloKioskBrain.Input do
 
   @doc false
   def discover_switch_devices(root \\ "/sys/class/input", dev_root \\ "/dev/input") do
-    Path.wildcard(Path.join(root, "event*/device/capabilities/sw"))
-    |> Enum.filter(fn path ->
+    HelloKioskBrain.Sysfs.entries(root, "event")
+    |> Enum.filter(fn event ->
+      path = Path.join([root, event, "device", "capabilities", "sw"])
+
       case File.read(path) do
         {:ok, bits} -> switch_capable?(bits)
         _ -> false
       end
     end)
-    |> Enum.map(fn path ->
-      event = path |> Path.dirname() |> Path.dirname() |> Path.dirname() |> Path.basename()
+    |> Enum.map(fn event ->
       Path.join(dev_root, event)
     end)
   end
