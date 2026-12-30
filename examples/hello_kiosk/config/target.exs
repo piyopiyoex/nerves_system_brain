@@ -7,11 +7,12 @@ config :nerves_motd,
     IO.ANSI.reset()
   ]
 
-# Nerves の fwup 呼び出し前に機種別 boot files を確定する。
-# fwup には NERVES_FW_* が渡るが BRAIN_* は渡らないため、helper が
-# 機種別の静的 fwup.conf を生成する。テストが target config を読むだけの
-# 場合は Nerves 環境がないため、helper は実行しない。
-if nerves_system = System.get_env("NERVES_SYSTEM") do
+# PW-SH6 は System 同梱の fwup.conf をそのまま使う。
+config :nerves, :firmware, rootfs_type: :ext4
+
+if System.get_env("BRAIN_MODEL", "sh6") != "sh6" or
+     System.get_env("BRAIN_BOOT_DIR") != nil or System.get_env("BRAIN_SELECTORS_DIR") != nil do
+  nerves_system = System.fetch_env!("NERVES_SYSTEM")
   fwup_prepare = Path.join(nerves_system, "scripts/prepare_fwup_config.sh")
 
   fwup_conf =
@@ -26,10 +27,7 @@ if nerves_system = System.get_env("NERVES_SYSTEM") do
         raise "failed to prepare model-specific fwup.conf (#{status}):\n#{output}"
     end
 
-  # PW-SH 系の A/B rootfs image には ext4 を使う。
-  config :nerves, :firmware, rootfs_type: :ext4, fwup_conf: fwup_conf
-else
-  config :nerves, :firmware, rootfs_type: :ext4
+  config :nerves, :firmware, fwup_conf: fwup_conf
 end
 
 # Follow the normal Nerves application composition: infrastructure starts

@@ -5,7 +5,7 @@
 set -euo pipefail
 
 : "${NERVES_SYSTEM:?source the Nerves environment first}"
-: "${NERVES_SDK_IMAGES:?source the Nerves environment first}"
+: "${NERVES_SDK_IMAGES:=$NERVES_SYSTEM/images}"
 MODEL=${BRAIN_MODEL:-sh6}
 case "$MODEL" in
     sh1) BOOTLOADER_FILENAME=edsa1exe.bin ;;

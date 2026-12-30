@@ -210,6 +210,8 @@ defmodule HelloKioskBrainTest do
     system_config = File.read!(system_path)
     target_path = Path.expand("../config/target.exs", __DIR__)
     target_config = Config.Reader.read!(target_path, env: :prod, target: :brain)
+    assert target_config[:nerves][:firmware][:rootfs_type] == :ext4
+    assert target_config[:nerves][:firmware][:fwup_conf] == nil
     kiosk_erlinit = target_config[:nerves][:erlinit]
 
     assert system_config =~ "--run-on-exit /bin/sh"
