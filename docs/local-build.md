@@ -215,3 +215,38 @@ PW-SH6 用には buildbrain と、そのリビジョンが参照する linux-bra
 取得時の照合値はファイルの変化を調べるためのもので、配布条件やバイナリとの一致は別途確認します。
 
 このディレクトリは内部確認用です。パスや作業中のファイル名を含むため、そのまま公開しないでください。
+
+### GitHub Release の準備と取得試験
+
+以下はリポジトリのルートで実行します。`candidate` と `review` は同じコミットで
+`tools/check_prebuilt.sh --stage` と `tools/prepare_release_review.sh --with-sources` が
+それぞれ表示したディレクトリに設定してください。
+
+```sh
+release/verify.sh "$candidate"
+release/sources.sh "$review"
+```
+
+最初のコマンドは配布候補のハッシュを照合し、ループバック上の一時 HTTP サーバーに
+GitHub Releases と同じパスで配置します。Nerves の取得先だけをこのサーバーに変更し、
+空のキャッシュで取得した両ファイルを元の候補と比較します。サーバーの停止後に
+`mix firmware` と一時イメージ検査を実行します。GitHub への書き込みはありません。
+
+次のコマンドは確認資料と現在のコミットを照合し、対応ソース候補と `sources.SHA256SUMS` を作ります。
+System のビルド用ファイル、Buildroot のソースとパッチ、依存ソースとライセンス、
+起動ファイルのソース、Open ATH9K HTC 1.4.0 と nerves_system_br の取得物を含みます。
+生成した Buildroot 設定の絶対パス、作業コピーの差分一覧、Bootlin SDK のバイナリ一式は含めません。
+[Buildroot のマニュアル](https://buildroot.org/downloads/manual/manual.html) を参照し、
+警告、収録物と実際のビルドの対応、ファームウェアの再配布条件、同梱すべき表示を公開前に確認します。
+
+配布物の確認が済み、対象のコミットに `v<VERSION>` タグが GitHub 上で作成済みの場合に限り、
+下書き作成担当者が `sources` に対応ソース候補のディレクトリを設定して次を実行します。
+この操作は GitHub に下書きを作成し、3 本のアーカイブと 2 本の照合ファイルを送信します。
+
+```sh
+release/verify.sh "$candidate" --draft "$sources"
+```
+
+下書きはプレリリース扱いです。タグ作成と公開は自動化していません。
+公開後は `release/verify.sh "$candidate" --published` で実際の GitHub Releases から
+`mix nerves.artifact.get` で取得し、手元の候補との一致と firmware の生成を確認します。
