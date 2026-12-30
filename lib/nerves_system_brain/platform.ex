@@ -142,8 +142,9 @@ defmodule NervesSystemBrain.Platform do
       copy_tree_following_root_link!(Path.join(reusable_build, "staging"), archive_root)
       copy_tree!(Path.join(reusable_build, "images"), Path.join(archive_root, "images"))
 
-      copy_optional_tree!(Path.join(reusable_build, "legal-info"), archive_root)
-      copy_optional_file!(Path.join(reusable_build, ".config"), archive_root)
+      # 絶対パスを含む設定と配布確認用の資料は別に管理する。
+      copy_files!(package.path, archive_root, ["NOTICE"])
+      copy_tree!(Path.join(package.path, "LICENSES"), Path.join(archive_root, "LICENSES"))
       overlay_brain_files!(package, archive_root)
 
       File.write!(Path.join(archive_root, "nerves-system.tag"), package.version <> "\n")
@@ -208,12 +209,6 @@ defmodule NervesSystemBrain.Platform do
         File.cp!(source, Path.join(destination_dir, file))
       end
     end)
-  end
-
-  defp copy_optional_file!(source, destination_dir) do
-    if File.regular?(source) do
-      File.cp!(source, Path.join(destination_dir, Path.basename(source)))
-    end
   end
 
   defp copy_optional_tree!(source, destination_dir) do

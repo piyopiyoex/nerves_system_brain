@@ -7,12 +7,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 app=examples/hello_kiosk
-[[ $# -le 1 ]] || { echo "Usage: $0 [--isolated]" >&2; exit 2; }
+[[ $# -le 1 ]] || { echo "Usage: $0 [--isolated|--stage]" >&2; exit 2; }
 case "${1:-}" in
-    --isolated) command -v bwrap >/dev/null || { echo 'bubblewrap が必要です' >&2; exit 1; } ;;
+    --isolated|--stage) command -v bwrap >/dev/null || { echo 'bubblewrap が必要です' >&2; exit 1; } ;;
     '') ;;
-    *) echo "Usage: $0 [--isolated]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--isolated|--stage]" >&2; exit 2 ;;
 esac
+if [[ ${1:-} == --stage ]]; then
+    [[ -z $(git status --porcelain) ]] || { echo '配布候補は変更のない作業コピーで作成してください' >&2; exit 1; }
+    [[ $(cat VERSION) == "$(cat toolchain/VERSION)" ]] || { echo 'System と toolchain の版が異なります' >&2; exit 1; }
+    tools/fetch_boot_assets.sh
+    for asset in edsh6exe.bin zImage imx28-pwsh6{,-peripheral}.dtb uEnv.{a,b,auto-a,auto-b}.txt; do
+        cmp "boot/$asset" "o/brain/images/brain-boot/$asset"
+    done
+fi
 [[ $(uname -sm) == 'Linux x86_64' ]] || { echo 'Linux x86_64 が必要です' >&2; exit 1; }
 [[ -s o/brain/images/rootfs.tar && -d $app/deps/nerves ]] ||
     { echo 'just local-build と just kiosk-firmware を先に実行してください' >&2; exit 1; }
@@ -35,7 +43,7 @@ names "$root" > "$work/expected"
 [[ $(wc -l < "$work/expected") == 2 ]]
 mkdir "$work/src"
 git ls-files -z | tar -cf - --null -T - | tar -xf - -C "$work/src"
-if [[ ${1:-} == --isolated ]]; then
+if [[ -n ${1:-} ]]; then
     cp -a "$root/$app/deps" "$work/src/$app/deps"
 else
     ln -s "$root/$app/deps" "$work/src/$app/deps"
@@ -59,7 +67,7 @@ MIX_BUILD_ROOT="$work/producer" NERVES_SYSTEM="$root/o/brain" NERVES_TOOLCHAIN="
       IO.puts("#{name} (#{File.stat!(file).size} bytes)")
     end'
 
-if [[ ${1:-} == --isolated ]]; then
+if [[ -n ${1:-} ]]; then
     # 利用者側ではビルド元の絶対パスとネットワークを使えないようにする。
     mkdir "$work/home"
     bwrap --unshare-net --die-with-parent --ro-bind / / --dev /dev --proc /proc \
@@ -78,3 +86,14 @@ echo 'int main(void) { return 0; }' | "$sdk/bin/arm-linux-gcc" -x c - -o "$work/
 printf '#include <vector>\nint main() { return std::vector<int>().size(); }\n' |
     "$sdk/bin/arm-linux-g++" -x c++ - -o "$work/cpp"
 tools/burn_brain_sd.sh --check-image "$MIX_BUILD_ROOT/brain_dev/nerves/images/hello_kiosk_brain.fw"
+
+if [[ ${1:-} == --stage ]]; then
+    system="$NERVES_ARTIFACTS_DIR/nerves_system_brain-$(cat VERSION)"
+    [[ -s $system/NOTICE && -d $system/LICENSES && ! -e $system/.config && ! -e $system/legal-info ]]
+    out=$(mktemp -d "$root/.nerves/candidate.$(git rev-parse --short HEAD).XXXXXXXX")
+    while read -r name; do
+        cp "$NERVES_DL_DIR"/*/"$name" "$out/"
+    done < "$work/expected"
+    (cd "$out" && sha256sum -- *.tar.gz *.tar.xz > SHA256SUMS && sha256sum --check SHA256SUMS)
+    echo "配布候補: $out"
+fi
