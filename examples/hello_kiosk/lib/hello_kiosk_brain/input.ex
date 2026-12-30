@@ -20,15 +20,7 @@ defmodule HelloKioskBrain.Input do
 
   @touch_name "mxs-lradc-ts"
   @key_name "brain-kbd-gpio"
-  @scr_w 854
-  @scr_h 480
-
-  # Touch calibration (measured on device 2026-09-04): the panel does not span
-  # the full 0..4095 ADC range. Empirically x ~195..3897, y ~331..3849.
-  @cal_x_min 195
-  @cal_x_max 3897
-  @cal_y_min 331
-  @cal_y_max 3849
+  alias HelloKioskBrain.TouchCal
 
   # evdev constants
   @ev_key 0x01
@@ -62,6 +54,9 @@ defmodule HelloKioskBrain.Input do
     {:ok,
      %{
        sub: sub,
+       cal: TouchCal.load(),
+       raw: nil,
+       samples: [],
        startup_pending: true,
        x: 0,
        y: 0,
@@ -90,7 +85,10 @@ defmodule HelloKioskBrain.Input do
   def cal, do: GenServer.call(__MODULE__, :cal)
 
   @doc "タッチ座標の既定の換算範囲を返す。"
-  def default_cal, do: {@cal_x_min, @cal_x_max, @cal_y_min, @cal_y_max}
+  def default_cal, do: TouchCal.default()
+
+  @doc "校正中は通常のペン入力に代えて、指を離した時に各軸の中央値を返す。"
+  def raw_mode(ref), do: GenServer.cast(__MODULE__, {:raw_mode, self(), ref})
 
   @doc "換算範囲を実行中だけ変更する。:default で既定値に戻す。"
   def set_cal(:default), do: set_cal(default_cal())
@@ -126,8 +124,17 @@ defmodule HelloKioskBrain.Input do
 
     send(pid, {:posture, state.posture})
     unless state.startup_pending, do: send(pid, :startup_input_ready)
+    state = if state.sub == pid, do: state, else: reset_raw(state, nil)
     {:noreply, Map.put(%{state | sub: pid}, :timed, mode == :subscribe_timed)}
   end
+
+  def handle_cast({:raw_mode, pid, ref}, %{sub: pid} = state),
+    do: {:noreply, reset_raw(state, ref)}
+
+  def handle_cast({:raw_mode, _, _}, state), do: {:noreply, state}
+
+  defp reset_raw(state, ref),
+    do: Map.merge(state, %{raw: ref, down: false, pen: false, samples: []})
 
   @impl true
   # 触れている間は、サンプルの区切り(EV_SYN)ごとに座標を {:pen, ...} で送る(手書きメモ用)。
@@ -145,6 +152,11 @@ defmodule HelloKioskBrain.Input do
   # Drop rather than replay input received before initial sensor discovery.
   def handle_info({:ev, _, _, _, _}, %{startup_pending: true} = state),
     do: {:noreply, state}
+
+  def handle_info({:ev, :touch, 0, 0, _}, %{down: true, raw: ref} = s) when is_reference(ref) do
+    samples = if length(s.samples) < 400, do: [{s.x, s.y} | s.samples], else: s.samples
+    {:noreply, %{s | samples: samples}}
+  end
 
   def handle_info({:ev, :touch, 0, 0, _}, %{down: true} = state) do
     {px, py} = screen_xy(state)
@@ -433,7 +445,19 @@ defmodule HelloKioskBrain.Input do
   defp touch_btn(state, 1) do
     if Map.get(state.switches, 0) == {:lid, :closed},
       do: state,
-      else: %{state | down: true}
+      else: %{state | down: true, samples: []}
+  end
+
+  defp touch_btn(%{down: true, raw: ref} = s, 0) when is_reference(ref) do
+    n = length(s.samples)
+
+    if n >= 3 do
+      {xs, ys} = Enum.unzip(s.samples)
+      median = fn values -> Enum.at(Enum.sort(values), div(n, 2)) end
+      notify(s, {:touch_raw, ref, median.(xs), median.(ys)})
+    end
+
+    reset_raw(s, ref)
   end
 
   defp touch_btn(%{down: true} = state, 0) do
@@ -446,19 +470,7 @@ defmodule HelloKioskBrain.Input do
 
   defp touch_btn(state, _), do: state
 
-  defp screen_xy(state) do
-    {x0, x1, y0, y1} = Map.get(state, :cal, default_cal())
-    px = map_axis(state.x, x0, x1, @scr_w - 1)
-    # 画面の Y 軸は ADC と逆向き。
-    py = @scr_h - 1 - map_axis(state.y, y0, y1, @scr_h - 1)
-    {px, py}
-  end
-
-  # Map a raw ADC value in [lo, hi] to [0, out], clamped.
-  defp map_axis(raw, lo, hi, out) do
-    v = div((raw - lo) * out, hi - lo)
-    v |> max(0) |> min(out)
-  end
+  defp screen_xy(state), do: TouchCal.to_screen(state.cal, state.x, state.y)
 
   defp notify(%{sub: pid, timed: true, event_us: us}, msg)
        when is_pid(pid) and

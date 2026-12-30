@@ -105,8 +105,18 @@ defmodule HelloKioskBrain.Kiosk do
   @aout_usb {564, 390, 250, 60}
   # ホーム「ディスプレイ」行のボタン(明るさ 5 段階ダイアログ)
   @bl_row_btn {510, 90, 344, 36}
-  # 設定画面の「時計」行(ボタン)と、時計ダイアログの部品。5 つの欄(年/月/日/時/分)それぞれに [+] 値 [-]
-  @set_clock_btn {196, 90, 600, 36}
+  # 設定画面とタッチ校正の操作領域
+  alias HelloKioskBrain.{TouchCal, DeviceReport, SettingsRows}
+  @set_visible SettingsRows.visible()
+  @set_up {806, 88, 44, 116}
+  @set_down {806, 298, 44, 116}
+  # タッチパネルの校正の画面の部品(入口の 3 つのボタン、確認の「これで決定」「元に戻す」、確認の秒数)
+  @tcal_start {90, 330, 210, 64}
+  @tcal_reset {322, 330, 210, 64}
+  @tcal_close {554, 330, 210, 64}
+  @tcal_ok {227, 250, 400, 90}
+  @tcal_undo {327, 370, 200, 56}
+  @tcal_secs 10
   @clk_fields [:year, :month, :day, :hour, :minute]
   @clk_cx [120, 270, 410, 570, 710]
   @clk_up_y 130
@@ -116,15 +126,6 @@ defmodule HelloKioskBrain.Kiosk do
   @clk_apply {220, 392, 180, 60}
   @clk_cancel {460, 392, 180, 60}
   # 設定画面の「Wi-Fi」行(ボタン)と、Wi-Fi ダイアログの部品(2 つの入力欄 + 画面キーボード 5 行 + ボタン 3 つ)
-  @set_wifi_btn {196, 134, 600, 36}
-  @set_net_btn {196, 178, 600, 36}
-  @set_camera_btn {196, 222, 600, 36}
-  @set_camera_chg_btn {196, 266, 600, 36}
-  @set_chg_btn {196, 222, 600, 36}
-  @set_update_btn {196, 266, 600, 36}
-  @set_update_chg_btn {196, 310, 600, 36}
-  @set_dim_btn {196, 350, 600, 30}
-  @set_stb_btn {196, 386, 600, 30}
   # 自動 standby は既存どおり120秒。減光はそれより前の 0 / 30 / 60 秒から選ぶ。
   @dim_steps [0, 30, 60]
   @dim_btn_w 150
@@ -232,7 +233,10 @@ defmodule HelloKioskBrain.Kiosk do
     Pswitch.clear(devmem)
 
     st = %{
-      unit_name: HelloKioskBrain.DeviceReport.unit_name(),
+      unit_name: DeviceReport.custom_name() || DeviceReport.cpu_serial(),
+      set_top: 0,
+      tcal: nil,
+      ser: nil,
       standby:
         HelloKioskBrain.Standby.new(
           System.monotonic_time(:millisecond),
@@ -300,6 +304,8 @@ defmodule HelloKioskBrain.Kiosk do
   @no_tick_screens [
     :wifi_dialog,
     :camera_dialog,
+    :serial_dialog,
+    :tcal,
     :chg_dialog,
     :papapa,
     :credits,
@@ -511,7 +517,9 @@ defmodule HelloKioskBrain.Kiosk do
 
   def handle_info({:DOWN, ref, :process, _pid, _reason}, %{input_monitor: ref} = st)
       when is_reference(ref) do
-    st = cancel_touch(%{st | input_monitor: nil, startup_input_ready: false})
+    st =
+      cancel_touch(%{st | input_monitor: nil, startup_input_ready: false}) |> leave_calibration()
+
     st = display_event(st, {:lid, :unknown})
     {:noreply, display_event(st, {:tablet, :unknown})}
   end
@@ -529,6 +537,8 @@ defmodule HelloKioskBrain.Kiosk do
 
     {:noreply, if(pending, do: display_event(st, :activity), else: st)}
   end
+
+  def handle_info(:touch_disconnected, %{screen: :tcal} = st), do: tcal_cancel(st)
 
   def handle_info(:touch_disconnected, st) do
     {:noreply, cancel_touch(st)}
@@ -549,6 +559,31 @@ defmodule HelloKioskBrain.Kiosk do
 
     result
   end
+
+  def handle_info({:touch_raw, ref, x, y}, %{screen: :tcal, tcal: %{ref: ref} = t} = st) do
+    {st, consume} = display_activity(st, :touch)
+    if consume, do: {:noreply, st}, else: tcal_sample(st, t, x, y)
+  end
+
+  def handle_info({:touch_raw, _, _, _}, st), do: {:noreply, st}
+
+  def handle_info(
+        {:tcal_tick, ref},
+        %{screen: :tcal, tcal: %{stage: :confirm, ref: ref} = t} = st
+      ) do
+    left = t.deadline - System.monotonic_time(:millisecond)
+
+    if left <= 0 do
+      tcal_cancel(st)
+    else
+      t = %{t | left: div(left + 999, 1000)}
+      Process.send_after(self(), {:tcal_tick, ref}, min(left, 1000))
+      Native.render(tcal_countdown(t))
+      {:noreply, %{st | tcal: t}}
+    end
+  end
+
+  def handle_info({:tcal_tick, _}, st), do: {:noreply, st}
 
   def handle_info({:touch, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
   def handle_info({:key, _, _}, %{startup_input_ready: false} = st), do: {:noreply, st}
@@ -760,6 +795,29 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # --- 入力ディスパッチ -------------------------------------------------------
+
+  # 「シリアル」の編集: 画面キーボードで入力、「保存」で /root/unit_name に書く(空なら消して CPU の番号に戻す)
+  defp on_touch(%{screen: :serial_dialog} = st, x, y) do
+    cond do
+      in_rect?(x, y, @wf_show) -> serial_press(st, :clear)
+      in_rect?(x, y, @wf_save) -> serial_save(st)
+      in_rect?(x, y, @wf_cancel) -> go(Map.put(st, :ser, nil), :settings)
+      action = wf_key_at(%{wf: st.ser}, x, y) -> serial_press(st, action)
+      true -> {:noreply, st}
+    end
+  end
+
+  defp on_touch(%{screen: :tcal, tcal: %{stage: :menu}} = st, x, y) do
+    cond do
+      in_rect?(x, y, @tcal_start) -> tcal_start(st)
+      in_rect?(x, y, @tcal_reset) -> tcal_reset(st)
+      in_rect?(x, y, @tcal_close) -> go(%{st | tcal: nil}, :settings)
+      true -> {:noreply, st}
+    end
+  end
+
+  defp on_touch(%{screen: :tcal, tcal: %{stage: :fail}} = st, _, _), do: tcal_start(st)
+  defp on_touch(%{screen: :tcal} = st, _, _), do: {:noreply, st}
 
   defp on_touch(%{screen: :word} = st, x, y), do: word_result(st, WordDemo.touch(st.word, x, y))
 
@@ -1180,51 +1238,8 @@ defmodule HelloKioskBrain.Kiosk do
         end
 
       # 設定画面の「時計」行(ボタン)→ 日時の設定ダイアログ
-      st.screen == :settings and in_rect?(x, y, @set_clock_btn) ->
-        Audio.touch()
-        repaint(%{st | screen: :clock_dialog, clock_edit: clock_edit_now(), set_msg: nil})
-
-      # 設定画面の「Wi-Fi」行(ボタン)→ SSID・パスワードの入力ダイアログ
-      st.screen == :settings and in_rect?(x, y, @set_wifi_btn) ->
-        Audio.touch()
-        repaint(%{st | screen: :wifi_list, set_msg: nil})
-
-      st.screen == :settings and in_rect?(x, y, camera_setting_btn()) ->
-        Audio.touch()
-        camera_url_open(st)
-
-      st.screen == :settings and in_rect?(x, y, @set_net_btn) ->
-        Audio.touch()
-
-        case NetMode.set(NetMode.next_mode(NetMode.mode())) do
-          :ok ->
-            repaint(%{st | set_msg: nil})
-
-          {:error, :busy} ->
-            repaint(%{st | set_msg: {:error, "接続モードを変更中です"}})
-
-          {:error, reason} ->
-            repaint(%{st | set_msg: {:error, "接続モードを変更できません: #{inspect(reason)}"}})
-        end
-
-      st.screen == :settings and Charger.control_available?() and in_rect?(x, y, @set_chg_btn) ->
-        Audio.touch()
-        repaint(%{st | screen: :chg_dialog, set_msg: nil})
-
-      st.screen == :settings and in_rect?(x, y, @set_dim_btn) ->
-        Audio.touch()
-        repaint(%{st | screen: :dim_dialog, set_msg: nil})
-
-      st.screen == :settings and in_rect?(x, y, @set_stb_btn) ->
-        Audio.touch()
-        repaint(%{st | screen: :stb_dialog, set_msg: nil})
-
-      st.screen == :settings and in_rect?(x, y, update_btn()) ->
-        Audio.touch()
-        go(st, :fw)
-
       st.screen == :settings ->
-        {:noreply, st}
+        settings_touch(st, x, y)
 
       # 音声デモ画面のボタン(バー以外のタップ)
       st.screen == :spare2 ->
@@ -1242,8 +1257,46 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
-  # デモ画面(全画面アニメ)のキー: 下部バーに対応するキーならその画面へ直接移る(以前は常にホームへ戻り、
-  # 目的の画面へは 2 回押す必要があった)。デモのキー自体と、対応のないキーはホームへ戻る。
+  defp on_key(%{screen: :settings} = st, 103), do: set_scroll(%{st | last_key: 103}, -1)
+  defp on_key(%{screen: :settings} = st, 108), do: set_scroll(%{st | last_key: 108}, 1)
+
+  # 設定画面: T キーでタッチパネルの校正を開く(タッチが大きくずれた機体でも入れるように)
+  defp on_key(%{screen: :settings} = st, 20), do: tcal_open(%{st | last_key: 20})
+
+  # タッチパネルの校正のキー。入口: 決定(28)= 始める、削除(14)= 初期値に戻す、ほか = 閉じる。
+  # 印の途中・確認の画面: どのキーでも取り消し(元の値に戻す)。確認はタッチでだけ決定できる(新しい値で押せることの確かめ)
+  defp on_key(%{screen: :tcal} = st, code) do
+    case Map.get(st, :tcal) do
+      %{stage: :menu} when code == 28 -> tcal_start(st)
+      %{stage: :menu} when code == 14 -> tcal_reset(st)
+      %{stage: :menu} -> go(Map.put(st, :tcal, nil), :settings)
+      _ -> tcal_cancel(st)
+    end
+  end
+
+  # 「シリアル」の編集の物理キー: 英字(大文字/小文字は画面の A/a)・数字・「-」「.」・空白・削除(14)・Enter(28)で保存・Esc(1)で取り消し
+  defp on_key(%{screen: :serial_dialog} = st, code) do
+    e = st.ser
+
+    ch =
+      cond do
+        (l = LetterSpeaker.letter_for(code)) != nil -> if e.shift, do: l, else: String.downcase(l)
+        code in 2..11 -> Enum.at(~w(1 2 3 4 5 6 7 8 9 0), code - 2)
+        code == 12 -> "-"
+        code == 52 -> "."
+        code == 57 -> " "
+        true -> nil
+      end
+
+    cond do
+      ch != nil -> serial_press(st, {:char, ch})
+      code == 14 -> serial_press(st, :bs)
+      code == 28 -> serial_save(st)
+      code == 1 -> go(Map.put(st, :ser, nil), :settings)
+      true -> {:noreply, st}
+    end
+  end
+
   defp on_key(%{screen: :diagnostics} = st, code) do
     if HelloKioskBrain.DeviceChecks.navigation_key?(code),
       do: repaint(check_input(st, code)),
@@ -1661,6 +1714,9 @@ defmodule HelloKioskBrain.Kiosk do
 
     st =
       case {next.mode, st.screen} do
+        {:standby, :tcal} ->
+          leave_calibration(st)
+
         {:standby, :demo} ->
           Native.stop_moving_icons()
           Audio.demo_mode(false)
@@ -1816,6 +1872,8 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  defp open_confirm_off(%{screen: :tcal} = st), do: open_confirm_off(leave_calibration(st))
+
   defp open_confirm_off(%{screen: :word} = st) do
     w = WordDemo.save(st.word)
 
@@ -1968,6 +2026,8 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   defp in_rect?(px, py, {x, y, w, h}), do: px >= x and px < x + w and py >= y and py < y + h
+
+  defp go(%{screen: :tcal} = st, scr), do: go(leave_calibration(st), scr)
 
   defp go(%{screen: :agenda} = st, scr) when scr != :agenda do
     AgendaScreen.stop(st.agenda)
@@ -2153,6 +2213,12 @@ defmodule HelloKioskBrain.Kiosk do
 
       :wifi_dialog ->
         Native.render([Draw.clear(@bg), wifi_dialog(st)])
+
+      :serial_dialog ->
+        Native.render([Draw.clear(@bg), serial_dialog(st)])
+
+      :tcal ->
+        Native.render([Draw.clear(@bg), tcal_screen(st)])
 
       :camera_dialog ->
         Native.render([Draw.clear(@bg), camera_dialog(st)])
@@ -3012,164 +3078,470 @@ defmodule HelloKioskBrain.Kiosk do
 
   # --- 設定画面と時計ダイアログ ---
 
-  # 設定画面: 時計・ネットワーク・充電・firmware の操作行
+  defp layout(st), do: SettingsRows.layout(st.set_top, Charger.control_available?())
+
+  defp set_scroll(st, d) do
+    top = SettingsRows.layout(st.set_top + d, Charger.control_available?()).top
+    if top == st.set_top, do: {:noreply, st}, else: repaint(%{st | set_top: top, set_msg: nil})
+  end
+
+  defp settings_touch(st, x, y) do
+    cond do
+      in_rect?(x, y, @set_up) ->
+        set_scroll(st, -1)
+
+      in_rect?(x, y, @set_down) ->
+        set_scroll(st, 1)
+
+      hit = Enum.find(layout(st).rows, fn {_, r} -> in_rect?(x, y, r) end) ->
+        Audio.touch()
+        open_setting(%{st | set_msg: nil}, elem(hit, 0))
+
+      true ->
+        {:noreply, st}
+    end
+  end
+
+  defp open_setting(st, :clock),
+    do: repaint(%{st | screen: :clock_dialog, clock_edit: clock_edit_now()})
+
+  defp open_setting(st, :wifi), do: go(st, :wifi_list)
+  defp open_setting(st, :cam), do: camera_url_open(st)
+  defp open_setting(st, :chg), do: go(st, :chg_dialog)
+  defp open_setting(st, :dim), do: go(st, :dim_dialog)
+  defp open_setting(st, :stb), do: go(st, :stb_dialog)
+  defp open_setting(st, :fw), do: go(st, :fw)
+  defp open_setting(st, :serial), do: serial_open(st)
+  defp open_setting(st, :tcal), do: tcal_open(st)
+
+  defp open_setting(st, :net) do
+    case NetMode.set(NetMode.next_mode(NetMode.mode())) do
+      :ok ->
+        repaint(%{st | set_msg: nil})
+
+      {:error, :busy} ->
+        repaint(%{st | set_msg: {:error, "接続モードを変更中です"}})
+
+      {:error, reason} ->
+        repaint(%{st | set_msg: {:error, "接続モードを変更できません: #{inspect(reason)}"}})
+    end
+  end
+
+  defp tcal_open(st), do: repaint(%{st | screen: :tcal, tcal: %{stage: :menu}, set_msg: nil})
+
+  defp tcal_start(st) do
+    ref = make_ref()
+    Input.raw_mode(ref)
+    repaint(%{st | tcal: %{stage: :points, ref: ref, i: 0, samples: []}})
+  end
+
+  defp tcal_sample(st, %{stage: :points} = t, x, y) do
+    samples = t.samples ++ [{x, y}]
+    Audio.touch()
+
+    if length(samples) < length(TouchCal.targets()) do
+      repaint(%{st | tcal: %{t | samples: samples, i: t.i + 1}})
+    else
+      case TouchCal.solve(samples) do
+        {:ok, cal, error} ->
+          ref = make_ref()
+          Input.raw_mode(ref)
+          Process.send_after(self(), {:tcal_tick, ref}, 1000)
+
+          repaint(%{
+            st
+            | tcal: %{
+                stage: :confirm,
+                ref: ref,
+                new: cal,
+                resid: error,
+                left: @tcal_secs,
+                deadline: System.monotonic_time(:millisecond) + @tcal_secs * 1000
+              }
+          })
+
+        {:error, why} ->
+          Input.raw_mode(nil)
+          msg = if why == :scatter, do: "押した位置のずれが 15 点を超えています", else: "校正値が範囲外です"
+          repaint(%{st | tcal: %{stage: :fail, msg: msg}})
+      end
+    end
+  end
+
+  # 確認ボタンの判定にだけ新しい値を使う。期限内に押せた場合だけ永続化する。
+  defp tcal_sample(st, %{stage: :confirm} = t, x, y) do
+    {px, py} = TouchCal.to_screen(t.new, x, y)
+
+    cond do
+      System.monotonic_time(:millisecond) >= t.deadline or in_rect?(px, py, @tcal_undo) ->
+        tcal_cancel(st)
+
+      in_rect?(px, py, @tcal_ok) ->
+        tcal_save(st, TouchCal.save(t.new, t.resid), t.new, "校正を保存しました（ずれ最大 #{t.resid} 点）")
+
+      true ->
+        {:noreply, st}
+    end
+  end
+
+  defp tcal_reset(st), do: tcal_save(st, TouchCal.reset(), Input.default_cal(), "校正を初期値に戻しました")
+
+  defp tcal_save(st, :ok, cal, msg) do
+    Input.set_cal(cal)
+    go(%{st | set_msg: {:ok, msg}}, :settings)
+  end
+
+  defp tcal_save(st, _, _, _), do: go(%{st | set_msg: {:error, "校正を保存できませんでした"}}, :settings)
+  defp tcal_cancel(st), do: go(%{st | set_msg: {:ok, "校正を取り消しました"}}, :settings)
+
+  defp leave_calibration(%{screen: :tcal} = st) do
+    Input.raw_mode(nil)
+    %{st | screen: :settings, tcal: nil}
+  end
+
+  defp leave_calibration(st), do: st
+
+  defp tcal_cal_text({x0, x1, y0, y1}), do: "横 #{x0}〜#{x1} ・ 縦 #{y0}〜#{y1}"
+
+  defp tcal_btn({x, y, w, h}, label, bg, fg, font \\ :jp20) do
+    [
+      Draw.rrect(x, y, w, h, 10, bg),
+      Draw.text(x + div(w, 2), y + div(h, 2), :mc, font, fg, label)
+    ]
+  end
+
+  defp tcal_countdown(t) do
+    [
+      Draw.rect(0, 196, @w, 40, @bg),
+      Draw.text(div(@w, 2), 216, :mc, :jp20, @accent, "あと #{t.left} 秒で、元の値に戻します")
+    ]
+  end
+
+  defp tcal_screen(st) do
+    case Map.get(st, :tcal) do
+      %{stage: :points, i: i} ->
+        targets = HelloKioskBrain.TouchCal.targets()
+        {x, y} = Enum.at(targets, i)
+
+        [
+          Draw.text(
+            div(@w, 2),
+            190,
+            :mc,
+            :jp24,
+            @fg,
+            "#{i + 1} / #{length(targets)}  赤い十字の中心を、押して離してください"
+          ),
+          Draw.text(div(@w, 2), 226, :mc, :jp16, @dim, "タッチペンで、少し長めに押すと正確です"),
+          Draw.text(div(@w, 2), 290, :mc, :jp16, @dim, "やめるときは、どれかキーを押してください(元のまま戻ります)"),
+          Draw.line(x - 22, y, x + 22, y, @warn),
+          Draw.line(x, y - 22, x, y + 22, @warn),
+          Draw.circle(x, y, 10, @warn)
+        ]
+
+      %{stage: :fail, msg: msg} ->
+        [
+          Draw.text(div(@w, 2), 150, :mc, :jp24, @warn, "校正できませんでした"),
+          Draw.text(div(@w, 2), 200, :mc, :jp20, @fg, msg),
+          Draw.text(div(@w, 2), 250, :mc, :jp20, @fg, "タッチの換算は、元のままです"),
+          Draw.text(div(@w, 2), 320, :mc, :jp20, @accent, "画面を押すと、もう一度やり直します ・ キーを押すとやめます")
+        ]
+
+      %{stage: :confirm} = t ->
+        [
+          Draw.text(div(@w, 2), 60, :mc, :jp24, @accent, "校正の確認"),
+          Draw.text(
+            div(@w, 2),
+            110,
+            :mc,
+            :jp20,
+            @fg,
+            "新しい値: " <> tcal_cal_text(t.new) <> " ・ ずれ最大 #{t.resid} 点"
+          ),
+          Draw.text(div(@w, 2), 150, :mc, :jp20, @fg, "下の「これで決定」を押せたら、保存します"),
+          tcal_countdown(t),
+          tcal_btn(@tcal_ok, "これで決定", @accent, @bg, :jp32),
+          tcal_btn(@tcal_undo, "元に戻す", @tab_off, @fg)
+        ]
+
+      _ ->
+        info = HelloKioskBrain.TouchCal.info()
+
+        [
+          Draw.text(div(@w, 2), 54, :mc, :jp32, @fg, "タッチパネルの校正"),
+          Draw.text(60, 110, :ml, :jp20, @dim, "いまの値"),
+          Draw.text(
+            190,
+            110,
+            :ml,
+            :jp20,
+            if(info, do: @ok, else: @fg),
+            tcal_cal_text(HelloKioskBrain.Input.cal()) <>
+              if(info,
+                do: "(#{String.slice(to_string(info.at), 0, 10)} に校正、ずれ最大 #{info.resid} 点)",
+                else: "(初期値)"
+              )
+          ),
+          Draw.text(60, 144, :ml, :jp20, @dim, "初期値"),
+          Draw.text(
+            190,
+            144,
+            :ml,
+            :jp20,
+            @dim,
+            tcal_cal_text(HelloKioskBrain.Input.default_cal())
+          ),
+          Draw.text(60, 196, :ml, :jp20, @fg, "赤い十字が 5 か所に順に出ます。タッチペンで中心を押して離してください。"),
+          Draw.text(60, 228, :ml, :jp20, @fg, "最後に「これで決定」を #{@tcal_secs} 秒以内に押せなければ、元の値に戻ります。"),
+          Draw.text(60, 276, :ml, :jp16, @dim, "キー: 決定 = 始める ・ 削除 = 初期値に戻す ・ そのほか = 閉じる"),
+          tcal_btn(@tcal_start, "校正を始める", @accent, @bg),
+          tcal_btn(@tcal_reset, "初期値に戻す", @tab_off, if(info, do: @warn, else: @dim)),
+          tcal_btn(@tcal_close, "閉じる", @tab_off, @fg)
+        ]
+    end
+  end
+
   defp settings_screen(st) do
-    {x, y, w, h} = @set_clock_btn
-    {clock, _col} = clock_label()
-    {update_x, update_y, update_w, update_h} = update_btn()
+    %{rows: rows, top: top, count: n} = layout(st)
 
     [
       header("設定"),
       Draw.text(50, 62, :ml, :jp24, @accent, "設定"),
       Draw.line(50, 84, @w - 50, 84, @panel),
-      Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "時計"),
+      if(Mixer.save_error(),
+        do: Draw.text(825, 62, :mr, :jp20, @warn, "設定は一時反映のみ ・ タップで保存を再試行"),
+        else:
+          Draw.text(
+            804,
+            62,
+            :mr,
+            :jp16,
+            @dim,
+            "#{top + 1}〜#{top + @set_visible} / #{n} 行 ・ 右のボタンか上下の矢印キーで送る"
+          )
+      ),
+      Enum.map(rows, fn {id, r} -> set_row(id, r, st) end),
+      set_scroll_buttons(top, n),
+      settings_msgs(st)
+    ]
+  end
+
+  defp set_row(id, r, st) do
+    {label, text, col, hint} =
+      case id do
+        :clock ->
+          {"時計", elem(clock_label(), 0), @ok, "設定 >"}
+
+        :wifi ->
+          {"Wi-Fi", wifi_row_text(), @ok, "設定 >"}
+
+        :net ->
+          {"接続モード", NetMode.row_text(), @ok, "切替 >"}
+
+        :chg ->
+          {text, color} = chg_row_text()
+          {"充電", text, color, "設定 >"}
+
+        :dim ->
+          seconds = dim_secs()
+
+          {"減光", if(seconds == 0, do: "減光しない", else: "#{dim_label(seconds)} 後に減光"),
+           if(seconds == 0, do: @dim, else: @ok), "設定 >"}
+
+        :stb ->
+          lid = if stb_lid?(), do: "蓋で standby", else: "蓋連動なし"
+          touch = if stb_touch?(), do: "タッチ復帰 ON", else: "タッチ復帰 OFF"
+          {"スタンバイ", "#{lid} ・ #{touch}", @ok, "設定 >"}
+
+        :cam ->
+          if is_binary(CameraMonitor.status().snapshot_url),
+            do: {"カメラ", "snapshot URL 設定済み", @ok, "設定 >"},
+            else: {"カメラ", "snapshot URL 未設定", @dim, "設定 >"}
+
+        :fw ->
+          {"ファームウェア", firmware_update_row_text(), @ok, "確認 >"}
+
+        :serial ->
+          {"シリアル", st.unit_name, @ok, "編集 >"}
+
+        :tcal ->
+          case TouchCal.info() do
+            nil -> {"タッチ", "初期値（T キーでも開けます）", @dim, "校正 >"}
+            info -> {"タッチ", "校正済み（#{info.at}、ずれ最大 #{info.resid} 点）", @ok, "校正 >"}
+          end
+      end
+
+    set_line(label, text, col, hint, r)
+  end
+
+  defp set_line(label, text, col, hint, {x, y, w, h}) do
+    [
+      Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, label),
       Draw.rframe(x, y, w, h, 8, @tab_off),
-      Draw.text(x + 14, y + div(h, 2), :ml, :jp20, @ok, clock),
-      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >"),
-      Draw.text(
-        50,
-        elem(@set_wifi_btn, 1) + div(elem(@set_wifi_btn, 3), 2),
-        :ml,
-        :jp20,
-        @dim,
-        "Wi-Fi"
+      Draw.text(x + 14, y + div(h, 2), :ml, :jp20, col, text),
+      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, hint)
+    ]
+  end
+
+  defp set_scroll_buttons(_top, n) when n <= @set_visible, do: []
+
+  defp set_scroll_buttons(top, n) do
+    {ux, uy, uw, uh} = @set_up
+    {dx, dy, dw, dh} = @set_down
+    max_top = n - @set_visible
+    up = top > 0
+    down = top < max_top
+    ty = uy + uh + 6
+    th = dy - 6 - ty
+    kh = max(div(th * @set_visible, n), 12)
+    ky = ty + div((th - kh) * top, max_top)
+    cx = ux + div(uw, 2)
+
+    [
+      Draw.rframe(ux, uy, uw, uh, 8, if(up, do: @accent, else: @tab_off)),
+      Draw.tri(
+        cx,
+        uy + div(uh, 2) - 12,
+        cx - 12,
+        uy + div(uh, 2) + 10,
+        cx + 12,
+        uy + div(uh, 2) + 10,
+        if(up, do: @accent, else: @tab_off)
       ),
-      Draw.rframe(
-        elem(@set_wifi_btn, 0),
-        elem(@set_wifi_btn, 1),
-        elem(@set_wifi_btn, 2),
-        elem(@set_wifi_btn, 3),
-        8,
-        @tab_off
+      Draw.rframe(dx, dy, dw, dh, 8, if(down, do: @accent, else: @tab_off)),
+      Draw.tri(
+        cx,
+        dy + div(dh, 2) + 12,
+        cx - 12,
+        dy + div(dh, 2) - 10,
+        cx + 12,
+        dy + div(dh, 2) - 10,
+        if(down, do: @accent, else: @tab_off)
       ),
-      Draw.text(
-        elem(@set_wifi_btn, 0) + 14,
-        elem(@set_wifi_btn, 1) + div(elem(@set_wifi_btn, 3), 2),
-        :ml,
-        :jp20,
-        @ok,
-        wifi_row_text()
-      ),
-      Draw.text(
-        elem(@set_wifi_btn, 0) + elem(@set_wifi_btn, 2) - 10,
-        elem(@set_wifi_btn, 1) + div(elem(@set_wifi_btn, 3), 2),
-        :mr,
-        :jp16,
-        @accent,
-        "設定 >"
-      ),
-      network_mode_row(),
-      camera_row(),
-      chg_row(),
-      Draw.text(50, update_y + div(update_h, 2), :ml, :jp20, @dim, "ファームウェア"),
-      Draw.rframe(update_x, update_y, update_w, update_h, 8, @tab_off),
-      Draw.text(
-        update_x + 14,
-        update_y + div(update_h, 2),
-        :ml,
-        :jp20,
-        @ok,
-        firmware_update_row_text()
-      ),
-      Draw.text(
-        update_x + update_w - 10,
-        update_y + div(update_h, 2),
-        :mr,
-        :jp16,
-        @accent,
-        "確認 >"
-      ),
-      dim_row(),
-      stb_row(),
-      settings_msgs(st),
-      if(Mixer.save_error() != nil,
-        do: [
-          Draw.rect(350, 42, 490, 41, @bg),
-          Draw.text(825, 62, :mr, :jp20, @warn, "設定は一時反映のみ ・ タップで保存を再試行")
-        ],
-        else: []
+      Draw.rect(cx - 2, ty, 4, th, @panel),
+      Draw.rect(cx - 4, ky, 8, kh, @dim)
+    ]
+  end
+
+  @ser_max 24
+
+  # いまの呼び名から始める(ファイルが無ければ空から)。本体のラベルは大文字が多いので、大文字で始める
+  defp serial_open(st) do
+    text = DeviceReport.custom_name() || ""
+
+    repaint(
+      Map.put(%{st | screen: :serial_dialog, set_msg: nil}, :ser, %{
+        text: text,
+        shift: true,
+        sym: false,
+        err: nil
+      })
+    )
+  end
+
+  # 大文字/小文字(A/a)は押すたびに切り替わり、そのまま続く(Wi-Fi の画面は 1 文字だけ)
+  defp serial_press(st, action) do
+    e = st.ser
+    Audio.key()
+
+    e =
+      case action do
+        {:char, c} ->
+          if String.length(e.text) >= @ser_max,
+            do: %{e | err: "#{@ser_max} 文字までです"},
+            else: %{e | text: e.text <> c, err: nil}
+
+        :bs ->
+          %{e | text: String.slice(e.text, 0, max(String.length(e.text) - 1, 0)), err: nil}
+
+        :clear ->
+          %{e | text: "", err: nil}
+
+        :shift ->
+          if e.sym, do: e, else: %{e | shift: not e.shift}
+
+        :mode ->
+          %{e | sym: not e.sym}
+      end
+
+    st = Map.put(st, :ser, e)
+
+    if action in [:shift, :mode] do
+      repaint(st)
+    else
+      # 入力欄だけを描き直す(キーを押すたびに全面を描くと重い)
+      Native.render(serial_top(e))
+      {:noreply, st}
+    end
+  end
+
+  # 保存: 前後の空白を取って /root/unit_name に 1 行で書く。空なら、ファイルを消して CPU の番号の表示に戻す
+
+  defp serial_save(st) do
+    case DeviceReport.save_name(st.ser.text) do
+      :ok ->
+        go(
+          %{
+            st
+            | unit_name: DeviceReport.custom_name() || DeviceReport.cpu_serial(),
+              ser: nil,
+              set_msg: {:ok, "機体の呼び名を更新しました"}
+          },
+          :settings
+        )
+
+      {:error, reason} ->
+        msg =
+          if reason == :invalid,
+            do: "文字・数字・空白と _ . - が使えます",
+            else: "保存できませんでした（#{inspect(reason)}）"
+
+        repaint(%{st | ser: %{st.ser | err: msg}})
+    end
+  end
+
+  defp serial_top(e) do
+    {x, y, w, h} = @wf_ssid_box
+    {_, hy, _, hh} = @wf_pw_box
+
+    [
+      Draw.rect(0, 0, @w, hy + hh + 4, @bg),
+      Draw.text(17, 17, :ml, :jp20, @accent, "シリアル(機体の呼び名)の編集"),
+      Draw.text(@w - 17, 17, :mr, :jp16, @dim, "#{String.length(e.text)} / #{@ser_max} 文字"),
+      wf_field({x, y, w, h}, "呼び名", e.text, true),
+      if(e.err,
+        do: Draw.text(17, hy + div(hh, 2), :ml, :jp16, @warn, e.err),
+        else:
+          Draw.text(
+            17,
+            hy + div(hh, 2),
+            :ml,
+            :jp16,
+            @dim,
+            "本体のラベルの番号など。空で保存すると CPU の番号(#{DeviceReport.cpu_serial()})に戻ります"
+          )
       )
     ]
   end
 
-  defp network_mode_row do
-    {x, y, w, h} = @set_net_btn
+  defp serial_dialog(st) do
+    e = st.ser
+
+    keys = keyboard(%{wf: e})
+    {sx, sy, sw, sh} = @wf_show
+    {ax, ay, aw, ah} = @wf_save
+    {cx, cy, cw, ch} = @wf_cancel
 
     [
-      Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "接続モード"),
-      Draw.rframe(x, y, w, h, 8, @tab_off),
-      Draw.text(x + 14, y + div(h, 2), :ml, :jp20, @ok, NetMode.row_text()),
-      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "切替 >")
+      serial_top(e),
+      keys,
+      Draw.rrect(sx, sy, sw, sh, 10, @tab_off),
+      Draw.text(sx + div(sw, 2), sy + div(sh, 2), :mc, :jp16, @fg, "全部消す"),
+      Draw.rrect(ax, ay, aw, ah, 10, @accent),
+      Draw.text(ax + div(aw, 2), ay + div(ah, 2), :mc, :jp24, @bg, "保存"),
+      Draw.rrect(cx, cy, cw, ch, 10, @tab_off),
+      Draw.text(cx + div(cw, 2), cy + div(ch, 2), :mc, :jp24, @fg, "キャンセル")
     ]
-  end
-
-  defp update_btn do
-    if Charger.control_available?(), do: @set_update_chg_btn, else: @set_update_btn
-  end
-
-  defp camera_setting_btn do
-    if Charger.control_available?(), do: @set_camera_chg_btn, else: @set_camera_btn
-  end
-
-  defp camera_row do
-    {x, y, w, h} = camera_setting_btn()
-    configured = is_binary(CameraMonitor.status().snapshot_url)
-
-    [
-      Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "カメラ"),
-      Draw.rframe(x, y, w, h, 8, @tab_off),
-      Draw.text(
-        x + 14,
-        y + div(h, 2),
-        :ml,
-        :jp20,
-        if(configured, do: @ok, else: @dim),
-        if(configured, do: "snapshot URL 設定済み", else: "snapshot URL 未設定")
-      ),
-      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >")
-    ]
-  end
-
-  defp dim_row do
-    {x, y, w, h} = @set_dim_btn
-    seconds = dim_secs()
-    text = if seconds == 0, do: "減光しない", else: "#{dim_label(seconds)} 後に減光"
-
-    [
-      Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "減光"),
-      Draw.rframe(x, y, w, h, 8, @tab_off),
-      Draw.text(x + 14, y + div(h, 2), :ml, :jp20, if(seconds == 0, do: @dim, else: @ok), text),
-      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >")
-    ]
-  end
-
-  defp stb_row do
-    {x, y, w, h} = @set_stb_btn
-    lid = if stb_lid?(), do: "蓋で standby", else: "蓋連動なし"
-    touch = if stb_touch?(), do: "タッチ復帰 ON", else: "タッチ復帰 OFF"
-
-    [
-      Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "スタンバイ"),
-      Draw.rframe(x, y, w, h, 8, @tab_off),
-      Draw.text(x + 14, y + div(h, 2), :ml, :jp20, @ok, "#{lid} ・ #{touch}"),
-      Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >")
-    ]
-  end
-
-  defp chg_row do
-    if Charger.control_available?() do
-      {x, y, w, h} = @set_chg_btn
-      {text, color} = chg_row_text()
-
-      [
-        Draw.text(50, y + div(h, 2), :ml, :jp20, @dim, "充電"),
-        Draw.rframe(x, y, w, h, 8, @tab_off),
-        Draw.text(x + 14, y + div(h, 2), :ml, :jp20, color, text),
-        Draw.text(x + w - 10, y + div(h, 2), :mr, :jp16, @accent, "設定 >")
-      ]
-    else
-      []
-    end
   end
 
   defp chg_row_text do
@@ -4294,30 +4666,32 @@ defmodule HelloKioskBrain.Kiosk do
     ]
   end
 
+  defp keyboard(%{wf: wf} = st) do
+    for {col, n, row, action, label} <- wf_keys(st) do
+      {x, y, w, h} = wf_key_rect(col, n, row)
+      on = (action == :shift and wf.shift and not wf.sym) or (action == :mode and wf.sym)
+      dim = action == :shift and wf.sym
+
+      [
+        Draw.rrect(x, y, w, h, 8, if(on, do: @accent, else: @tab_off)),
+        Draw.text(
+          x + div(w, 2),
+          y + div(h, 2),
+          :mc,
+          :jp20,
+          cond do
+            on -> @bg
+            dim -> @dim
+            true -> @fg
+          end,
+          label
+        )
+      ]
+    end
+  end
+
   defp wifi_dialog(%{wf: wf} = st) do
-    keys =
-      for {col, n, row, action, label} <- wf_keys(st) do
-        {x, y, w, h} = wf_key_rect(col, n, row)
-        on = (action == :shift and wf.shift) or (action == :mode and wf.sym)
-        dim = action == :shift and wf.sym
-
-        [
-          Draw.rrect(x, y, w, h, 8, if(on, do: @accent, else: @tab_off)),
-          Draw.text(
-            x + div(w, 2),
-            y + div(h, 2),
-            :mc,
-            :jp20,
-            cond do
-              on -> @bg
-              dim -> @dim
-              true -> @fg
-            end,
-            label
-          )
-        ]
-      end
-
+    keys = keyboard(st)
     {sx, sy, sw, sh} = @wf_show
     {ax, ay, aw, ah} = @wf_save
     {dx, dy, dw, dh} = @wf_del
@@ -4351,29 +4725,7 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   defp camera_dialog(st) do
-    keys =
-      for {col, n, row, action, label} <- wf_keys(st) do
-        {x, y, w, h} = wf_key_rect(col, n, row)
-        on = (action == :shift and st.wf.shift) or (action == :mode and st.wf.sym)
-        dim = action == :shift and st.wf.sym
-
-        [
-          Draw.rrect(x, y, w, h, 8, if(on, do: @accent, else: @tab_off)),
-          Draw.text(
-            x + div(w, 2),
-            y + div(h, 2),
-            :mc,
-            :jp20,
-            cond do
-              on -> @bg
-              dim -> @dim
-              true -> @fg
-            end,
-            label
-          )
-        ]
-      end
-
+    keys = keyboard(st)
     {sx, sy, sw, sh} = @wf_show
     {ax, ay, aw, ah} = @wf_save
     {dx, dy, dw, dh} = @wf_del

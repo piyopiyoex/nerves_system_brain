@@ -2,6 +2,44 @@ defmodule HelloKioskBrain.InputRecoveryTest do
   use ExUnit.Case, async: true
   alias HelloKioskBrain.Input
 
+  test "校正中は中央値を通知し短い接触は無視する。購読先が変われば通常入力へ戻る" do
+    pid = start_supervised!({Input, hardware: false, subscriber: self()})
+    send(pid, :startup_input_timeout)
+    ref = make_ref()
+    Input.raw_mode(ref)
+
+    press = fn points ->
+      send(pid, {:ev, :touch, 1, 330, 1})
+
+      for {x, y} <- points do
+        send(pid, {:ev, :touch, 3, 0, x})
+        send(pid, {:ev, :touch, 3, 1, y})
+        send(pid, {:ev, :touch, 0, 0, 0})
+      end
+
+      send(pid, {:ev, :touch, 1, 330, 0})
+    end
+
+    press.([{100, 400}])
+    press.([{999, 20}, {10, 30}, {12, 4095}])
+    assert_receive {:touch_raw, ^ref, 12, 30}
+    refute_received {:touch_raw, _, _, _}
+    refute_received {:touch, _, _}
+    refute_received {:pen, _, _, _}
+
+    # 購読先を別のプロセスに切り替え、通常のタッチ通知をそこで受け取る。
+    subscriber =
+      Task.async(fn ->
+        receive do
+          {:touch, x, y} -> {x, y}
+        end
+      end)
+
+    Input.subscribe(pid, subscriber.pid)
+    press.([{195, 3849}])
+    assert Task.await(subscriber, 1_000) == {0, 0}
+  end
+
   test "時刻付き購読では入力と時刻が一緒に届き、従来の購読に戻せる" do
     pid = start_supervised!({Input, hardware: false})
     Input.subscribe_timed(pid, self())
