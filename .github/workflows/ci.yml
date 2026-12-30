@@ -285,6 +285,7 @@ jobs:
 
       - name: Test native demo helpers
         run: |
+          bash scripts/test_build_switch.sh
           python3 scripts/test_micfft.py
           bash scripts/test_vplay.sh
           timeout 15s bash scripts/test_pcm_seek.sh

@@ -3,6 +3,10 @@
 
 .DEFAULT_GOAL := all
 
+MIX_APP_PATH ?= .
+ifeq ($(strip $(MIX_APP_PATH)),)
+$(error MIX_APP_PATH must not be empty)
+endif
 PRIV_DIR         = $(MIX_APP_PATH)/priv
 DEVMEM_SRC       = src/devmem.c
 DEVMEM_BIN       = $(PRIV_DIR)/bin/devmem
@@ -24,6 +28,9 @@ PXPLAY_BIN = $(PRIV_DIR)/bin/pxplay
 VPLAY_SRC = src/vplay.c
 VPLAY_BIN = $(PRIV_DIR)/bin/vplay
 FFMPEG_BIN = $(PRIV_DIR)/bin/ffmpeg
+CDC_ACM_PRIV_MODULE = $(PRIV_DIR)/kmod/cdc-acm.ko
+HID_CP2112_PRIV_MODULE = $(PRIV_DIR)/kmod/hid-cp2112.ko
+STRRES_PRIV_MODULE = $(PRIV_DIR)/kmod/strres.ko
 MIDI_ASSET_DIR = assets/midi
 MIDI_PRIV_DIR = $(PRIV_DIR)/audio/midi
 MIDI_PRIV_WAV = $(MIDI_PRIV_DIR)/waltz_pd.wav
@@ -51,11 +58,14 @@ endif
 
 ifneq ($(strip $(BRAIN_KMOD_DIR)),)
 CDC_ACM_MODULE = $(BRAIN_KMOD_DIR)/cdc-acm.ko
-CDC_ACM_PRIV_MODULE = $(PRIV_DIR)/kmod/cdc-acm.ko
 HID_CP2112_MODULE = $(BRAIN_KMOD_DIR)/hid-cp2112.ko
-HID_CP2112_PRIV_MODULE = $(PRIV_DIR)/kmod/hid-cp2112.ko
 TARGET_BINS += $(ENV4READ_BIN)
 TARGET_MODULES += $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE)
+endif
+
+ifeq ($(MAKECMDGOALS),clean)
+override BRAIN_STR := 0
+override BRAIN_DEMO_VIDEO := 0
 endif
 
 ifeq ($(BRAIN_STR),1)
@@ -63,13 +73,7 @@ ifeq ($(strip $(BRAIN_KMOD_DIR)),)
 $(error BRAIN_STR=1 requires BRAIN_KMOD_DIR with a matching strres.ko)
 endif
 STRRES_MODULE = $(BRAIN_KMOD_DIR)/strres.ko
-STRRES_PRIV_MODULE = $(PRIV_DIR)/kmod/strres.ko
 TARGET_MODULES += $(STRRES_PRIV_MODULE)
-else
-.PHONY: clean-str
-all: clean-str
-clean-str:
-	$(RM) $(PRIV_DIR)/kmod/strres.ko
 endif
 
 ifeq ($(BRAIN_DEMO_VIDEO),1)
@@ -77,32 +81,27 @@ ifeq ($(strip $(NERVES_SDK_SYSROOT)),)
 $(error BRAIN_DEMO_VIDEO=1 requires a Brain target build with NERVES_SDK_SYSROOT)
 endif
 VIDEO_BINS = $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN)
-else
-.PHONY: clean-video
-all: clean-video
-clean-video:
-	$(RM) $(VPLAY_BIN) $(FFMPEG_BIN)
-ifneq ($(BRAIN_DEMO_MIDI),1)
-	$(RM) $(PXPLAY_BIN)
-endif
 endif
 
 ifeq ($(BRAIN_DEMO_MIDI),1)
 MIDI_ASSETS = $(MIDI_PRIV_WAV) $(MIDI_PRIV_ETF)
 ifneq ($(strip $(NERVES_SDK_SYSROOT)),)
-MIDI_ASSETS += $(PXPLAY_BIN)
+VIDEO_BINS += $(PXPLAY_BIN)
 endif
-else
-.PHONY: clean-midi
-all: clean-midi
-clean-midi:
-	$(RM) $(MIDI_PRIV_WAV) $(MIDI_PRIV_ETF)
-	@rmdir $(MIDI_PRIV_DIR) 2>/dev/null || true
 endif
 
-.PHONY: all clean FORCE
+COMMON = $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(PSWATCH_BIN) $(KBDOFF_BIN) $(MICFFT_BIN)
+OPTIONAL = $(CAMERA_VIEWER_BIN) $(ENV4READ_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE) \
+           $(STRRES_PRIV_MODULE) $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN) $(MIDI_PRIV_WAV) $(MIDI_PRIV_ETF)
+ENABLED = $(TARGET_BINS) $(TARGET_MODULES) $(VIDEO_BINS) $(MIDI_ASSETS)
+DISABLED = $(filter-out $(ENABLED),$(OPTIONAL))
 
-all: $(DEVMEM_BIN) $(LDMOD_BIN) $(INPUT_SWITCHES_BIN) $(PSWATCH_BIN) $(KBDOFF_BIN) $(TARGET_BINS) $(TARGET_MODULES) $(VIDEO_BINS) $(MIDI_ASSETS) $(MICFFT_BIN)
+.PHONY: all clean FORCE clean-disabled
+all: clean-disabled $(COMMON) $(ENABLED)
+clean-disabled:
+ifneq ($(strip $(DISABLED)),)
+	$(RM) $(DISABLED)
+endif
 
 $(MICFFT_BIN): src/micfft.c FORCE
 	@mkdir -p $(dir $@)
@@ -112,25 +111,26 @@ $(INPUT_SWITCHES_BIN): $(INPUT_SWITCHES_SRC) FORCE
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Os -Wall -Wextra $< -o $@ $(LDFLAGS)
 
-$(DEVMEM_BIN): $(DEVMEM_SRC)
+# ホストと実機で priv を共有するため、更新時刻だけでは CPU の違いを判定できない。
+$(DEVMEM_BIN): $(DEVMEM_SRC) FORCE
 	@mkdir -p $(dir $(DEVMEM_BIN))
 	$(CC) -Os -static $(DEVMEM_SRC) -o $(DEVMEM_BIN)
 
-$(LDMOD_BIN): $(LDMOD_SRC)
+$(LDMOD_BIN): $(LDMOD_SRC) FORCE
 	@mkdir -p $(dir $(LDMOD_BIN))
 	$(CC) -Os -static $(LDMOD_SRC) -o $(LDMOD_BIN)
 
-$(CAMERA_VIEWER_BIN): $(CAMERA_VIEWER_SRC)
+$(CAMERA_VIEWER_BIN): $(CAMERA_VIEWER_SRC) FORCE
 	@mkdir -p $(dir $(CAMERA_VIEWER_BIN))
 	$(CC) $(CPPFLAGS) $(CAMERA_VIEWER_CPPFLAGS) $(CFLAGS) -Os -Wall -Wextra \
 		$(CAMERA_VIEWER_SRC) -o $(CAMERA_VIEWER_BIN) \
 		$(LDFLAGS) $(CAMERA_VIEWER_LDFLAGS) -ljpeg
 
-$(ENV4READ_BIN): $(ENV4READ_SRC)
+$(ENV4READ_BIN): $(ENV4READ_SRC) FORCE
 	@mkdir -p $(dir $@)
 	$(CC) -Os -static -Wall -Wextra $< -o $@
 
-$(PSWATCH_BIN): $(PSWATCH_SRC)
+$(PSWATCH_BIN): $(PSWATCH_SRC) FORCE
 	@mkdir -p $(dir $@)
 	$(CC) -Os -static -Wall -Wextra $< -o $@
 
@@ -138,11 +138,11 @@ $(KBDOFF_BIN): $(KBDOFF_SRC) FORCE
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Os -Wall -Wextra $< -o $@ $(LDFLAGS)
 
-$(PXPLAY_BIN): $(PXPLAY_SRC)
+$(PXPLAY_BIN): $(PXPLAY_SRC) FORCE
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Os -Wall -Wextra -I$(NERVES_SDK_SYSROOT)/usr/include $< -o $@ $(LDFLAGS)
 
-$(VPLAY_BIN): $(VPLAY_SRC) $(LOVYANGFX_TJPGD_DIR)/lgfx_tjpgd.c $(LOVYANGFX_TJPGD_DIR)/lgfx_tjpgd.h
+$(VPLAY_BIN): $(VPLAY_SRC) $(LOVYANGFX_TJPGD_DIR)/lgfx_tjpgd.c $(LOVYANGFX_TJPGD_DIR)/lgfx_tjpgd.h FORCE
 	@mkdir -p $(dir $@)
 	@test -s "$(LOVYANGFX_TJPGD_DIR)/lgfx_tjpgd.c" || { echo "Missing pinned LovyanGFX TJpgDec source: $(LOVYANGFX_TJPGD_DIR)" >&2; exit 1; }
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Os -Wall -Wextra -I$(LOVYANGFX_TJPGD_DIR) $(VPLAY_SRC) $(LOVYANGFX_TJPGD_DIR)/lgfx_tjpgd.c -o $@ $(LDFLAGS)
@@ -171,6 +171,11 @@ $(HID_CP2112_PRIV_MODULE): $(HID_CP2112_MODULE) FORCE
 	cp "$<" "$@"
 endif
 
+ifeq ($(MAKECMDGOALS),clean)
+override BRAIN_STR := 0
+override BRAIN_DEMO_VIDEO := 0
+endif
+
 ifeq ($(BRAIN_STR),1)
 $(STRRES_PRIV_MODULE): $(STRRES_MODULE) FORCE
 	@test -s "$<" || { echo "Missing STR module: $<" >&2; exit 1; }
@@ -179,7 +184,7 @@ $(STRRES_PRIV_MODULE): $(STRRES_MODULE) FORCE
 endif
 
 clean:
-	$(RM) $(MICFFT_BIN) $(DEVMEM_BIN) $(LDMOD_BIN) $(CAMERA_VIEWER_BIN) $(INPUT_SWITCHES_BIN) $(ENV4READ_BIN) $(PSWATCH_BIN) $(PXPLAY_BIN) $(VPLAY_BIN) $(FFMPEG_BIN) $(CDC_ACM_PRIV_MODULE) $(HID_CP2112_PRIV_MODULE) $(STRRES_PRIV_MODULE) $(MIDI_PRIV_WAV) $(MIDI_PRIV_ETF)
+	$(RM) $(COMMON) $(OPTIONAL) $(PRIV_DIR)/input_helpers/hwrecog $(PRIV_DIR)/input_helpers/kkconv
 	@rmdir $(MIDI_PRIV_DIR) 2>/dev/null || true
 
 FORCE:
