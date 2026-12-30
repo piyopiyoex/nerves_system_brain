@@ -146,7 +146,31 @@ System build は `images/fwup.conf` と `images/brain-boot/` を archive に含�
 PW-SH6 用の System（portable）と開発 PC 用の toolchain（Linux x86_64）は別々のアーカイブです。
 端末に直接書き込む `.fw` は、これらを使ってアプリ側で作成します。公開前は通常の開発に前節の `just local-env` を使ってください。
 
-配布候補の検査では、ビルド用の作業コピーと、追跡対象のファイルだけを置いた利用者用の作業コピーで
+Linux x86_64 で `just local-build`、`just kiosk-firmware` を済ませたら、
+リポジトリのルートで次を実行します。ローカルビルドの環境変数を設定していないシェルを使います。
+
+```sh
+tools/check_prebuilt.sh
+```
+
+既存の Buildroot 出力から 2 本のアーカイブを一時ディレクトリに作り、追跡ファイルだけの作業コピーで
+Nerves に展開させます。Mix の依存ソースは再利用し、コンパイル先と Nerves のキャッシュは分離します。
+展開先の ARM コンパイラで C と C++ のプログラムをリンクし、kiosk の firmware を一時イメージで検証します。
+終了時に一時ファイルを削除します。GitHub への公開や実機への書き込みは行いません。
+
+`bubblewrap` が使える Linux では `tools/check_prebuilt.sh --isolated` で、元の作業コピーを隠して
+ネットワークを切った状態で `mix firmware` を実行できます。依存ソースは一時ディレクトリにコピーし、
+ホストの Erlang、Elixir、Mix archive とシステムツールは引き続き使用します。
+
+### 検査したアーカイブを保存する
+
+変更のない作業コピーで対象コミットの System をビルドし、`tools/check_prebuilt.sh --stage` を実行します。
+System と toolchain の版、PW-SH6 の起動ファイル、オフラインでのビルドと一時イメージを確認します。
+成功すると `.nerves/candidate.<短縮コミットID>.<乱数>/` に両アーカイブと `SHA256SUMS` を保存します。
+既存の Buildroot 出力を再利用するため、リリース用にはクリーンビルドが必要です。
+この操作はタグや GitHub Release を作成しません。配布確認用の資料は別途収集してください。
+
+手動で調べる場合は、ビルド用の作業コピーと、追跡対象のファイルだけを置いた利用者用の作業コピーで
 次を実行し、両方のアーカイブ名が一致することを確認します。取得した起動ファイルの有無で名前は変わりません。
 
 ```sh
@@ -165,3 +189,29 @@ mix nerves.artifact.details
 別アプリでも PW-SH6 では `config :nerves, :firmware, rootfs_type: :ext4` を指定し、System の `fwup.conf` を使います。
 機種や起動ファイルを変更する場合は、従来どおりローカル System と機種別の検証スクリプトを使います。
 初回書き込みには [MBR 補正を含む手順](getting-started.md) が必要です。
+
+### 配布前のソースとライセンスの確認
+
+対象のコミットで `just local-build` を実行した後、`tools/prepare_release_review.sh` を実行します。
+出力先は毎回新しい `.nerves/review.XXXXXXXX` です。そこで `sha256sum --quiet --check SHA256SUMS` を実行し、
+`revision` と `worktree` で対象のコミットと作業中の差分を確認します。記録するのは検査時点の Git の状態です。
+
+- `legal-info/README` の警告と、ホスト用・ターゲット用の両方の manifest を確認します。
+  Buildroot 自身のソースは `buildroot/` に取得済みアーカイブ、適用パッチと版の記録を別途保存します。
+- Bootlin のバイナリアーカイブだけではソースとライセンス本文の収集状況を確認できません。
+  `bootlin/summary.csv` の版とファイル名を [Bootlin のソース一覧](https://toolchains.bootlin.com/downloads/releases/sources/)、
+  [ライセンス一覧](https://toolchains.bootlin.com/downloads/releases/licenses/) と照合し、不足分を別途用意します。
+- Buildroot の外から取り込む [起動ファイル](../boot/README.md) と無線用 firmware は、取得元、対応ソース、
+  `NOTICE` と `LICENSES/` を個別に確認します。
+
+`tools/prepare_release_review.sh --with-sources` は [取得リスト](release-sources.tsv) のファイルを
+初回に HTTPS で取得し、以降は `.nerves/upstream-review/` のキャッシュを再利用します。
+出力先の `upstream/` にコピーしたファイルの SHA256 を毎回検査します。破損した場合は該当する
+キャッシュファイルを退避して再実行します。SDK や起動ファイルの版を変える際はリストも見直してください。
+
+取得リストの列は SHA256、相対パス、URL です。Bootlin の `summary.csv` にあるソースアーカイブと
+ライセンスファイルに加え、該当版のパッチと series、ツールチェーンのビルド設定を含みます。
+PW-SH6 用には buildbrain と、そのリビジョンが参照する linux-brain、u-boot-brain、nkbin_maker を収集します。
+取得時の照合値はファイルの変化を調べるためのもので、配布条件やバイナリとの一致は別途確認します。
+
+このディレクトリは内部確認用です。パスや作業中のファイル名を含むため、そのまま公開しないでください。

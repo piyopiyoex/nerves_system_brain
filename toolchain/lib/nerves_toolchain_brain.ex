@@ -47,9 +47,16 @@ defmodule NervesToolchainBrain do
     source_name = Path.basename(toolchain_path)
     archive_root = Atom.to_string(package.app)
 
+    # リンク先は書き換えず、アーカイブ内のファイル名だけを変更する。
     transform =
-      "s,^#{source_name},#{archive_root},;" <>
+      "flags=rh;s,^#{source_name}/,#{archive_root}/,;" <>
         "s,^VERSION$,#{archive_root}/nerves-toolchain.tag,"
+
+    # Buildroot のホスト用ツールにはビルド元の絶対パスが残る。
+    # クロスコンパイラのラッパー、Bootlin SDK、ターゲット用 sysroot に限定する。
+    binaries =
+      Path.wildcard(Path.join(toolchain_path, "bin/arm-linux-*"))
+      |> Enum.map(&Path.relative_to(&1, Path.dirname(toolchain_path)))
 
     File.mkdir_p!(Path.dirname(archive_path))
 
@@ -64,11 +71,16 @@ defmodule NervesToolchainBrain do
              transform,
              "--directory",
              Path.dirname(toolchain_path),
-             source_name,
-             "--directory",
-             Path.expand(package.path),
-             "VERSION"
-           ],
+             "#{source_name}/bin/toolchain-wrapper",
+             "#{source_name}/opt/ext-toolchain",
+             "#{source_name}/arm-buildroot-linux-gnueabi/sysroot"
+           ] ++
+             binaries ++
+             [
+               "--directory",
+               Path.expand(package.path),
+               "VERSION"
+             ],
            stderr_to_stdout: true
          ) do
       {_output, 0} -> {:ok, archive_path}
