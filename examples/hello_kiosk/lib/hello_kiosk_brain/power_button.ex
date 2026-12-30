@@ -11,8 +11,6 @@ defmodule HelloKioskBrain.PowerButton do
 
   alias HelloKioskBrain.PowerButton.State
 
-  @helper_destination "/root/pswatch"
-
   def ensure_started do
     case Process.whereis(__MODULE__) do
       nil ->
@@ -93,25 +91,14 @@ defmodule HelloKioskBrain.PowerButton do
   end
 
   defp helper_path(opts) do
-    case Keyword.fetch(opts, :helper) do
-      {:ok, path} -> if File.regular?(path), do: path
-      :error -> install_helper()
-    end
+    path =
+      Keyword.get_lazy(opts, :helper, fn ->
+        Application.app_dir(:hello_kiosk_brain, "priv/bin/pswatch")
+      end)
+
+    if File.regular?(path), do: path
   rescue
     _ -> nil
-  end
-
-  defp install_helper do
-    source = Path.join([to_string(:code.priv_dir(:hello_kiosk_brain)), "bin", "pswatch"])
-
-    with true <- File.regular?(source),
-         {:ok, bytes} <- File.read(source),
-         :ok <- File.write(@helper_destination, bytes),
-         :ok <- File.chmod(@helper_destination, 0o755) do
-      @helper_destination
-    else
-      _ -> nil
-    end
   end
 end
 

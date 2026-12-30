@@ -31,7 +31,16 @@ defmodule HelloKioskBrain.SelfUpdate do
   def status do
     GenServer.call(__MODULE__, :status, 2_000)
   catch
-    _, _ -> %{phase: :error, msg: "ファームウェア更新を確認できません", manifest: nil, progress: nil}
+    _, _ ->
+      %{
+        phase: :error,
+        msg: "ファームウェア更新を確認できません",
+        manifest: nil,
+        progress: nil,
+        rollback_available: false,
+        current: nil,
+        url: nil
+      }
   end
 
   def check, do: GenServer.cast(__MODULE__, :check)
@@ -81,6 +90,10 @@ defmodule HelloKioskBrain.SelfUpdate do
   @impl true
   def handle_cast({:subscribe, pid}, st), do: {:noreply, %{st | sub: pid}}
 
+  # 書き込み結果が不明なときは、再起動後に保存済みの pending を照合する。
+  def handle_cast(_, %{phase: phase} = st) when phase in [:interrupted, :rebooting],
+    do: {:noreply, st}
+
   def handle_cast(:check, %{task: nil} = st) do
     {:noreply, run(st, :checking, fn parent, ref -> do_check(st, parent, ref) end)}
   end
@@ -116,7 +129,8 @@ defmodule HelloKioskBrain.SelfUpdate do
 
   @impl true
   def handle_call(:status, _from, st) do
-    current = safe_current_firmware()
+    # 描画のたびに fwup を起動しない。更新・切り戻しの操作時には実際の slot を再確認する。
+    current = display_firmware()
 
     status =
       Map.take(st, [:phase, :msg, :manifest, :progress, :checked_at, :result])
@@ -124,7 +138,8 @@ defmodule HelloKioskBrain.SelfUpdate do
       |> Map.put(:pending, not is_nil(st.persistence.pending))
       |> Map.put(
         :rollback_available,
-        previous_valid?() and is_nil(st.persistence.pending) and is_nil(st.task)
+        st.phase not in [:interrupted, :rebooting] and is_nil(st.persistence.pending) and
+          is_nil(st.task) and previous_valid?(current.slot)
       )
       |> Map.put(:url, base_url())
 
@@ -132,13 +147,14 @@ defmodule HelloKioskBrain.SelfUpdate do
   end
 
   @impl true
-  def handle_info({:progress, ref, phase, progress}, %{task: ref} = st) do
+  def handle_info({:progress, ref, phase, progress}, %{task: {ref, _}} = st) do
     st = %{st | phase: phase, progress: progress}
     notify(st)
     {:noreply, st}
   end
 
-  def handle_info({:task_done, ref, result}, %{task: ref} = st) do
+  def handle_info({:task_done, ref, result}, %{task: {ref, monitor}} = st) do
+    Process.demonitor(monitor, [:flush])
     st = %{st | task: nil, progress: nil}
 
     st =
@@ -176,6 +192,19 @@ defmodule HelloKioskBrain.SelfUpdate do
 
     notify(st)
     {:noreply, st}
+  end
+
+  def handle_info({:DOWN, monitor, :process, _, _}, %{task: {_, monitor}} = st) do
+    {phase, msg} =
+      if st.phase == :applying do
+        {:interrupted, "書き込み結果が不明です。再起動後に確認してください"}
+      else
+        {:error, "更新処理が中断しました。再度確認してください"}
+      end
+
+    next = %{st | task: nil, progress: nil, phase: phase, msg: msg}
+    notify(next)
+    {:noreply, next}
   end
 
   def handle_info(:confirm_update, %{persistence: %{pending: pending} = persistence} = st)
@@ -230,22 +259,23 @@ defmodule HelloKioskBrain.SelfUpdate do
     ref = make_ref()
     parent = self()
 
-    spawn(fn ->
-      Process.flag(:priority, :low)
+    {_, monitor} =
+      spawn_monitor(fn ->
+        Process.flag(:priority, :low)
 
-      result =
-        try do
-          fun.(parent, ref)
-        rescue
-          error -> {:error, "内部エラー: " <> Exception.message(error)}
-        catch
-          kind, value -> {:error, "内部エラー: #{inspect(kind)} #{inspect(value)}"}
-        end
+        result =
+          try do
+            fun.(parent, ref)
+          rescue
+            error -> {:error, "内部エラー: " <> Exception.message(error)}
+          catch
+            kind, value -> {:error, "内部エラー: #{inspect(kind)} #{inspect(value)}"}
+          end
 
-      send(parent, {:task_done, ref, result})
-    end)
+        send(parent, {:task_done, ref, result})
+      end)
 
-    st = %{st | task: ref, phase: phase, msg: nil, progress: nil}
+    st = %{st | task: {ref, monitor}, phase: phase, msg: nil, progress: nil}
     notify(st)
     st
   end
@@ -291,7 +321,9 @@ defmodule HelloKioskBrain.SelfUpdate do
     url = base_url() <> fw["path"]
     temporary = @firmware_path <> ".part"
 
+    # 前回の通信断で残った一時ファイルを空き容量の判定より先に除去する。
     with :ok <- power_ok(),
+         :ok <- discard_partial(temporary),
          :ok <- space_ok(fw["size"]),
          :ok <- ensure_http(),
          :ok <- get_file(url, temporary, fw["size"], parent, ref),
@@ -307,6 +339,14 @@ defmodule HelloKioskBrain.SelfUpdate do
       {:error, reason} ->
         File.rm(temporary)
         {:error, "firmware を保存できません: #{inspect(reason)}"}
+    end
+  end
+
+  @doc false
+  def discard_partial(path) do
+    case File.rm(path) do
+      {:error, :enoent} -> :ok
+      other -> other
     end
   end
 
@@ -777,8 +817,17 @@ defmodule HelloKioskBrain.SelfUpdate do
   end
 
   defp current_firmware do
-    slots = Nerves.Runtime.firmware_slots()
-    active = Map.get(slots, :active, "a")
+    firmware_info(Nerves.Runtime.firmware_slots().active)
+  end
+
+  defp display_firmware do
+    firmware_info(Nerves.Runtime.KV.get("nerves_fw_active"))
+  end
+
+  defp firmware_info(active) when active not in ["a", "b"],
+    do: %{slot: "?", version: "不明", uuid: "", validated: false}
+
+  defp firmware_info(active) do
     prefix = "#{active}.nerves_fw_"
 
     %{
@@ -796,7 +845,14 @@ defmodule HelloKioskBrain.SelfUpdate do
   end
 
   defp previous_valid? do
-    active = Nerves.Runtime.firmware_slots() |> Map.get(:active, "a")
+    previous_valid?(Nerves.Runtime.firmware_slots().active)
+  rescue
+    _ -> false
+  end
+
+  defp previous_valid?(active) when active not in ["a", "b"], do: false
+
+  defp previous_valid?(active) do
     inactive = if active == "a", do: "b", else: "a"
 
     Nerves.Runtime.KV.get("#{inactive}.nerves_fw_validated") == "1" and

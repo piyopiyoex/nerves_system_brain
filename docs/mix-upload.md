@@ -205,6 +205,8 @@ HTTPS は System が提供する `/etc/ssl/certs/ca-certificates.crt` で検証�
 ダウンロード・適用時は 5V 給電中、または推定残量 30% 以上を要求する。ダウンロード中の通信断や検証失敗では `.part`
 を削除し、既存 slot selector を変えない。fwup は既存 A/B task の partition / running-root guard を通して inactive slot
 へ書く。再起動後の slot validation と fallback は `Nerves.Runtime.StartupGuard` と U-Boot one-shot state が担当する。
+更新確認・取得・検証のワーカーが結果を返さずに終了したら、更新画面から再度確認できる。次の取得時には空き容量を調べる前に残った `.part` を削除する。適用ワーカーが結果を返さずに終了した場合は、書き込み結果が不明なため追加の更新・切り戻しを受け付けない。再起動後に `boot_history()` と `Nerves.Runtime.firmware_slots()` で起動した版を確認する。
+
 進捗、失敗理由、confirmed sequence は `/root/fw_update.log` と `/root/fw_update_state.json` に記録する。
 
 ## manual recovery

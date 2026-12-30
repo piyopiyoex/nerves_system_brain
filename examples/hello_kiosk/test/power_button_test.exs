@@ -62,3 +62,14 @@ defmodule HelloKioskBrain.PowerButtonTest do
     {_state, []} = State.timeout(state, make_ref())
   end
 end
+
+defmodule HelloKioskBrain.StandbyDemoTest do
+  use ExUnit.Case, async: true
+
+  test "消灯中の時報デモは再描画の予約を終了する" do
+    Process.put(:demo_ticking, true)
+    state = %{standby: %{mode: :standby}}
+    assert {:noreply, ^state} = HelloKioskBrain.Kiosk.handle_info(:demo_tick, state)
+    refute Process.get(:demo_ticking)
+  end
+end
