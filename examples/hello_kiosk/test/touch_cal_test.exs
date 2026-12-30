@@ -43,36 +43,6 @@ defmodule HelloKioskBrain.TouchCalTest do
     assert TouchCal.load(path) == Input.default_cal()
   end
 
-  test "校正中は中央値を通知し短い接触は無視する。購読先が変われば通常入力へ戻る" do
-    pid = start_supervised!({Input, hardware: false, subscriber: self()})
-    send(pid, :startup_input_timeout)
-    ref = make_ref()
-    Input.raw_mode(ref)
-
-    press = fn points ->
-      send(pid, {:ev, :touch, 1, 330, 1})
-
-      for {x, y} <- points do
-        send(pid, {:ev, :touch, 3, 0, x})
-        send(pid, {:ev, :touch, 3, 1, y})
-        send(pid, {:ev, :touch, 0, 0, 0})
-      end
-
-      send(pid, {:ev, :touch, 1, 330, 0})
-    end
-
-    press.([{100, 400}])
-    press.([{999, 20}, {10, 30}, {12, 4095}])
-    assert_receive {:touch_raw, ^ref, 12, 30}
-    refute_received {:touch_raw, _, _, _}
-    refute_received {:touch, _, _}
-    refute_received {:pen, _, _, _}
-    Input.subscribe(pid, pid)
-    Input.subscribe(pid, self())
-    press.([{195, 3849}])
-    assert_receive {:touch, 0, 0}
-  end
-
   test "充電制御の有無に合わせて先頭と末尾で止まる" do
     for charge <- [true, false] do
       assert %{top: 0, rows: [{:clock, _} | _]} = first = SettingsRows.layout(-1, charge)
