@@ -54,6 +54,7 @@ defmodule NervesToolchainBrain.MixProject do
 
   defp checksum_files do
     [
+      "lib",
       "UPSTREAM",
       "defconfig"
     ]
