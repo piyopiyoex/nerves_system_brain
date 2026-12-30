@@ -140,6 +140,8 @@ hello_kiosk の NervesSSH コンソールで `boot_history()` を実行すると
 - `kiosk launcher start requested` に続く `start returned` で画面プロセスの起動結果を確認する。SSH が先に接続できる場合があるため、起動途中なら少し待って再確認する。
 - `validation` は各行を記録した時点の状態で、起動直後の `unvalidated` は異常とは限らない。現在の状態は `Nerves.Runtime.firmware_validation_status()` で確認する。
 
+Kiosk は固定の待ち時間を設けず、非同期で起動する。初期化が失敗した場合や初回描画の完了通知までにプロセスが終了した場合は、1 秒後と、その再試行も失敗した場合はさらに 3 秒後に起動を試みる。自動再試行は 2 回までで、端末は再起動しない。原因を取り除いた後は NervesSSH から `restart_kiosk()` で手動起動できる。手動起動は保留中の再試行を取り消し、1 回だけ実行する。応答が停止したままのプロセスと初回描画後の終了は自動再試行の対象外。
+
 アプリ起動前に停止した場合はこのログに残らない。候補の UUID が見つからない場合は、次回更新時にシリアルコンソールも記録する。
 
 ## Nerves.Runtime の firmware 操作
