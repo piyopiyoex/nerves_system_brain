@@ -158,6 +158,10 @@ Nerves に展開させます。Mix の依存ソースは再利用し、コンパ
 展開先の ARM コンパイラで C と C++ のプログラムをリンクし、kiosk の firmware を一時イメージで検証します。
 終了時に一時ファイルを削除します。GitHub への公開や実機への書き込みは行いません。
 
+`bubblewrap` が使える Linux では `tools/check_prebuilt.sh --isolated` で、元の作業コピーを隠して
+ネットワークを切った状態で `mix firmware` を実行できます。依存ソースは一時ディレクトリにコピーし、
+ホストの Erlang、Elixir、Mix archive とシステムツールは引き続き使用します。
+
 手動で調べる場合は、ビルド用の作業コピーと、追跡対象のファイルだけを置いた利用者用の作業コピーで
 次を実行し、両方のアーカイブ名が一致することを確認します。取得した起動ファイルの有無で名前は変わりません。
 
@@ -177,3 +181,19 @@ mix nerves.artifact.details
 別アプリでも PW-SH6 では `config :nerves, :firmware, rootfs_type: :ext4` を指定し、System の `fwup.conf` を使います。
 機種や起動ファイルを変更する場合は、従来どおりローカル System と機種別の検証スクリプトを使います。
 初回書き込みには [MBR 補正を含む手順](getting-started.md) が必要です。
+
+### 配布前のソースとライセンスの確認
+
+対象のコミットで `just local-build` を実行した後、`tools/prepare_release_review.sh` を実行します。
+出力先は毎回新しい `.nerves/review.XXXXXXXX` です。そこで `sha256sum --quiet --check SHA256SUMS` を実行し、
+`revision` と `worktree` で対象のコミットと作業中の差分を確認します。記録するのは検査時点の Git の状態です。
+
+- `legal-info/README` の警告と、ホスト用・ターゲット用の両方の manifest を確認します。
+  Buildroot 自身のソースは `buildroot/` に取得済みアーカイブ、適用パッチと版の記録を別途保存します。
+- Bootlin のバイナリアーカイブだけではソースとライセンス本文の収集状況を確認できません。
+  `bootlin/summary.csv` の版とファイル名を [Bootlin のソース一覧](https://toolchains.bootlin.com/downloads/releases/sources/)、
+  [ライセンス一覧](https://toolchains.bootlin.com/downloads/releases/licenses/) と照合し、不足分を別途用意します。
+- Buildroot の外から取り込む [起動ファイル](../boot/README.md) と無線用 firmware は、取得元、対応ソース、
+  `NOTICE` と `LICENSES/` を個別に確認します。
+
+このディレクトリは内部確認用です。パスや作業中のファイル名を含むため、そのまま公開しないでください。

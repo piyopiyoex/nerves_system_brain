@@ -7,6 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 app=examples/hello_kiosk
+[[ $# -le 1 ]] || { echo "Usage: $0 [--isolated]" >&2; exit 2; }
+case "${1:-}" in
+    --isolated) command -v bwrap >/dev/null || { echo 'bubblewrap が必要です' >&2; exit 1; } ;;
+    '') ;;
+    *) echo "Usage: $0 [--isolated]" >&2; exit 2 ;;
+esac
 [[ $(uname -sm) == 'Linux x86_64' ]] || { echo 'Linux x86_64 が必要です' >&2; exit 1; }
 [[ -s o/brain/images/rootfs.tar && -d $app/deps/nerves ]] ||
     { echo 'just local-build と just kiosk-firmware を先に実行してください' >&2; exit 1; }
@@ -29,7 +35,11 @@ names "$root" > "$work/expected"
 [[ $(wc -l < "$work/expected") == 2 ]]
 mkdir "$work/src"
 git ls-files -z | tar -cf - --null -T - | tar -xf - -C "$work/src"
-ln -s "$root/$app/deps" "$work/src/$app/deps"
+if [[ ${1:-} == --isolated ]]; then
+    cp -a "$root/$app/deps" "$work/src/$app/deps"
+else
+    ln -s "$root/$app/deps" "$work/src/$app/deps"
+fi
 export MIX_BUILD_ROOT="$work/consumer"
 names "$work/src" > "$work/actual"
 diff -u "$work/expected" "$work/actual"
@@ -49,7 +59,18 @@ MIX_BUILD_ROOT="$work/producer" NERVES_SYSTEM="$root/o/brain" NERVES_TOOLCHAIN="
       IO.puts("#{name} (#{File.stat!(file).size} bytes)")
     end'
 
-(cd "$work/src/$app" && mix firmware)
+if [[ ${1:-} == --isolated ]]; then
+    # 利用者側ではビルド元の絶対パスとネットワークを使えないようにする。
+    mkdir "$work/home"
+    bwrap --unshare-net --die-with-parent --ro-bind / / --dev /dev --proc /proc \
+        --tmpfs "$root" --bind "$work" "$work" --chdir "$work/src/$app" \
+        --setenv MIX_HOME "${MIX_HOME:-$HOME/.mix}" \
+        --setenv HOME "$work/home" --setenv TMPDIR "$work" \
+        --setenv MIX_BUILD_ROOT "$work/offline" mix firmware
+    export MIX_BUILD_ROOT="$work/offline"
+else
+    (cd "$work/src/$app" && mix firmware)
+fi
 sdk="$NERVES_ARTIFACTS_DIR/nerves_toolchain_brain-$(cat toolchain/VERSION)"
 [[ -z $(find "$sdk" -type l -lname '/*' -print -quit) ]]
 [[ $("$sdk/bin/arm-linux-gcc" -print-sysroot) == "$sdk/"* ]]
