@@ -17,6 +17,8 @@ tag="v$version"
 if [[ $mode == --draft ]]; then
     [[ -z $(git status --porcelain) ]] || { echo "作業コピーに変更があります" >&2; exit 1; }
     revision=$(git rev-parse HEAD)
+    [[ -f $candidate/revision && $(cat "$candidate/revision") == "$revision" ]] ||
+        { echo '配布候補のコミットが異なります。対象のコミットで --stage を再実行してください' >&2; exit 1; }
     remote=$(gh api "repos/$repo/commits/$tag" --jq .sha)
     [[ $remote == "$revision" ]] || { echo "$tag が HEAD を指していません" >&2; exit 1; }
 fi
