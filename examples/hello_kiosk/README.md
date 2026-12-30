@@ -194,6 +194,8 @@ System を書き直す場合は `just local-build` と `just burn` を使う。�
 | `HelloKioskBrain.SshAuth` | NervesSSH 用の PW-SH6 固有 lightweight password callback（公開鍵認証 / IEx / exec / SFTP 自体は NervesSSH が担当） |
 
 補助バイナリ `devmem`（`/dev/mem` mmap R/W）は `src/devmem.c` から KIOSK の `Makefile` / `elixir_make` で ARMv5 向けに生成する。
+ホスト試験と実機向けビルドは同じ `priv/` を使うため、同一の作業コピーでは順番に実行する。Makefile は C ヘルパーを再コンパイルし、無効にした機能の生成物を取り除く。生成物をまとめて消すにはリポジトリ直下で `just app-clean` を実行する。構成切り替えの試験はこのディレクトリで `bash scripts/test_build_switch.sh` を実行する。
+
 動画の `vplay` と `ffmpeg` は `BRAIN_DEMO_VIDEO=1`、`pxplay` は動画か MIDI を有効にした場合に生成する。起動した release の `priv/bin` から直接実行する。動画再生は PXP と `/dev/fb0` を使うため、PW-SH6 以外での動作は対象外。
 MIDI の WAV/ETF も `BRAIN_DEMO_MIDI=1` の target build だけで `priv/audio/midi/` に staging する。
 ネットワークカメラ用の `camera_viewer` は `src/camera_viewer.c` から target build 時だけ生成する。CLI の local JPEG benchmark mode に加え、`{:packet, 4}` の persistent Erlang Port mode を持ち、libjpeg-turbo で JPEG を縮小 decode して RGB565 framebuffer へ一括転送する。

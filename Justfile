@@ -117,7 +117,7 @@ app-format: app-clean
 # host 用の format とテストを実行する。
 app-check: app-clean
     @cd examples/hello_kiosk; \
-      unset NERVES_SYSTEM NERVES_TOOLCHAIN CROSSCOMPILE CC CXX NERVES_SDK_SYSROOT CFLAGS CPPFLAGS LDFLAGS BRAIN_DEMO_VIDEO BRAIN_DEMO_MIDI; \
+      unset NERVES_SYSTEM NERVES_TOOLCHAIN CROSSCOMPILE CC CXX NERVES_SDK_SYSROOT CFLAGS CPPFLAGS LDFLAGS BRAIN_DEMO_VIDEO BRAIN_DEMO_MIDI BRAIN_KMOD_DIR BRAIN_STR BRAIN_HWRECOG BRAIN_KKCONV; \
       export MIX_TARGET=host; \
       mix deps.get; \
       mix format --check-formatted; \
@@ -125,7 +125,7 @@ app-check: app-clean
 
 # 共有 source tree に生成された native helper だけを削除する。
 app-clean:
-    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/ldmod examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches examples/hello_kiosk/priv/bin/env4read examples/hello_kiosk/priv/bin/pswatch examples/hello_kiosk/priv/bin/kbdoff examples/hello_kiosk/priv/bin/micfft examples/hello_kiosk/priv/bin/pxplay examples/hello_kiosk/priv/bin/vplay examples/hello_kiosk/priv/bin/ffmpeg examples/hello_kiosk/priv/kmod/cdc-acm.ko examples/hello_kiosk/priv/kmod/hid-cp2112.ko examples/hello_kiosk/priv/kmod/strres.ko examples/hello_kiosk/priv/audio/midi/waltz_pd.wav examples/hello_kiosk/priv/audio/midi/waltz_pd.etf
+    @make --no-print-directory -C examples/hello_kiosk MIX_APP_PATH=. clean
 
 # 実験用 kernel、HOST/NCM DTB、同一 kernel 用 module を作る。
 boot-build output:
