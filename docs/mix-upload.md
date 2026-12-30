@@ -132,6 +132,16 @@ upload が selector 切り替え前に中断した場合は、current slot を�
 kernel が完全に停止するなど software reboot 自体に到達できない場合、hardware watchdog はないため reset または
 電源再投入が必要になる。この時点でも fallback は候補起動前に arm 済みなので、次の boot は旧 slot になる。
 
+## 更新後の起動履歴
+
+hello_kiosk の NervesSSH コンソールで `boot_history()` を実行すると、`/data/hello_kiosk/boot.log.previous` と `boot.log` から直近 5 回のアプリ起動を古い順に表示する。先頭の数値は Linux 起動後の秒数で、時計合わせの影響を受けない。
+
+- `application start` の `boot_id` は Linux の起動ごとに変わる。`slot` と `uuid` は実行中の firmware を示す。`previous_exit=unknown` だけでは電源断と起動失敗を区別できない。
+- `kiosk launcher start requested` に続く `start returned` で画面プロセスの起動結果を確認する。SSH が先に接続できる場合があるため、起動途中なら少し待って再確認する。
+- `validation` は各行を記録した時点の状態で、起動直後の `unvalidated` は異常とは限らない。現在の状態は `Nerves.Runtime.firmware_validation_status()` で確認する。
+
+アプリ起動前に停止した場合はこのログに残らない。候補の UUID が見つからない場合は、次回更新時にシリアルコンソールも記録する。
+
 ## Nerves.Runtime の firmware 操作
 
 System rootfs は `/usr/share/fwup/ops.fw` を含むため、`Nerves.Runtime` の standard firmware slot API を使える。

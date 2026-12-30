@@ -57,7 +57,7 @@ defmodule HelloKioskBrain.KioskLauncher do
     # A failed display startup leaves SSH and the other kiosk services available.
     child = Supervisor.child_spec(Kiosk, restart: :temporary)
     result = Supervisor.start_child(@supervisor, child)
-    BootTrace.log("kiosk launcher start returned #{inspect(result)}")
+    BootTrace.log_launch(result)
     result
   end
 
