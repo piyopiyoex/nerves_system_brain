@@ -93,4 +93,44 @@ defmodule HelloKioskBrain.SelfUpdateTest do
   defp sign(raw, context) do
     :crypto.sign(:eddsa, :none, raw, [context.private_key, :ed25519])
   end
+
+  test "更新ワーカーの異常終了で進捗を解除し、過去の通知を無視する" do
+    for phase <- [:checking, :downloading, :verifying, :applying] do
+      ref = make_ref()
+      {worker, monitor} = spawn_monitor(fn -> exit(:killed) end)
+      assert_receive {:DOWN, ^monitor, :process, ^worker, :killed} = down
+      st = %{phase: phase, task: {ref, monitor}, progress: %{percent: 10}, msg: nil, sub: self()}
+
+      assert {:noreply, ^st} =
+               SelfUpdate.handle_info({:DOWN, make_ref(), :process, worker, :killed}, st)
+
+      assert {:noreply, next} = SelfUpdate.handle_info(down, st)
+      assert_receive {:firmware_update, :changed}
+      assert next.task == nil and next.progress == nil
+
+      assert {:noreply, ^next} =
+               SelfUpdate.handle_info({:progress, ref, phase, %{percent: 80}}, next)
+
+      if phase == :applying do
+        assert next.phase == :interrupted
+
+        for action <- [:check, :apply_now, :rollback],
+            do: assert({:noreply, ^next} = SelfUpdate.handle_cast(action, next))
+      else
+        assert next.phase == :error
+      end
+    end
+  end
+
+  @tag :tmp_dir
+  test "空き容量の確認前に未完了ファイルだけを除去する", %{tmp_dir: dir} do
+    fw = Path.join(dir, "update.fw")
+    File.write!(fw, "verified")
+    File.write!(fw <> ".part", "partial")
+    assert :ok = SelfUpdate.discard_partial(fw <> ".part")
+    refute File.exists?(fw <> ".part")
+    assert :ok = SelfUpdate.discard_partial(fw <> ".part")
+    assert File.read!(fw) == "verified"
+    assert {:error, _} = SelfUpdate.discard_partial(dir)
+  end
 end

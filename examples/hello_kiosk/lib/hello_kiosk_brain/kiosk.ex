@@ -410,7 +410,8 @@ defmodule HelloKioskBrain.Kiosk do
       end
 
     # 時報デモが始まったら 5 Hz で再描画(秒の小数まで表示して音と見比べられるように)
-    if Process.get(:demo_ticking) != true and HelloKioskBrain.TimeSignal.demo_clock() != nil do
+    if st.standby.mode != :standby and Process.get(:demo_ticking) != true and
+         HelloKioskBrain.TimeSignal.demo_clock() != nil do
       Process.put(:demo_ticking, true)
       send(self(), :demo_tick)
     end
@@ -440,6 +441,10 @@ defmodule HelloKioskBrain.Kiosk do
       st.screen in @no_tick_screens ->
         :ok
 
+      # 減光中は秒表示だけを更新し、操作で明るさが戻ったときに全体を描画する。
+      st.standby.mode == :dimmed and st.screen in [:home, :demo_menu, :settings, :touch] ->
+        paint_header_only(st)
+
       st.screen == :battery and rem(st.ticks, 60) != 0 ->
         paint_header_only(st)
 
@@ -451,6 +456,11 @@ defmodule HelloKioskBrain.Kiosk do
     end
 
     Process.send_after(self(), :tick, @tick_ms)
+    {:noreply, st}
+  end
+
+  def handle_info(:demo_tick, %{standby: %{mode: :standby}} = st) do
+    Process.delete(:demo_ticking)
     {:noreply, st}
   end
 
@@ -1129,10 +1139,18 @@ defmodule HelloKioskBrain.Kiosk do
         Audio.touch()
 
         case SelfUpdate.status().phase do
-          :available -> SelfUpdate.download()
-          :ready -> SelfUpdate.apply_now()
-          phase when phase in [:checking, :downloading, :verifying, :applying, :rebooting] -> :ok
-          _ -> SelfUpdate.check()
+          :available ->
+            SelfUpdate.download()
+
+          :ready ->
+            SelfUpdate.apply_now()
+
+          phase
+          when phase in [:checking, :downloading, :verifying, :applying, :rebooting, :interrupted] ->
+            :ok
+
+          _ ->
+            SelfUpdate.check()
         end
 
         {:noreply, st}
@@ -1391,7 +1409,19 @@ defmodule HelloKioskBrain.Kiosk do
       _ ->
         j = DemoMenu.move(i, code)
         if j != i, do: Audio.key()
-        repaint(%{st | demo_sel: j, demo_hint: nil})
+        next = %{st | demo_sel: j, demo_hint: nil}
+
+        cond do
+          st.demo_hint != nil or HelloKioskBrain.TimeSignal.demo_clock() != nil ->
+            repaint(next)
+
+          i == j ->
+            {:noreply, st}
+
+          true ->
+            Native.render([selection_frame(i, @bg), selection_frame(j, @fg)])
+            {:noreply, next}
+        end
     end
   end
 
@@ -3674,6 +3704,7 @@ defmodule HelloKioskBrain.Kiosk do
       :verifying -> "firmware を検証中…"
       :ready -> "版 #{status.manifest["seq"]} を適用できます"
       :applying -> "inactive slot に書き込み中…"
+      :interrupted -> "書き込み結果が不明です。再起動してください"
       :rebooting -> "再起動中…"
       :error -> "確認できません: #{String.slice(status.msg || "", 0, 28)}"
       _ -> if(is_binary(status.url), do: "更新を確認", else: "配信先未設定")
@@ -3726,7 +3757,7 @@ defmodule HelloKioskBrain.Kiosk do
     Draw.text(196, 168, :ml, :jp20, @ok, "新しい版 #{status.manifest["seq"]} を確認しました")
   end
 
-  defp update_status_text(%{phase: :error, msg: message}),
+  defp update_status_text(%{phase: phase, msg: message}) when phase in [:error, :interrupted],
     do: Draw.text(196, 168, :ml, :jp16, @warn, String.slice(message || "更新を確認できません", 0, 60))
 
   defp update_status_text(_), do: Draw.text(196, 168, :ml, :jp20, @dim, "確認ボタンを押してください")
@@ -3759,6 +3790,8 @@ defmodule HelloKioskBrain.Kiosk do
     do: Draw.text(50, 286, :ml, :jp16, @accent, "ネットワークを待っています: あと約 #{left} 秒")
 
   defp update_progress(_), do: []
+
+  defp update_action_button(%{phase: :interrupted}), do: update_button("再起動が必要です", false)
 
   defp update_action_button(%{phase: phase})
        when phase in [:checking, :downloading, :verifying, :applying, :rebooting] do
@@ -3994,6 +4027,21 @@ defmodule HelloKioskBrain.Kiosk do
   defp demo_help(:midi), do: "MIDI 素材を含む firmware が必要です"
   defp demo_help(:papapa), do: "二重唱の音声とタイムラインが必要です"
 
+  # 全面描画と差分描画で同じ枠を使い、矢印操作では他のカードを描き直さない。
+  defp selection_frame(i, color) when i == length(@demo_cards) do
+    {x, y, w, h} = @credit_btn
+    Draw.rframe(x - 4, y - 4, w + 8, h + 8, 10, color)
+  end
+
+  defp selection_frame(i, color) do
+    {x, y, w, h} = DemoMenu.rect(i)
+
+    [
+      Draw.rframe(x - 4, y - 4, w + 8, h + 8, 14, color),
+      Draw.rframe(x - 3, y - 3, w + 6, h + 6, 13, color)
+    ]
+  end
+
   defp demo_menu(st) do
     sel = Map.get(st, :demo_sel, 0)
 
@@ -4003,14 +4051,6 @@ defmodule HelloKioskBrain.Kiosk do
         ok = demo_available?(c.id)
 
         [
-          # 物理キーで選んでいるカード: 白い太枠
-          if(i == sel,
-            do: [
-              Draw.rframe(x - 4, y - 4, w + 8, h + 8, 14, @fg),
-              Draw.rframe(x - 3, y - 3, w + 6, h + 6, 13, @fg)
-            ],
-            else: []
-          ),
           Draw.rrect(x, y, w, h, 12, @panel),
           Draw.rframe(x, y, w, h, 12, if(ok, do: c.color, else: @tab_off)),
           Draw.text(x + 16, y + 20, :ml, :jp24, if(ok, do: c.color, else: @dim), c.title),
@@ -4035,18 +4075,7 @@ defmodule HelloKioskBrain.Kiosk do
         @dim,
         st.demo_hint || "矢印キーで選択 ・ 決定で開始 ・ 戻るでホーム"
       ),
-      if(sel == length(@demo_cards),
-        do:
-          Draw.rframe(
-            elem(@credit_btn, 0) - 4,
-            elem(@credit_btn, 1) - 4,
-            elem(@credit_btn, 2) + 8,
-            elem(@credit_btn, 3) + 8,
-            10,
-            @fg
-          ),
-        else: []
-      ),
+      selection_frame(sel, @fg),
       Draw.rrect(
         elem(@credit_btn, 0),
         elem(@credit_btn, 1),
