@@ -23,6 +23,14 @@ defmodule HelloKioskBrain.IExHelpers do
     :ok
   end
 
+  @doc "直近の起動ログを表示する。各行の先頭は Linux 起動からの秒数。"
+  def boot_history do
+    case HelloKioskBrain.BootTrace.history() do
+      [] -> IO.puts("起動記録がありません")
+      lines -> Enum.each(lines, &IO.puts/1)
+    end
+  end
+
   @doc "Restart the kiosk process while keeping NervesSSH and the other services running."
   def restart_kiosk, do: KioskLauncher.restart()
 

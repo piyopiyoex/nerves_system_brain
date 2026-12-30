@@ -21,13 +21,52 @@ defmodule HelloKioskBrain.BootTrace do
 
       log(
         "application start boot_id=#{boot_id()} powerup=#{powerup_source()} " <>
-          "previous_exit=#{previous_exit()}#{uboot}"
+          "#{firmware_fields()} previous_exit=#{previous_exit()}#{uboot}"
       )
 
       archive_crash()
     end
 
     :ok
+  end
+
+  # 起動途中では fwup を実行せず、Nerves が読み込んだ情報だけを参照する。
+  defp firmware_fields do
+    slot = Nerves.Runtime.KV.get("nerves_fw_active") || "unknown"
+    uuid = Nerves.Runtime.KV.get_active("nerves_fw_uuid") || "unknown"
+    "slot=#{slot} uuid=#{uuid} validation=#{Nerves.Runtime.firmware_validation_status()}"
+  rescue
+    _ -> "firmware=unknown"
+  catch
+    :exit, _ -> "firmware=unknown"
+  end
+
+  def log_launch(result) do
+    if enabled?(),
+      do: log("kiosk launcher start returned #{inspect(result)} #{firmware_fields()}")
+
+    :ok
+  end
+
+  @doc "世代をまたいで直近 5 回のアプリ起動と Kiosk 起動の経過を古い順に返す。"
+  def history(path \\ @path) do
+    [path <> ".previous", path]
+    |> Enum.flat_map(fn file ->
+      case File.read(file) do
+        {:ok, data} -> :binary.split(data, "\n", [:global])
+        _ -> []
+      end
+    end)
+    |> Enum.reduce([], fn line, acc ->
+      case :binary.split(line, " ") do
+        [_, "application start boot_id=" <> _] -> [[line] | acc]
+        [_, "kiosk launcher " <> _] when acc != [] -> [[line | hd(acc)] | tl(acc)]
+        _ -> acc
+      end
+    end)
+    |> Enum.take(5)
+    |> Enum.reverse()
+    |> Enum.flat_map(&Enum.reverse/1)
   end
 
   def log_power(event, devmem) when event in [:poweroff, :reboot] do

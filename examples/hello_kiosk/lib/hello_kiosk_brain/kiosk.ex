@@ -211,13 +211,17 @@ defmodule HelloKioskBrain.Kiosk do
   def init(_opts) do
     unbind_fbcon()
 
+    case Native.init_display() do
+      :ok -> init_screen()
+      # restart_kiosk() では同じ VM の描画環境を再利用する。
+      {:error, :already_initialized} -> init_screen()
+      error -> {:stop, {:display_init, error}}
+    end
+  end
+
+  defp init_screen do
     HelloKioskBrain.QrReader.subscribe(self())
     SelfUpdate.subscribe(self())
-
-    case Native.init_display() do
-      :ok -> :ok
-      other -> Logger.error("Kiosk: init_display => #{inspect(other)}")
-    end
 
     # 初期センサー同期までは消灯し、保存済み輝度は変更しない。
     standby_enabled = HelloKioskBrain.Backlight.configured?()
@@ -325,7 +329,12 @@ defmodule HelloKioskBrain.Kiosk do
 
   @impl true
   def handle_continue(:first_render, st) do
-    paint(st)
+    case paint(st) do
+      {:error, reason} -> exit({:first_render, reason})
+      _ -> :ok
+    end
+
+    GenServer.cast(HelloKioskBrain.KioskLauncher, {:first_frame, self()})
     HelloKioskBrain.RuntimeHistory.first_frame()
     send(self(), :tick)
     Process.send_after(self(), {:startup_chime, @chime_tries}, @chime_delay_ms)

@@ -103,7 +103,7 @@ config :hello_kiosk_brain,
   # opts into this experimental hardware control.
   charger_control_enabled: System.get_env("BRAIN_KIOSK_CHARGER_CONTROL") == "1",
   rtc_writes_enabled: System.get_env("BRAIN_KIOSK_RTC") == "1",
-  kiosk_start_delay_ms: 3_000,
+  kiosk_start_delay_ms: 0,
   camera_monitor: [
     snapshot_url: nil,
     interval_ms: 500,

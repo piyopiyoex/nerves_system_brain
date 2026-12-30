@@ -135,7 +135,7 @@ defmodule HelloKioskBrainTest do
       boot_trace_path,
       "10 application start boot_id=old powerup=0x1 previous_exit=poweroff\n" <>
         "20 poweroff sts=0x0\n" <>
-        "30 application start boot_id=current powerup=0x2 previous_exit=ungraceful (reboot) " <>
+        "30 application start boot_id=current powerup=0x2 slot=b uuid=id validation=unvalidated previous_exit=ungraceful (reboot) " <>
         "uboot_watchdog_disable=:ok power_reset_register=0x0\n" <>
         "40 kiosk launcher start requested\n"
     )
@@ -192,7 +192,7 @@ defmodule HelloKioskBrainTest do
         {:import, _,
          [
            {:__aliases__, _, [:HelloKioskBrain, :IExHelpers]},
-           [only: [status: 0, restart_kiosk: 0]]
+           [only: [status: 0, restart_kiosk: 0, boot_history: 0]]
          ]} =
             node,
         acc ->
