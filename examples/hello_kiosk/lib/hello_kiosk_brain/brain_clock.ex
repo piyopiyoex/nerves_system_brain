@@ -145,7 +145,7 @@ defmodule HelloKioskBrain.BrainClock do
   def handle_call({:sync_from_host, epoch}, _, state) do
     result =
       case host_action(ntp_status(), rtc_writes_enabled?(), System.os_time(:second), epoch) do
-        :adjust -> set_linux_time(epoch)
+        :adjust -> correct_time(epoch)
         other -> other
       end
 
@@ -155,7 +155,7 @@ defmodule HelloKioskBrain.BrainClock do
 
   def handle_call({:set_time, epoch}, _from, state) do
     result =
-      with :ok <- set_linux_time(epoch) do
+      with :ok <- correct_time(epoch) do
         if rtc_writes_enabled?() do
           case write_rtc(epoch) do
             :ok -> :ok
@@ -242,6 +242,30 @@ defmodule HelloKioskBrain.BrainClock do
   def rtc_needs_update?(_, _), do: false
 
   defp monotonic, do: System.monotonic_time(:second)
+
+  # NervesTime は設定された RTC にも書き込む。FileTime 以外は従来どおり別途制御する。
+  @doc false
+  def correction(epoch, rtc) when rtc in [nil, NervesTime.FileTime] do
+    {:file_time, epoch |> DateTime.from_unix!() |> DateTime.to_naive()}
+  end
+
+  def correction(epoch, {NervesTime.FileTime, _}), do: correction(epoch, NervesTime.FileTime)
+  def correction(_, _), do: :linux_only
+
+  defp correct_time(epoch) do
+    case correction(epoch, Application.get_env(:nerves_time, :rtc)) do
+      {:file_time, utc} ->
+        case NervesTime.set_system_time(utc) do
+          :ok -> :ok
+          :error -> {:error, :date_unavailable}
+        end
+
+      :linux_only ->
+        set_linux_time(epoch)
+    end
+  catch
+    :exit, _ -> {:error, :date_unavailable}
+  end
 
   defp set_linux_time(epoch) do
     case System.cmd("/bin/date", ["-u", "-s", "@#{epoch}"], stderr_to_stdout: true) do

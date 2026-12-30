@@ -3,6 +3,16 @@ defmodule HelloKioskBrain.BrainClockTest do
   alias HelloKioskBrain.BrainClock
   @now 1_800_000_000
 
+  test "PC と手動の補正は FileTime だけに UTC を渡す" do
+    for rtc <- [nil, NervesTime.FileTime, {NervesTime.FileTime, []}] do
+      assert BrainClock.correction(1_704_067_200, rtc) == {:file_time, ~N[2024-01-01 00:00:00]}
+    end
+
+    for rtc <- [OtherRTC, {OtherRTC, []}] do
+      assert BrainClock.correction(@now, rtc) == :linux_only
+    end
+  end
+
   test "未設定だけを初期化対象とし、同じ終了値でも読取失敗時は書き込まない" do
     assert {:error, :clock_unset} = unset = BrainClock.decode_rtc({"brain-rtc: clock unset\n", 1})
     assert BrainClock.rtc_needs_update?(@now, unset)
