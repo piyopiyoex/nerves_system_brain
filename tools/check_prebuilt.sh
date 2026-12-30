@@ -14,12 +14,23 @@ case "${1:-}" in
     *) echo "Usage: $0 [--isolated|--stage]" >&2; exit 2 ;;
 esac
 if [[ ${1:-} == --stage ]]; then
+    revision=$(git rev-parse HEAD)
     [[ -z $(git status --porcelain) ]] || { echo '配布候補は変更のない作業コピーで作成してください' >&2; exit 1; }
     [[ $(cat VERSION) == "$(cat toolchain/VERSION)" ]] || { echo 'System と toolchain の版が異なります' >&2; exit 1; }
+    metadata=$(tar -xOf o/brain/images/rootfs.tar ./usr/lib/os-release)
+    if ! grep -Fxq 'NERVES_SYSTEM_NAME=nerves_system_brain' <<< "$metadata" ||
+        ! grep -Fxq "NERVES_SYSTEM_VERSION=$(cat VERSION)" <<< "$metadata"; then
+        echo 'rootfs の System 名または版が異なります。just local-build で再生成してください' >&2
+        exit 1
+    fi
     tools/fetch_boot_assets.sh
     for asset in edsh6exe.bin zImage imx28-pwsh6{,-peripheral}.dtb uEnv.{a,b,auto-a,auto-b}.txt; do
         cmp "boot/$asset" "o/brain/images/brain-boot/$asset"
     done
+fi
+if [[ -n ${1:-} && ! -s $app/deps/lovyangfx_elixir/c_src/vendor/lovyangfx/src/LovyanGFX.hpp ]]; then
+    echo 'オフライン検査の前に just kiosk-firmware で LovyanGFX のソースを取得してください' >&2
+    exit 1
 fi
 [[ $(uname -sm) == 'Linux x86_64' ]] || { echo 'Linux x86_64 が必要です' >&2; exit 1; }
 [[ -s o/brain/images/rootfs.tar && -d $app/deps/nerves ]] ||
@@ -90,10 +101,19 @@ tools/burn_brain_sd.sh --check-image "$MIX_BUILD_ROOT/brain_dev/nerves/images/he
 if [[ ${1:-} == --stage ]]; then
     system="$NERVES_ARTIFACTS_DIR/nerves_system_brain-$(cat VERSION)"
     [[ -s $system/NOTICE && -d $system/LICENSES && ! -e $system/.config && ! -e $system/legal-info ]]
+    for notice in NOTICE LICENSES/LicenseRef-{Atheros-Firmware,Atheros-Open-HTC-Firmware,Realtek-WiFi-Firmware}.txt; do
+        cmp "$notice" "$system/$notice"
+    done
+    for file in rootfs_overlay/lib/firmware/{htc_9271.fw,ath9k_htc/htc_9271-1.4.0.fw,rtl_bt/rtl8761bu_{config,fw}.bin}; do
+        tar -xOf o/brain/images/rootfs.tar "./${file#rootfs_overlay/}" | cmp "$file" -
+    done
+    [[ $(git rev-parse HEAD) == "$revision" && -z $(git status --porcelain) ]] ||
+        { echo '検査中に作業コピーが変更されました' >&2; exit 1; }
     out=$(mktemp -d "$root/.nerves/candidate.$(git rev-parse --short HEAD).XXXXXXXX")
     while read -r name; do
         cp "$NERVES_DL_DIR"/*/"$name" "$out/"
     done < "$work/expected"
     (cd "$out" && sha256sum -- *.tar.gz *.tar.xz > SHA256SUMS && sha256sum --check SHA256SUMS)
+    echo "$revision" > "$out/revision"
     echo "配布候補: $out"
 fi
