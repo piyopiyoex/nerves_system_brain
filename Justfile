@@ -125,7 +125,7 @@ app-check: app-clean
 
 # 共有 source tree に生成された native helper だけを削除する。
 app-clean:
-    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/ldmod examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches examples/hello_kiosk/priv/bin/env4read examples/hello_kiosk/priv/bin/pswatch examples/hello_kiosk/priv/bin/kbdoff examples/hello_kiosk/priv/bin/pxplay examples/hello_kiosk/priv/bin/vplay examples/hello_kiosk/priv/bin/ffmpeg examples/hello_kiosk/priv/kmod/cdc-acm.ko examples/hello_kiosk/priv/kmod/hid-cp2112.ko examples/hello_kiosk/priv/kmod/strres.ko examples/hello_kiosk/priv/audio/midi/waltz_pd.wav examples/hello_kiosk/priv/audio/midi/waltz_pd.etf
+    @rm -f examples/hello_kiosk/priv/bin/devmem examples/hello_kiosk/priv/bin/ldmod examples/hello_kiosk/priv/bin/camera_viewer examples/hello_kiosk/priv/bin/input_switches examples/hello_kiosk/priv/bin/env4read examples/hello_kiosk/priv/bin/pswatch examples/hello_kiosk/priv/bin/kbdoff examples/hello_kiosk/priv/bin/micfft examples/hello_kiosk/priv/bin/pxplay examples/hello_kiosk/priv/bin/vplay examples/hello_kiosk/priv/bin/ffmpeg examples/hello_kiosk/priv/kmod/cdc-acm.ko examples/hello_kiosk/priv/kmod/hid-cp2112.ko examples/hello_kiosk/priv/kmod/strres.ko examples/hello_kiosk/priv/audio/midi/waltz_pd.wav examples/hello_kiosk/priv/audio/midi/waltz_pd.etf
 
 # 実験用 kernel、HOST/NCM DTB、同一 kernel 用 module を作る。
 boot-build output:

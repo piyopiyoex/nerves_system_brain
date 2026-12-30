@@ -99,12 +99,14 @@ defmodule HelloKioskBrain.MidiDemo do
         0x90A8C0,
         s.song.composer
       ),
-      Draw.text(16, 48, :ml, :jp12, 0x7088A0, s.song.credit <> " ・ タッチ/キーで戻る"),
+      Draw.text(16, 48, :ml, :jp12, 0x7088A0, s.song.credit <> " ・ 左右で10秒移動 ・ 戻るで終了"),
       for(k <- Map.keys(s.keys), not black?(k), do: key_cmd(s, k, nil)),
       for(k <- Map.keys(s.keys), black?(k), do: key_cmd(s, k, nil)),
       clock(s, 0)
     ]
   end
+
+  def frame(%{offset_ms: _} = s, _now), do: {[], s, 30}
 
   def frame(%{switch: true} = s, _now) do
     s = next_song(s)
@@ -129,7 +131,7 @@ defmodule HelloKioskBrain.MidiDemo do
 
   # 再生開始: 開始前は t=0 の位置に音符を描いてある。t_prev を捨てると、その残りが消されず残像になるので、
   # 前に描いた時刻(t_prev)は保ったまま基準時刻だけ替え、次のコマで「t=0 の位置 → 今の位置」を差分で描く。
-  # このデモでは曲頭から再生するため、再生開始通知の時刻をそのまま基準にする。
+  # 途中再生は WAV の開始時刻から指定位置を差し引いて鍵盤を同期する。
   def event({:audio_file_started, ms}, s),
     do: Map.delete(%{s | t0: ms - Map.get(s, :offset_ms, 0), lo_i: 0}, :offset_ms)
 
@@ -157,7 +159,62 @@ defmodule HelloKioskBrain.MidiDemo do
   # (降っている途中の音符は描かれず、上から新しく降ってくる分から見える)
   def resume(s), do: %{s | t_prev: nil, lo_i: 0, lit: %{}, sec: -1}
 
+  def seek_position(s, delta, now) do
+    (now - s.t0 + delta) |> max(0) |> min(max(0, s.song.length_ms - 1000))
+  end
+
+  # FIFO の準備通知は Kiosk で非同期に受け、キー入力を妨げない。
+  def seek(%{t0: t0} = s, delta) when is_integer(t0) do
+    offset = seek_position(s, delta, System.monotonic_time(:millisecond))
+    exe = Application.app_dir(:hello_kiosk_brain, "priv/bin/pxplay")
+
+    port =
+      Port.open({:spawn_executable, exe}, [
+        :binary,
+        :exit_status,
+        {:line, 256},
+        args: ["pcm", wav_path(s.name), Integer.to_string(offset)]
+      ])
+
+    Audio.stop_file()
+    close_stream(s)
+    resume(s) |> Map.merge(%{stream: port, offset_ms: offset, t0: nil, playing: true})
+  rescue
+    ErlangError -> s
+  end
+
+  def seek(s, _), do: s
+
+  def stream_event({:data, {:eol, "audio " <> fifo}}, s) do
+    case Audio.play_file(fifo, self()) do
+      :ok ->
+        s
+
+      _ ->
+        close_stream(s)
+        restart(s)
+    end
+  end
+
+  def stream_event({:exit_status, 0}, s), do: Map.delete(s, :stream)
+  def stream_event({:exit_status, _}, s), do: restart(s)
+  def stream_event(_, s), do: s
+
+  defp restart(s) do
+    s
+    |> Map.drop([:stream, :offset_ms])
+    |> Map.merge(%{
+      playing: false,
+      t0: nil,
+      next: System.monotonic_time(:millisecond) + @again_ms
+    })
+  end
+
+  defp close_stream(%{stream: port}), do: HelloKioskBrain.VideoDemo.stop(port)
+  defp close_stream(_), do: :ok
+
   def stop(s) do
+    close_stream(s)
     if s.playing, do: play_log("中断", s.name)
     Audio.stop_file()
     Audio.demo_mode(false)

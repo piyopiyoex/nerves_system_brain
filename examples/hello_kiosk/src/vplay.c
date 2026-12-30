@@ -21,6 +21,9 @@
 #include <sys/stat.h>
 #include "lgfx_tjpgd.h"
 
+#ifndef FB_PATH
+#define FB_PATH "/dev/fb0"
+#endif
 #define FB_W 854
 #define FB_H 480
 
@@ -74,11 +77,12 @@ int main(int argc, char **argv) {
             fprintf(stderr, "invalid idx frame range\n"); return 2;
         }
     }
-    int fd = open("/dev/fb0", O_RDWR); if (fd < 0) { perror("fb0"); return 1; }
+    int fd = open(FB_PATH, O_RDWR); if (fd < 0) { perror("fb0"); return 1; }
     uint16_t *fb = mmap(0, FB_W * FB_H * 2, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (fb == MAP_FAILED) { perror("mmap fb0"); return 1; }
     memset(fb, 0, FB_W * FB_H * 2);
-    static uint8_t work[4096 * 4];
+    /* TJpgDec は作業領域を int32_t 単位でも読む。ARM926 では非整列アクセスで画像が崩れる。 */
+    _Alignas(int32_t) static uint8_t work[4096 * 4];
     uint8_t *jbuf = malloc(256 * 1024); uint16_t *out = malloc(FB_W * FB_H * 2);
     if (!jbuf || !out) { perror("malloc frame"); return 1; }
     int shown = 0, dropped = 0, last = -1; double dec_sum = 0, t0 = now();
@@ -95,7 +99,8 @@ int main(int argc, char **argv) {
         lgfxJdec jd; Src s = { jbuf, len, 0, out, 0 };
         if (lgfx_jd_prepare(&jd, infn, work, sizeof work, &s) != JDR_OK) continue;
         if (!jd.width || !jd.height || jd.width > FB_W || jd.height > FB_H) continue;
-        s.w = jd.width; lgfx_jd_decomp(&jd, outfn, 0);
+        s.w = jd.width;
+        if (lgfx_jd_decomp(&jd, outfn, 0) != JDR_OK) continue;
         if (noscale || 2 * jd.width > FB_W + 2 || 2 * jd.height > FB_H) {
             int w = jd.width < FB_W ? jd.width : FB_W, h = jd.height < FB_H ? jd.height : FB_H;
             int ox = (FB_W - w) / 2, oy = (FB_H - h) / 2;
@@ -114,5 +119,5 @@ int main(int argc, char **argv) {
     double t = now() - t0;
     printf("vplay frames=%d shown=%d dropped=%d sec=%.1f shown_fps=%.1f avg_frame_ms=%.1f\n",
            n, shown, dropped, t, shown / t, shown ? dec_sum * 1000 / shown : 0);
-    return 0;
+    return shown ? 0 : 1;
 }

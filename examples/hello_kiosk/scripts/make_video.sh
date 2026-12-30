@@ -9,7 +9,9 @@ set -euo pipefail
 in=$1; out=$2; fps=${3:-12}; w=${4:-428}; h=${5:-240}
 mkdir -p "$(dirname "$out")"
 ffmpeg -v error -y -i "$in" -an -vf "fps=$fps,scale=$w:$h:force_original_aspect_ratio=decrease,pad=$w:$h:(ow-iw)/2:(oh-ih)/2" -q:v 5 -f mjpeg "$out.mjpeg"
-ffmpeg -v error -y -i "$in" -vn -ac 2 -ar 44100 -c:a pcm_s16le "$out.wav" || echo "音なし"
+if ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$in" | grep -q .; then
+  ffmpeg -v error -y -i "$in" -vn -ac 2 -ar 44100 -c:a pcm_s16le "$out.wav"
+fi
 python3 -I - "$out.mjpeg" "$out.idx" <<'PY'
 import struct, sys
 d = open(sys.argv[1], 'rb').read()

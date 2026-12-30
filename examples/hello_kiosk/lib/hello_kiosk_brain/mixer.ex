@@ -25,6 +25,7 @@ defmodule HelloKioskBrain.Mixer do
     "headphone" => :headphone,
     "bl" => :bl,
     "clock" => :clock,
+    "demo_sel" => :demo_sel,
     "papa_off" => :papa_off,
     "net_mode" => :net_mode,
     "audio_out" => :audio_out,
@@ -262,6 +263,7 @@ defmodule HelloKioskBrain.Mixer do
       {:ok, {:%{}, _, kv}} ->
         for {key, value} <- kv,
             is_atom(key),
+            value = setting_value(key, value),
             valid_setting_value?(key, value),
             into: %{},
             do: {key, value}
@@ -271,6 +273,10 @@ defmodule HelloKioskBrain.Mixer do
     end
   end
 
+  defp setting_value(:papa_off, {:-, _, [n]}) when is_integer(n), do: -n
+  defp setting_value(_, value), do: value
+
+  defp valid_setting_value?(:papa_off, value), do: is_integer(value) and value in -500..500
   defp valid_setting_value?(_key, value) when is_integer(value), do: true
   defp valid_setting_value?(_key, value) when value in [:speaker, :headphone], do: true
 

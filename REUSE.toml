@@ -175,6 +175,7 @@ SPDX-License-Identifier = "BSD-3-Clause"
 [[annotations]]
 path = [
   "examples/hello_kiosk/scripts/gen_*.py",
+  "examples/hello_kiosk/scripts/test_micfft.py",
   "examples/hello_kiosk/scripts/publish_firmware_update.py",
   "examples/hello_kiosk/NOTICE.original-demos"
 ]

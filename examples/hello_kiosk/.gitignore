@@ -42,6 +42,7 @@ hello_kiosk_brain-*.tar
 /priv/bin/env4read
 /priv/bin/pswatch
 /priv/bin/kbdoff
+/priv/bin/micfft
 /priv/bin/pxplay
 /priv/bin/vplay
 /priv/bin/ffmpeg

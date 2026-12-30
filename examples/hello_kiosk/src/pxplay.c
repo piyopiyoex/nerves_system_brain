@@ -31,6 +31,7 @@
 #include <stdint.h>
 #include <math.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <unistd.h>
 #include <time.h>
 #include <sys/mman.h>
@@ -99,7 +100,7 @@ static int stdin_closed(void) {
     return 0;
 }
 
-#define AUDIO_FIFO "/tmp/pxplay_audio.wav"
+static char AUDIO_FIFO[64];
 
 /* MP4 に音のトラックがあるか(hdlr の "soun" を先頭と末尾の 2 MB から探す。moov は faststart なら先頭、無ければ末尾) */
 static int has_audio(const char *file) {
@@ -233,7 +234,14 @@ static int stream_wav_from(const char *path, double start) {
     unlink(AUDIO_FIFO);
     if (mkfifo(AUDIO_FIFO, 0600)) { perror("mkfifo"); close(fd); return -1; }
     printf("audio %s\n", AUDIO_FIFO); fflush(stdout);
-    int out = open(AUDIO_FIFO, O_WRONLY);                  /* 読み手(aplay/tinyplay)が開くまで待つ */
+    /* 読み手が開く前に終了操作を受けても FIFO 待ちのまま残さない。 */
+    int out = -1;
+    for (int i = 0; i < 300 && !stdin_closed(); ++i) {
+        out = open(AUDIO_FIFO, O_WRONLY | O_NONBLOCK);
+        if (out >= 0 || errno != ENXIO) break;
+        usleep(10000);
+    }
+    if (out >= 0 && fcntl(out, F_SETFL, 0) < 0) { close(out); out = -1; }
     if (out < 0) { close(fd); unlink(AUDIO_FIFO); return -1; }
     uint8_t w[44]; memcpy(w, "RIFF", 4); uint32_t rs = 36 + remain; memcpy(w + 4, &rs, 4); memcpy(w + 8, "WAVEfmt ", 8);
     uint32_t sixteen = 16; memcpy(w + 16, &sixteen, 4); memcpy(w + 20, &fmt, 2); memcpy(w + 22, &ch, 2); memcpy(w + 24, &rate, 4);
@@ -253,6 +261,13 @@ static int stream_wav_from(const char *path, double start) {
 }
 
 int main(int argc, char **argv) {
+    snprintf(AUDIO_FIFO, sizeof AUDIO_FIFO, "/tmp/pxplay_audio_%ld.wav", (long)getpid());
+    if (argc == 4 && !strcmp(argv[1], "pcm")) {
+        char *end;
+        long ms = strtol(argv[3], &end, 10);
+        if (end == argv[3] || *end || ms < 0 || ms > 86400000) return 2;
+        return stream_wav_from(argv[2], ms / 1000.0) ? 1 : 0;
+    }
     if (argc >= 3 && !strcmp(argv[1], "audio")) {
         /* pxplay audio <wav|mp4> [ffmpeg] [start=秒]: 音だけ。ffmpeg で WAV を名前付きパイプへ流し、"audio <fifo>" を
            出して、流し終わるか標準入力(Port)が閉じるまで待つ。スタンバイから戻って曲を途中から続けるのに使う */
@@ -401,5 +416,5 @@ int main(int argc, char **argv) {
             fclose(lf);
         }
     }
-    return 0;
+    return shown && !errs && !timeouts && !dirty_err ? 0 : 1;
 }

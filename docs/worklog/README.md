@@ -48,6 +48,8 @@
 
 ## アプリと移植調査
 
+- [デモ 15 項目の照合とスペクトラムの実機試験](20261229-mic-spectrum.md)
+- [デモの操作と保存、更新後の連続試験](20261230-demo-polish.md)
 - [移植元との差分、ノートと予定同期の検証](20261228-port-review.md)
 - [カレンダー・予定・入力復旧](20261228-kiosk-calendar.md)
 - [動画](20261222-video-playback.md)、[MIDI](20261222-midi-playback.md)
