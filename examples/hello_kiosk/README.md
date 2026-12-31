@@ -43,8 +43,9 @@ PW-SH6 では固定 kernel での `mix burn`、USB 音声の再生・録音、�
 初回の System build、microSD 作成、USB-NCM 接続は
 [初回セットアップガイド](../../docs/getting-started.md) を参照。
 
-先にリポジトリルートで `just local-setup` と `just local-build` を実行し、Buildroot の出力を用意する。
-その後、リポジトリルートまたはこのディレクトリから `just burn` を実行する。
+Linux x86_64 で公開版を使う場合は[初回セットアップガイド](../../docs/getting-started.md)の配布版の手順に従う。
+以下の `just burn` と `just kiosk-firmware` はローカル開発用。先にリポジトリルートで
+`just local-setup` と `just local-build` を実行し、Buildroot の出力を用意する。
 
 Erlang / Elixir のバージョンは `.tool-versions` で固定している。mise / asdf など任意の
 バージョンマネージャーで事前にインストールし、以降は通常の Mix task として実行する。

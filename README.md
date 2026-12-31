@@ -31,18 +31,17 @@ PW-SH6 はメモリや CPU の性能が限られた機器です。PC 向けの�
 
 ## まず動かす
 
-System とアプリを順にビルドしてから、アプリの firmware を microSD に書き込みます。詳しい手順と接続方法は[初回セットアップガイド](docs/getting-started.md)にあります。
+Linux x86_64 では [v0.1.0 プレリリース](https://github.com/piyopiyoex/nerves_system_brain/releases/tag/v0.1.0) の System とツールチェーンを利用できます。[初回セットアップガイド](docs/getting-started.md)で開発環境を準備し、次の手順で firmware を作成します。
 
 ```sh
-# System 用の依存を準備して、OS をビルドする
-just local-setup
-just local-build
-
-# firmware を作って microSD に書き込む
-just burn
+git clone --branch v0.1.0 https://github.com/piyopiyoex/nerves_system_brain.git
+cd nerves_system_brain/examples/hello_kiosk
+export MIX_TARGET=brain BRAIN_KIOSK_PWM=1
+mix deps.get
+mix firmware
 ```
 
-カードが1枚なら確認して書き込み、複数なら一覧から選びます。カードを指定する場合は `just burn /dev/sdX` を使います。
+microSD への書き込みは[初回セットアップガイド](docs/getting-started.md)の手順 3 に進んでください。タグ内の説明は公開前のもので、ローカルビルドを前提にしています。
 
 System build の出力は checkout 内の `o/brain` に置きます。外部の共有ビルド出力は使用しません。初回の System build には時間がかかります。普段アプリだけを変更するときは、アプリの `mix firmware` と `mix upload` を使います。System や起動ファイルを変更した場合は、手順が異なるため[更新ガイド](docs/mix-upload.md)を確認してください。
 
