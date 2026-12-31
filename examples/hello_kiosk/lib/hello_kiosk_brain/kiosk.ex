@@ -1786,7 +1786,7 @@ defmodule HelloKioskBrain.Kiosk do
     # 無操作で消灯したホームはフレームバッファに残る。本文は通常の周期で更新する。
     if recovery.applied == :active and previous.applied != :active do
       if HelloKioskBrain.DisplayRecovery.header_wake?(st, previous.applied, event),
-        do: paint_header_only(st),
+        do: paint_wake_clock(st),
         else: paint(st)
     end
 
@@ -2176,6 +2176,15 @@ defmodule HelloKioskBrain.Kiosk do
     end
   end
 
+  # ホームの上段中央だけを更新する。電池とネットワークは次の秒更新で反映する。
+  defp paint_wake_clock(st) do
+    if HelloKioskBrain.TimeSignal.demo_clock() == nil do
+      Native.render([Draw.rect(div(@w, 2) - 100, 0, 200, 20, @panel), header_clock()])
+    else
+      paint(st)
+    end
+  end
+
   defp paint_header_only(st) do
     if HelloKioskBrain.TimeSignal.demo_clock() != nil do
       paint(st)
@@ -2381,7 +2390,6 @@ defmodule HelloKioskBrain.Kiosk do
 
   defp header(title, power \\ power_state()) do
     {bat, bcol} = battery_label(power)
-    {clock, ccol} = clock_label()
     m = ip_map()
     wired = m["eth0"] || m["usb0"]
     wifi = m["wlan0"]
@@ -2393,7 +2401,7 @@ defmodule HelloKioskBrain.Kiosk do
       Draw.text(12, 20, :ml, :jp24, @fg, model_name()),
       Draw.text(@title_x, 20, :ml, :jp24, @accent, title),
       # 上段: 時計(中央)・電池(右)
-      Draw.text(div(@w, 2), 12, :mc, :jp16, ccol, clock),
+      header_clock(),
       Draw.text(@w - 12, 12, :mr, :jp16, bcol, bat),
       # 下段: 有線 LAN / WiFi の取得 IP(取得済=緑・未取得=グレー)
       Draw.text(@w - 285, 28, :mr, :jp16, net_col(wired), "有線 " <> (wired || "なし")),
@@ -2470,6 +2478,11 @@ defmodule HelloKioskBrain.Kiosk do
   end
 
   # JST(UTC+9)の日付・時刻。時計が未設定(1970 年起点など)ならグレー表示。
+  defp header_clock do
+    {clock, color} = clock_label()
+    Draw.text(div(@w, 2), 12, :mc, :jp16, color, clock)
+  end
+
   defp clock_label do
     case HelloKioskBrain.BrainClock.local_time() do
       nil ->
