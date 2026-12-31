@@ -15,20 +15,41 @@ System は Brain 上で動く OS です。firmware はその System とアプリ
 - `git`、[`just`](https://just.systems/man/en/installation.html)、Erlang / Elixir のバージョンを管理する `mise` または `asdf`。
 - Nerves firmware の作成・書き込みに使う `fwup`。導入方法は[Nerves のインストールガイド](https://nerves.hexdocs.pm/installation.html)を参照してください。
 
-System の初回ビルドは長時間かかることがあります。Linux のビルド用パッケージや空き容量が必要です。詳細は[ローカル System 開発](local-build.md)を参照してください。
+## 1. 開発環境と System を選ぶ
 
-## 1. System（OS）を作る
+Linux x86_64 でアプリを試す場合は **配布版** を使えます。System の変更や未公開のコミットを試す場合は **ローカル版** を選びます。以降、選んだ方の手順だけを実行してください。
 
-作業したい場所でリポジトリを clone します。
+配布版は [v0.1.0](https://github.com/piyopiyoex/nerves_system_brain/releases/tag/v0.1.0) と同じタグを取得します。ローカル版で main を使う場合は `--branch v0.1.0` を省略します。
 
 ```sh
-git clone https://github.com/piyopiyoex/nerves_system_brain.git
+git clone --branch v0.1.0 https://github.com/piyopiyoex/nerves_system_brain.git
 cd nerves_system_brain
 ```
 
 先に[ローカル System 開発の前提](local-build.md#前提)に沿って、PC 側の開発ツールと `.tool-versions` に指定された Erlang / Elixir を用意します。mise の場合はリポジトリのルートで `mise install` を実行します。
 
-開発環境を用意したら、PW-SH6 用の System をビルドします。
+Nerves のインストールガイドに沿って Hex と `nerves_bootstrap` を用意してください。SSH 接続用の公開鍵も firmware 作成前に用意します。
+
+## 2. サンプルアプリの firmware を作る
+
+### 配布版
+
+ローカル版の環境変数を設定していないシェルで実行します。初回は GitHub から System、ツールチェーン、LovyanGFX を取得します。`BRAIN_KIOSK_PWM=1` はバックライト制御用です。
+
+```sh
+cd examples/hello_kiosk
+export MIX_TARGET=brain BRAIN_KIOSK_PWM=1
+mix deps.get
+mix firmware
+cd ../..
+tools/burn_brain_sd.sh --check-image examples/hello_kiosk/_build/brain_dev/nerves/images/hello_kiosk_brain.fw
+```
+
+`PW-SH6 firmware image verified` と表示されたら手順 3 に進みます。ここまでの検査は一時ファイルを使うため、microSD は不要です。
+
+### ローカル版
+
+リポジトリのルートで System をビルドします。
 
 ```sh
 just local-setup
@@ -36,8 +57,6 @@ just local-build
 ```
 
 `just local-build` は固定版の起動ファイルを取得・検証し、System に含めます。次回以降は Buildroot の中間ファイルを再利用します。
-
-## 2. サンプルアプリの firmware を作る
 
 firmware だけを作る場合は次を実行します。microSD への書き込みは次の `just burn` にも含まれます。
 
@@ -51,7 +70,7 @@ just kiosk-firmware
 
 ## 3. firmware を microSD に書き込む
 
-カードリーダーに microSD を挿します。接続先は `just burn` が検出し、選択後にパーティションをアンマウントします。
+カードリーダーに microSD を挿します。
 
 ```sh
 lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS,MODEL
@@ -59,7 +78,13 @@ lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS,MODEL
 
 容量や機器名で対象の microSD を確認してください。分からないときはカードリーダーを抜き差しして表示の変化を確認します。
 
-リポジトリのルートで実行します。
+**配布版** はリポジトリのルートで、手順 2 で検査した firmware を指定します。`/dev/sdX` は確認したカード全体のデバイス名に置き換えてください。
+
+```sh
+just burn-sd /dev/sdX examples/hello_kiosk/_build/brain_dev/nerves/images/hello_kiosk_brain.fw
+```
+
+**ローカル版** はリポジトリのルートで実行します。
 
 ```sh
 just burn
@@ -132,11 +157,11 @@ PC で補正した後も、端末自身が NTP サーバーと同期するまで
 
 ## 2回目以降: アプリを更新する
 
-初回書き込みの後は、アプリの変更をネットワーク経由で送れます。
+初回書き込みの後は、アプリの変更をネットワーク経由で送れます。ローカル版では下記の `export` の代わりに `brain_env="$(just local-env)" && eval "$brain_env"` を実行してください。
 
 ```sh
 cd examples/hello_kiosk
-brain_env="$(just local-env)" && eval "$brain_env"
+export MIX_TARGET=brain BRAIN_KIOSK_PWM=1
 mix firmware
 mix upload nerves.local
 ```
