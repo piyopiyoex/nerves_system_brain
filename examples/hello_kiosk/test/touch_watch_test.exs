@@ -104,6 +104,17 @@ defmodule HelloKioskBrain.TouchWatchTest do
   end
 
   @tag :tmp_dir
+  test "正常時は IRQ 一覧がなくても監視を続け、異常候補では書き込まない", %{tmp_dir: dir} do
+    s = simulated(dir, false)
+    File.rm!(s.irq_path)
+    File.write!(s.devmem <> ".value", "0x01000000")
+    assert %{mode: :normal, suspect: nil, last_irq_counts: []} = normal = TouchWatch.check(s)
+    File.write!(s.devmem <> ".value", "0x00800000")
+    assert %{mode: :error, kicks: 0, suspect: nil} = TouchWatch.check(normal)
+    refute File.exists?(s.devmem <> ".writes")
+  end
+
+  @tag :tmp_dir
   test "15回の再測定後に検出許可が戻るまで復旧と数えない", %{tmp_dir: dir} do
     s = Enum.reduce(1..15, simulated(dir, true), fn _, s -> TouchWatch.check(s) end)
     assert s.cleared == 0

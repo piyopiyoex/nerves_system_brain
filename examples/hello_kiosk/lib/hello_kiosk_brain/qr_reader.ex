@@ -31,7 +31,7 @@ defmodule HelloKioskBrain.QrReader do
 
     state = %{
       subscriber: nil,
-      driver: :pending,
+      driver: if(hardware, do: :pending, else: :disabled),
       connected: false,
       device: nil,
       history: [],

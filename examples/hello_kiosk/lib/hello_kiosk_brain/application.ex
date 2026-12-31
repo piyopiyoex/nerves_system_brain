@@ -18,6 +18,7 @@ defmodule HelloKioskBrain.Application do
         HelloKioskBrain.Data.migrate()
         HelloKioskBrain.StoragePowerCutTest.maybe_resume()
         Logger.info("Str: load_module -> #{inspect(HelloKioskBrain.Str.load_module())}")
+        usb_host = HelloKioskBrain.Sysfs.usb_host_possible?()
 
         [
           HelloKioskBrain.PowerLog,
@@ -34,8 +35,8 @@ defmodule HelloKioskBrain.Application do
           HelloKioskBrain.SwitchBotScanner,
           HelloKioskBrain.BtSpeaker,
           HelloKioskBrain.Audio,
-          HelloKioskBrain.QrReader,
-          HelloKioskBrain.Env4,
+          {HelloKioskBrain.QrReader, hardware: usb_host},
+          {HelloKioskBrain.Env4, hardware: usb_host},
           HelloKioskBrain.TimeSignal,
           HelloKioskBrain.WifiConfig,
           HelloKioskBrain.NetMode,

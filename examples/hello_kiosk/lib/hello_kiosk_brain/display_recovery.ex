@@ -9,6 +9,10 @@ defmodule HelloKioskBrain.DisplayRecovery do
   def desired_mode(_mode, true), do: :standby
   def desired_mode(mode, false), do: mode
 
+  @doc "消灯前のホーム本文を再利用できる入力復帰だけを判定する。"
+  def header_wake?(%{screen: :home, retained_home: true}, :standby, {:activity, _}), do: true
+  def header_wake?(_, _, _), do: false
+
   def reconcile(%{applied: mode, error: nil} = state, mode, _write), do: state
 
   def reconcile(state, mode, write) do
