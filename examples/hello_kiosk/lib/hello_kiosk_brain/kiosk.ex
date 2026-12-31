@@ -1783,12 +1783,21 @@ defmodule HelloKioskBrain.Kiosk do
           st
       end
 
-    if recovery.applied == :active and previous.applied != :active, do: paint(st)
+    # 無操作で消灯したホームはフレームバッファに残る。本文は通常の周期で更新する。
+    if recovery.applied == :active and previous.applied != :active do
+      if HelloKioskBrain.DisplayRecovery.header_wake?(st, previous.applied, event),
+        do: paint_header_only(st),
+        else: paint(st)
+    end
 
     if previous_mode != :standby and next.mode == :standby do
-      maybe_enter_str(st)
+      retained =
+        event == :tick and st.screen == :home and previous.applied in [:active, :dimmed] and
+          recovery.applied == :standby and HelloKioskBrain.TimeSignal.demo_clock() == nil
+
+      maybe_enter_str(Map.put(st, :retained_home, retained))
     else
-      st
+      if next.mode == :standby, do: st, else: Map.delete(st, :retained_home)
     end
   end
 

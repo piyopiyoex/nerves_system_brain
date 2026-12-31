@@ -2,6 +2,21 @@ defmodule HelloKioskBrain.DisplayRecoveryTest do
   use ExUnit.Case, async: true
   alias HelloKioskBrain.DisplayRecovery
 
+  test "無操作で消灯したホームへの入力復帰だけ本文を再利用する" do
+    home = %{screen: :home, retained_home: true}
+
+    for input <- [:key, :touch, :pen] do
+      event = {:activity, input}
+      assert DisplayRecovery.header_wake?(home, :standby, event)
+      refute DisplayRecovery.header_wake?(%{home | screen: :demo_menu}, :standby, event)
+      refute DisplayRecovery.header_wake?(%{home | retained_home: false}, :standby, event)
+      refute DisplayRecovery.header_wake?(home, :unknown, event)
+    end
+
+    refute DisplayRecovery.header_wake?(home, :standby, {:lid, :open})
+    refute DisplayRecovery.header_wake?(home, :standby, :activity)
+  end
+
   test "startup keeps backlight off until synchronization completes" do
     state = DisplayRecovery.new(:ok, :standby)
     desired = DisplayRecovery.desired_mode(:active, true)

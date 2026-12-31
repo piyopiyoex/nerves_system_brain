@@ -127,7 +127,7 @@ defmodule HelloKioskBrain.TouchWatch do
   @doc false
   def check(%{enabled: true} = state) do
     with {:ok, ctrl1} <- read_register(state.devmem, @ctrl1),
-         {:ok, irq_counts} <- read_irq_counts(state.irq_path) do
+         {:ok, irq_counts} <- candidate_counts(ctrl1, state.irq_path) do
       observe_status(state, ctrl1, irq_counts)
     else
       {:error, reason} ->
@@ -139,6 +139,14 @@ defmodule HelloKioskBrain.TouchWatch do
             mode: :error,
             last_error: reason
         }
+    end
+  end
+
+  # 正常時は復旧判定に不要な /proc/interrupts の読み出しと解析を省く。
+  defp candidate_counts(ctrl1, path) do
+    case candidate_channels(ctrl1) do
+      :normal -> {:ok, []}
+      {:stuck_candidate, _} -> read_irq_counts(path)
     end
   end
 
