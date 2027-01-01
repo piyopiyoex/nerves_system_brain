@@ -48,6 +48,37 @@ defmodule HelloKioskBrain.Recorder do
 
   def available?, do: File.exists?(@arecord) and capture_device() != nil
 
+  # 本体マイクで左チャンネルが 8192 の倍数に偏り、大音量の雑音になる場合がある。
+  # 約 6 ms ごとに調べ、無音は異常として数えない。
+  @doc false
+  def abnormal_pcm?(pcm), do: check_frames(pcm, 0, 0)
+
+  defp check_frames(_, _, 64), do: true
+  defp check_frames(pcm, 256, _), do: check_frames(pcm, 0, 0)
+
+  defp check_frames(<<left::signed-little-16, _right::16, rest::binary>>, n, hits) do
+    hit = if left != 0 and rem(left, 8192) == 0, do: 1, else: 0
+    check_frames(rest, n + 1, hits + hit)
+  end
+
+  defp check_frames(<<>>, _, _), do: false
+
+  defp playable?("plughw:CARD=BrainBU26154,DEV=1") do
+    # arecord の固定形式（44 バイトの WAV ヘッダーと 5 秒分の PCM）を確認する。
+    case File.read(@path) do
+      {:ok,
+       <<"RIFF", _::32, "WAVEfmt ", 16::little-32, 1::little-16, 2::little-16, 44100::little-32,
+         _::48, 16::little-16, "data", size::little-32, pcm::binary>>}
+      when size == @secs * 44100 * 4 and byte_size(pcm) == size ->
+        not abnormal_pcm?(pcm)
+
+      _ ->
+        false
+    end
+  end
+
+  defp playable?(_), do: true
+
   @doc "別プロセスで 録音→再生 を実行し、状態を `parent` へ通知する。"
   def start(parent) do
     spawn_monitor(fn -> run(parent) end)
@@ -96,6 +127,9 @@ defmodule HelloKioskBrain.Recorder do
         cond do
           rc == :timeout ->
             send(parent, {:rec_state, "マイクから音が届きません"})
+
+          rc == 0 and not playable?(dev) ->
+            send(parent, {:rec_state, "録音データ異常のため再生を中止"})
 
           rc == 0 ->
             send(parent, {:rec_state, "再生中…"})

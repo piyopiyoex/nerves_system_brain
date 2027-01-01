@@ -105,6 +105,10 @@ Nerves 2 の firmware build と PW-SH6 上での NIF load、framebuffer 情報�
 
 `NervesSSH` は Nerves の application ordering で KIOSK application より先に起動する。firmware build 時に
 `~/.ssh/id_{rsa,ecdsa,ed25519}.pub` が見つかれば authorized key として取り込む。
+NervesSSH 2.x では、組み込んだ鍵を端末の `authorized_keys` にコピーしない。
+鍵を失効させるには、ビルド対象からその鍵を外して firmware を更新し、
+1.x が端末に保存した同じ鍵があれば、そちらも削除する。
+
 application の rootfs overlay は `/etc/iex.exs` を配置し、`NervesMOTD.print/0` と `use Toolshed` により
 通常の Nerves に近い IEx 環境を提供する。OTP 29 の persistent shell history は PW-SH6 で interactive IEx の
 開始を止める現象を実機確認したため、`rel/vm.args.eex` では `-kernel shell_history disabled` を明示する。

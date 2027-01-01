@@ -3,6 +3,14 @@ defmodule HelloKioskBrainTest do
 
   doctest HelloKioskBrain
 
+  test "本体マイクの異常な PCM を途中からでも検出し、無音や通常の波形は許可する" do
+    alias HelloKioskBrain.Recorder
+    quiet = :binary.copy(<<0::32, -37::signed-little-16, 0::16>>, 256)
+    noise = :binary.copy(<<-32768::signed-little-16, 8190::little-16, 0::32>>, 128)
+    refute Recorder.abnormal_pcm?(quiet)
+    assert Recorder.abnormal_pcm?(quiet <> noise)
+  end
+
   test "greets the world" do
     assert HelloKioskBrain.hello() == :world
   end

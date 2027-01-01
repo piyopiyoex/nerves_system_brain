@@ -38,7 +38,8 @@ defmodule HelloKioskBrain.MixProject do
       {:ring_logger, "~> 0.11"},
       {:toolshed, "~> 0.5"},
       {:nerves_runtime, "~> 0.13.9"},
-      {:muontrap, "~> 1.8", targets: @all_targets},
+      {:muontrap, "~> 2.1", targets: @all_targets},
+      {:nerves_ssh, "~> 2.0", targets: @all_targets},
       {:nerves_pack, "~> 0.7", targets: @all_targets}
     ] ++ system(Mix.target())
   end
