@@ -27,6 +27,7 @@ USB NCM も同様に、現在の主要な**開発用通信経路**としてこ�
 | `ERL_CRASH_DUMP`, `ERL_CRASH_DUMP_SECONDS` | 障害解析 | crash dump の出力先を指定し、出力時間を 5 秒に制限する |
 | `-m configfs:...` | USB NCM 開発用 | gadget setup に必要な configfs を Erlang 起動前に mount する |
 | `-r /srv/erlang` | 通常動作 | application release の検索場所を指定する |
+| `-n brain-%-.4s` | 通常動作 | `boardid` の serial 末尾4文字を使って `brain-20f2` のような hostname を設定する |
 | `--boot shoehorn` | Nerves 標準 / PoC | `shoehorn.boot` を優先して起動し、standard Nerves app boot path に寄せる |
 | `--pre-run-exec /usr/bin/prepare_brain_hardware` | PW-SH6 固有 | RTC restore、USB NCM gadget、Bluetooth audio の各 helper を1つの pre-run command から順に実行する |
 | `--run-on-exit /bin/sh` | bring-up | Erlang 終了後に調査用 shell を起動する |
@@ -34,6 +35,10 @@ USB NCM も同様に、現在の主要な**開発用通信経路**としてこ�
 `erlinit` v1.15.1 の `--pre-run-exec` は単一の command だけを保持する。複数回指定すると後の値で
 上書きされるため、PW-SH6 固有処理は `prepare_brain_hardware` に集約し、個別 helper はそこで順に呼び出す。
 USB NCM helper が使用する `ln` と `tr`、`brain-usb-mode` が使用する `sync` は `busybox.fragment` で明示的に有効化している。
+
+`usb0` の `VintageNetDirect` address は hostname と interface 名から計算する。そのため hostname pattern を変更すると
+USB NCM の /30 subnet も変わる。今回の PW-SH6 (`d459321de09c20f2`) では `brain-20f2` となり、`usb0` address は
+`172.31.57.133` になる。
 
 `erlinit` v1.15.1 は、Erlang VM が予期せず終了したときに `--run-on-exit` で指定した command を実行する。
 System の既定値は `/bin/sh` で、実機で終了理由と状態を調査できる。shell を抜けると `erlinit` の終了処理が続く。
