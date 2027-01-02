@@ -27,7 +27,7 @@ USB NCM も同様に、現在の主要な**開発用通信経路**としてこ�
 | `ERL_CRASH_DUMP`, `ERL_CRASH_DUMP_SECONDS` | 障害解析 | crash dump の出力先を指定し、出力時間を 5 秒に制限する |
 | `-m configfs:...` | USB NCM 開発用 | gadget setup に必要な configfs を Erlang 起動前に mount する |
 | `-r /srv/erlang` | 通常動作 | application release の検索場所を指定する |
-| `-n brain-%-.4s` | 通常動作 | `boardid` の serial 末尾4文字を使って `brain-20f2` のような hostname を設定する |
+| `-d /usr/bin/boardid`, `-n brain-%-.4s` | 通常動作 | `boardid` が返す serial 末尾4文字を使って `brain-20f2` のような hostname を設定する |
 | `--boot shoehorn` | Nerves 標準 / PoC | `shoehorn.boot` を優先して起動し、standard Nerves app boot path に寄せる |
 | `--pre-run-exec /usr/bin/prepare_brain_hardware` | PW-SH6 固有 | RTC restore、USB NCM gadget、Bluetooth audio の各 helper を1つの pre-run command から順に実行する |
 | `--run-on-exit /bin/sh` | bring-up | Erlang 終了後に調査用 shell を起動する |
