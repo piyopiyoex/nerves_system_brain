@@ -170,6 +170,34 @@ System / toolchain package の公開後は version dependency へ置き換え、
 > 接続は実機確認済み。過去の調査経緯は
 > [SSH 起動不能の調査記録](docs/worklog/20260903_SSH起動不能_セカンドオピニオン質問書.md) を参照。
 
+## microSD 書き込み時の初期設定
+
+同じ firmware を複数の端末で使う場合、端末ごとに次の環境変数を指定できる。
+システムの既定の `fwup_include/provisioning.conf` を更新した場合は、システム成果物も更新してから firmware を作る。
+
+| 環境変数 | Nerves.Runtime.KV のキー | 用途 |
+| --- | --- | --- |
+| NERVES_SERIAL_NUMBER | nerves_serial_number | 端末のシリアル番号 |
+| NERVES_WIFI_SSID | wifi_ssid | WPA2-PSK の接続先 |
+| NERVES_WIFI_PASSPHRASE | wifi_passphrase | パスフレーズ（8〜63 バイト） |
+| NERVES_WIFI_FORCE | wifi_force | `true` の場合、起動のたびに保存済みの接続先を指定の1件に置き換える |
+
+以下はこのディレクトリでの実行例。書き込み先のデータは消えるので、対象の microSD を確認する。
+
+```sh
+sudo NERVES_SERIAL_NUMBER=brain01 \
+  NERVES_WIFI_SSID='test network' \
+  NERVES_WIFI_PASSPHRASE='test-password' \
+  fwup _build/brain_dev/nerves/images/hello_kiosk_brain.fw
+```
+
+通常は起動時に保存済みの接続先がない場合だけ取り込む。最後の接続先を削除すると次回起動時に再び取り込む。
+SSID が空の場合や認証情報が設定画面と同じ形式チェックを通らない場合は変更しない。
+接続確認は行わない。「有線のみ」「接続しない」では設定を保存するだけで Wi-Fi を有効にしない。
+
+認証情報は `.fw` には含まれず、microSD の U-Boot 環境に平文で残る。
+設定画面で削除してもこの値は消えない。シェル履歴や `Nerves.Runtime.KV.get_all()` の出力の取り扱いにも注意する。
+
 ## 実機デバッグ補助
 
 System を書き直す場合は `just local-build` と `just burn` を使う。実機の状態確認には次の helper を利用できる。

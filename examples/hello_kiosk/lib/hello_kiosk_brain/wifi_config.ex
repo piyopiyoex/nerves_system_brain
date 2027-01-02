@@ -22,7 +22,7 @@ defmodule HelloKioskBrain.WifiConfig do
   alias HelloKioskBrain.NetMode
 
   # nerves_pack provides these on target.
-  @compile {:no_warn_undefined, [VintageNet, VintageNet.Persistence]}
+  @compile {:no_warn_undefined, [VintageNet, VintageNet.Persistence, Nerves.Runtime.KV]}
 
   @ifname "wlan0"
   @max_networks 6
@@ -179,7 +179,41 @@ defmodule HelloKioskBrain.WifiConfig do
     :exit, reason -> {:error, {:vintage_net_unavailable, reason}}
   end
 
-  defp start_update(old, profiles, target) do
+  @doc "起動時に microSD 書き込み時の Wi-Fi 設定を取り込む。"
+  def provision do
+    kv = Nerves.Runtime.KV.get_all()
+
+    with ssid when is_binary(ssid) and ssid != "" <- kv["wifi_ssid"],
+         {:ok, old} <- NetMode.interface_config(@ifname),
+         {:ok, config} <- provision_config(old, kv) do
+      result =
+        if NetMode.enabled?(:wifi),
+          do: VintageNet.configure(@ifname, config),
+          else: persist_config(config)
+
+      if result != :ok, do: Logger.warning("Wi-Fi 初期設定の適用に失敗しました")
+    else
+      {:error, _} -> Logger.warning("Wi-Fi 初期設定を読み込めませんでした")
+      _ -> :ok
+    end
+  rescue
+    _ -> Logger.warning("Wi-Fi 初期設定を適用できませんでした")
+  catch
+    :exit, _ -> Logger.warning("Wi-Fi 初期設定を適用できませんでした")
+  end
+
+  @doc false
+  def provision_config(old, kv) do
+    if networks(old) == [] or kv["wifi_force"] == "true" do
+      with {:ok, profile} <- new_profile(nil, [], kv["wifi_ssid"], kv["wifi_passphrase"]) do
+        {:ok, with_profiles(old, [profile])}
+      end
+    else
+      :skip
+    end
+  end
+
+  defp with_profiles(old, profiles) do
     config =
       old
       |> Map.put(:type, VintageNetWiFi)
@@ -189,11 +223,14 @@ defmodule HelloKioskBrain.WifiConfig do
         Map.put(Map.get(old, :vintage_net_wifi) || %{}, :networks, profiles)
       )
 
-    config =
-      case {profiles, networks(old), config.ipv4} do
-        {[_ | _], [], %{method: :disabled}} -> %{config | ipv4: %{method: :dhcp}}
-        _ -> config
-      end
+    case {profiles, networks(old), config.ipv4} do
+      {[_ | _], [], %{method: :disabled}} -> %{config | ipv4: %{method: :dhcp}}
+      _ -> config
+    end
+  end
+
+  defp start_update(old, profiles, target) do
+    config = with_profiles(old, profiles)
 
     cond do
       NetMode.busy?() ->

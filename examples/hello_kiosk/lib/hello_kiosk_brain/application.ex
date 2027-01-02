@@ -16,6 +16,7 @@ defmodule HelloKioskBrain.Application do
         HelloKioskBrain.BootTrace.record_boot()
         disable_console_keyboard()
         HelloKioskBrain.Data.migrate()
+        HelloKioskBrain.WifiConfig.provision()
         HelloKioskBrain.StoragePowerCutTest.maybe_resume()
         Logger.info("Str: load_module -> #{inspect(HelloKioskBrain.Str.load_module())}")
         usb_host = HelloKioskBrain.Sysfs.usb_host_possible?()

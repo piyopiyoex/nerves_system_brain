@@ -187,6 +187,7 @@ partition_hash()
 }
 
 printf '==> complete selects slot A and HOST\n'
+NERVES_WIFI_SSID="ci network" NERVES_WIFI_PASSPHRASE=ci-password NERVES_WIFI_FORCE=true \
 NERVES_SERIAL_NUMBER=ci-serial fwup -a -d "$disk_image" -i "$firmware" -t complete
 assert_active_dtb "$BRAIN_BOOT_DIR/$BRAIN_DTB_FILENAME" HOST
 assert_boot_file_matches zImage "$BRAIN_BOOT_DIR/zImage" 'kernel'
@@ -210,6 +211,9 @@ source "$REPO_ROOT/tools/burn_brain_sd.sh"
 fix_brain_mbr "$disk_image" "$((disk_size_bytes / 512))"
 cmp -n 512 "$expected_mbr" "$disk_image"
 printf '%s 0x2000 0x2000\n' "$disk_image" > "$fw_env_config"
+test "$(fw_printenv -c "$fw_env_config" -n wifi_ssid)" = "ci network"
+test "$(fw_printenv -c "$fw_env_config" -n wifi_passphrase)" = ci-password
+test "$(fw_printenv -c "$fw_env_config" -n wifi_force)" = true
 if [ "$(fw_printenv -c "$fw_env_config" -n nerves_serial_number)" != ci-serial ]; then
     printf 'error: burn-time NERVES_SERIAL_NUMBER was not provisioned\n' >&2
     exit 1
